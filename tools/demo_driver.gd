@@ -1,0 +1,243 @@
+extends Node
+## Automated play-through used to verify the real game scene renders and
+## behaves correctly. Enabled with:  -- --dw-demo=<output_dir>
+## It creates a world, waits for spawn, mines, builds, opens the inventory,
+## captures screenshots, saves, reloads the world and checks persistence.
+
+var out_dir := "user://demo"
+var log_lines: PackedStringArray = []
+var _fail := 0
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--dw-demo="):
+			out_dir = a.substr(10)
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_run.call_deferred()
+
+
+func _log(s: String) -> void:
+	print("[demo] ", s)
+	log_lines.append(s)
+
+
+func _check(cond: bool, msg: String) -> void:
+	_log(("OK   " if cond else "FAIL ") + msg)
+	if not cond:
+		_fail += 1
+
+
+func _wait(sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+
+
+func _shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(out_dir.path_join(name + ".png"))
+	_log("screenshot " + name)
+
+
+func _game() -> Node:
+	return get_tree().current_scene
+
+
+func _wait_ready(max_sec: float) -> bool:
+	var t := 0.0
+	while t < max_sec:
+		var g := _game()
+		if g != null and g.has_method("save_game") and g.world != null and not g.spawn_pending and g.world.is_idle():
+			return true
+		await _wait(0.25)
+		t += 0.25
+	return false
+
+
+## Puts the (frozen) player at x/z, standing clear of terrain.
+func _place_camera(p: Player, w: VoxelWorld, at: Vector3) -> void:
+	var sy := w.surface_y(floori(at.x), floori(at.z))
+	p.frozen = true
+	p.spawn_at(Vector3(at.x, maxf(at.y + 1.0, sy + 1.01), at.z))
+
+
+func _run() -> void:
+	WorldStorage.delete_world("Demo_World")
+	var folder := WorldStorage.create_world("Demo World", 20261206, "survival")
+	_log("created world folder " + folder)
+	GameState.play_world(folder)
+	await _wait(0.5)
+	var t0 := Time.get_ticks_msec()
+	_check(await _wait_ready(120.0), "spawned and terrain streamed")
+	_log("spawn + initial streaming took %d ms" % (Time.get_ticks_msec() - t0))
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	_log("stats %s, player at %s" % [str(w.debug_stats()), str(p.body.position)])
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	p.pitch = -0.12
+	await _wait(1.0)
+	await _shot("01_spawn_view")
+	w.mat_water.set_shader_parameter("opacity", 0.0)
+	await _wait(0.3)
+	await _shot("01b_debug_no_water")
+	w.mat_water.set_shader_parameter("opacity", 0.8)
+	p.yaw = PI
+	await _wait(0.5)
+	await _shot("02_spawn_view_back")
+
+	# --- mining: look down and break the block under the crosshair
+	var feet := VC.block_pos(p.body.position)
+	p.pitch = -1.2
+	await _wait(0.2)
+	var tgt := p.target
+	_check(tgt != null, "targeting a block")
+	if tgt != null:
+		var before := w.get_block(tgt.block.x, tgt.block.y, tgt.block.z)
+		var key := BlockRegistry.get_def(before).key
+		# Hold attack through the real input path.
+		Input.action_press("attack")
+		var waited := 0.0
+		while w.get_block(tgt.block.x, tgt.block.y, tgt.block.z) == before and waited < 8.0:
+			await _wait(0.1)
+			waited += 0.1
+			if waited > 0.4 and waited < 0.55:
+				await _shot("03_mining_progress")
+		Input.action_release("attack")
+		_check(w.get_block(tgt.block.x, tgt.block.y, tgt.block.z) == 0, "held attack broke %s in %.1fs" % [key, waited])
+		await _wait(3.0)
+		var dl := []
+		for dd in get_tree().get_nodes_in_group("dropped_items"):
+			dl.append("%s age %.1f" % [str(dd.body.position), dd.age])
+		_log("after mining: player %s frozen=%s drops=%s" % [str(p.body.position), str(p.frozen), str(dl)])
+		var drop_key := BlockRegistry.get_def(before).drop
+		if drop_key == "":
+			drop_key = key
+		_check(p.inventory.count_of(drop_key) >= 1, "dropped item %s picked up (inventory has %d)" % [drop_key, p.inventory.count_of(drop_key)])
+
+	# --- building: give materials and place blocks through the real input path
+	p.inventory.add_item("oak_planks", 64)
+	p.inventory.add_item("glass", 32)
+	p.inventory.add_item("bricks", 64)
+	p.inventory.add_item("glowstone_lamp", 8)
+	p.inventory.selected = p.inventory.slots.find(p.inventory.slots.filter(func(s): return s != null and s.key == "oak_planks")[0])
+	# Look back into the hole we just dug and fill it with planks.
+	p.pitch = -1.2
+	p.yaw = PI
+	await _wait(0.3)
+	_check(p.target != null, "found a face to place against (player %s pitch %.2f)" % [str(p.body.position), p.pitch])
+	var placed_at := Vector3i.ZERO
+	if p.target != null:
+		placed_at = p.target.block + p.target.normal
+		Input.action_press("use")
+		await _wait(0.05)
+		Input.action_release("use")
+		await _wait(0.3)
+		_check(w.get_block(placed_at.x, placed_at.y, placed_at.z) == BlockRegistry.id_of("oak_planks"), "right click placed oak planks at %s" % str(placed_at))
+	# A small hut built via the same API the player uses.
+	var base := VC.block_pos(p.body.position) + Vector3i(-3, 0, -9)
+	var gy := w.surface_y(base.x + 3, base.z + 3)
+	base.y = gy + 1
+	var planks := BlockRegistry.id_of("oak_planks")
+	var bricks := BlockRegistry.id_of("bricks")
+	var glass := BlockRegistry.id_of("glass")
+	for x in 7:
+		for z in 7:
+			w.set_block(base.x + x, base.y - 1, base.z + z, bricks)
+			for y in range(0, 5):
+				var edge := x == 0 or z == 0 or x == 6 or z == 6
+				var id := 0
+				if edge:
+					id = planks
+					if y in [1, 2] and (x == 3 or z == 3):
+						id = glass
+				if y == 4:
+					id = bricks
+				w.set_block(base.x + x, base.y + y, base.z + z, id)
+	w.set_block(base.x + 3, base.y, base.z + 6, 0)
+	w.set_block(base.x + 3, base.y + 1, base.z + 6, 0)
+	await _wait(1.0)
+	_place_camera(p, w, Vector3(base.x + 3.5, base.y, base.z + 15.5))
+	p.pitch = -0.15
+	p.yaw = 0.0
+	await _wait(1.5)
+	await _shot("04_built_hut")
+
+	# --- inventory screen
+	g.hud._open_overlay(g.hud.inventory_screen)
+	g.hud.inventory_screen.open()
+	await _wait(0.5)
+	await _shot("05_inventory")
+	g.hud.inventory_screen.close()
+	await _wait(0.2)
+
+	# --- aerial overview
+	p.flying = false
+	p.frozen = true
+	p.spawn_at(p.body.position + Vector3(0, 45, 20))
+	p.pitch = -0.55
+	await _wait(1.5)
+	await _shot("06_aerial")
+
+	# --- underground: carve a cavity and look at the exposed rock and ores
+	var c := Vector3i(feet.x, 24, feet.z)
+	for x in range(-6, 7):
+		for y in range(-2, 4):
+			for z in range(-6, 7):
+				w.set_block(c.x + x, c.y + y, c.z + z, 0)
+	w.set_block(c.x, c.y + 3, c.z, BlockRegistry.id_of("glowstone_lamp"))
+	await _wait(1.0)
+	p.spawn_at(Vector3(c.x + 0.5, c.y - 2.0, c.z + 5.5))
+	p.pitch = -0.1
+	p.yaw = 0.0
+	await _wait(1.5)
+	await _shot("07_underground_ores")
+	var ores := 0
+	for x in range(-7, 8):
+		for y in range(-3, 5):
+			for z in range(-7, 8):
+				if BlockRegistry.get_def(w.get_block(c.x + x, c.y + y, c.z + z)).key.ends_with("_ore"):
+					ores += 1
+	_log("ore blocks in the cavity walls: %d" % ores)
+
+	# --- sunset and night
+	_place_camera(p, w, Vector3(base.x + 3.5, base.y, base.z + 17.5))
+	g.time_of_day = 0.735
+	p.yaw = 0.0
+	p.pitch = 0.05
+	await _wait(1.0)
+	await _shot("08_sunset")
+
+	# --- save, quit to menu, reload and verify persistence
+	g.time_of_day = 0.4
+	p.frozen = false
+	p.spawn_at(Vector3(base.x + 3.5, base.y + 0.01, base.z + 3.5))
+	await _wait(0.6)
+	var inv_count := p.inventory.count_of("bricks")
+	var saved_pos := p.body.position
+	g.save_and_quit()
+	await _wait(1.0)
+	_check(get_tree().current_scene != null and get_tree().current_scene.name == "MainMenu", "returned to main menu")
+	await _shot("09_main_menu")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(120.0), "world reloaded")
+	g = _game()
+	w = g.world
+	p = g.player
+	_check(w.get_block(base.x, base.y + 4, base.z) == bricks, "built roof persisted after reload")
+	_check(w.get_block(base.x + 3, base.y + 1, base.z) == glass, "glass window persisted after reload")
+	_check(placed_at == Vector3i.ZERO or w.get_block(placed_at.x, placed_at.y, placed_at.z) == planks, "hand-placed block persisted")
+	_check(p.inventory.count_of("bricks") == inv_count, "inventory persisted (%d bricks)" % p.inventory.count_of("bricks"))
+	_check(p.body.position.distance_to(saved_pos) < 0.05, "player position persisted (%s vs %s)" % [str(p.body.position), str(saved_pos)])
+	await _wait(0.5)
+	await _shot("10_after_reload")
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	var f := FileAccess.open(out_dir.path_join("demo_log.txt"), FileAccess.WRITE)
+	f.store_string("\n".join(log_lines))
+	f.close()
+	g.save_and_quit()
+	await _wait(0.5)
+	get_tree().quit(0 if _fail == 0 else 1)

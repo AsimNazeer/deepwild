@@ -1,0 +1,79 @@
+class_name ChunkColumn
+extends RefCounted
+## One 16 x 256 x 16 column of voxels plus its per-section render state.
+
+enum State { GENERATING, READY }
+
+var coord: Vector2i
+var state: int = State.GENERATING
+var blocks: PackedInt32Array
+## Non-air / opaque voxel counts per 16-high section (for skipping work).
+var sec_nonair := PackedInt32Array()
+var sec_opaque := PackedInt32Array()
+## Incremented each time a section mesh job is dispatched; stale results are dropped.
+var sec_version := PackedInt32Array()
+var sec_nodes: Array = []
+var mesh_requested := false
+var modified := false
+
+
+func _init(c: Vector2i) -> void:
+	coord = c
+	sec_nonair.resize(VC.SECTION_COUNT)
+	sec_opaque.resize(VC.SECTION_COUNT)
+	sec_version.resize(VC.SECTION_COUNT)
+	sec_nodes.resize(VC.SECTION_COUNT)
+
+
+func set_data(p_blocks: PackedInt32Array, stats: PackedInt32Array) -> void:
+	blocks = p_blocks
+	for s in VC.SECTION_COUNT:
+		sec_nonair[s] = stats[s]
+		sec_opaque[s] = stats[VC.SECTION_COUNT + s]
+	state = State.READY
+
+
+## Counts non-air / opaque blocks per section. Thread-safe (pure function).
+static func compute_stats(b: PackedInt32Array) -> PackedInt32Array:
+	var stats := PackedInt32Array()
+	stats.resize(VC.SECTION_COUNT * 2)
+	var opaque := BlockRegistry.opaque_tbl
+	for s in VC.SECTION_COUNT:
+		var nonair := 0
+		var opq := 0
+		var start := s * VC.SECTION_VOLUME
+		for i in range(start, start + VC.SECTION_VOLUME):
+			var id := b[i] & 0xFFFF
+			if id != 0:
+				nonair += 1
+				opq += opaque[id]
+		stats[s] = nonair
+		stats[VC.SECTION_COUNT + s] = opq
+	return stats
+
+
+func get_local(x: int, y: int, z: int) -> int:
+	return blocks[x | (z << 4) | (y << 8)] & 0xFFFF
+
+
+## Sets a block and keeps section statistics in sync. Returns the old id.
+func set_local(x: int, y: int, z: int, id: int) -> int:
+	var i := x | (z << 4) | (y << 8)
+	var old := blocks[i] & 0xFFFF
+	if old == id:
+		return old
+	blocks[i] = id
+	var s := y >> 4
+	var opaque := BlockRegistry.opaque_tbl
+	sec_nonair[s] += (1 if id != 0 else 0) - (1 if old != 0 else 0)
+	sec_opaque[s] += opaque[id] - opaque[old]
+	modified = true
+	return old
+
+
+func free_nodes() -> void:
+	for s in VC.SECTION_COUNT:
+		var n: Node = sec_nodes[s]
+		if n != null and is_instance_valid(n):
+			n.queue_free()
+		sec_nodes[s] = null

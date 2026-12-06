@@ -1,0 +1,233 @@
+class_name WorldStorage
+extends RefCounted
+## On-disk layout of one world:
+##
+##   user://worlds/<folder>/level.json        world settings, player, time, block palette
+##   user://worlds/<folder>/level.json.bak    previous level.json (recovery)
+##   user://worlds/<folder>/chunks/<x>_<z>.dwc  modified/visited chunk columns
+##
+## Chunk file: "DWC1" magic, u32 payload size, u32 raw size, zstd payload of
+## the column's PackedInt32Array. Writes go to a .tmp file which is then
+## renamed over the old one, so a crash mid-write never leaves a half file.
+## Phase 7 will pack chunks into region files and add rolling backups.
+
+const ROOT := "user://worlds"
+const FORMAT_VERSION := 1
+const MAGIC := "DWC1"
+
+var folder: String
+var path: String
+var remap := PackedInt32Array()
+
+
+func _init(p_folder: String) -> void:
+	folder = p_folder
+	path = ROOT.path_join(folder)
+
+
+# ------------------------------------------------------------------ world list
+
+static func list_worlds() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	DirAccess.make_dir_recursive_absolute(ROOT)
+	var d := DirAccess.open(ROOT)
+	if d == null:
+		return out
+	for f in d.get_directories():
+		var st := WorldStorage.new(f)
+		var lvl := st.load_level()
+		if lvl.is_empty():
+			continue
+		lvl["folder"] = f
+		out.append(lvl)
+	out.sort_custom(func(a, b): return float(a.get("last_played", 0)) > float(b.get("last_played", 0)))
+	return out
+
+
+static func sanitize(name: String) -> String:
+	var s := ""
+	for ch in name.strip_edges():
+		if ch.is_valid_identifier() or ch.is_valid_int() or ch == "-":
+			s += ch
+		elif ch == " ":
+			s += "_"
+	if s == "":
+		s = "world"
+	return s.left(40)
+
+
+## Creates a new world folder and level.json. Returns the folder name.
+static func create_world(world_name: String, world_seed: int, game_mode: String, world_type: String = "default") -> String:
+	DirAccess.make_dir_recursive_absolute(ROOT)
+	var base := sanitize(world_name)
+	var f := base
+	var n := 1
+	while DirAccess.dir_exists_absolute(ROOT.path_join(f)):
+		n += 1
+		f = "%s_%d" % [base, n]
+	var st := WorldStorage.new(f)
+	DirAccess.make_dir_recursive_absolute(st.path.path_join("chunks"))
+	var now := Time.get_unix_time_from_system()
+	st.save_level({
+		"format_version": FORMAT_VERSION,
+		"name": world_name,
+		# Stored as a string: JSON numbers are doubles and would silently
+		# corrupt 64-bit seeds above 2^53.
+		"seed": str(world_seed),
+		"game_mode": game_mode,
+		"world_type": world_type,
+		"created": now,
+		"last_played": now,
+		"time_of_day": 0.3,
+		"palette": Array(BlockRegistry.palette()),
+		"player": {},
+	})
+	return f
+
+
+## Copies a world (all files) under a new name. Returns the new folder or "".
+static func duplicate_world(src_folder: String, new_name: String) -> String:
+	var src := WorldStorage.new(src_folder)
+	var lvl := src.load_level()
+	if lvl.is_empty():
+		return ""
+	var dst_folder := create_world(new_name, seed_of(lvl), String(lvl.get("game_mode", "survival")), String(lvl.get("world_type", "default")))
+	var dst := WorldStorage.new(dst_folder)
+	var d := DirAccess.open(src.path.path_join("chunks"))
+	if d != null:
+		for f in d.get_files():
+			if f.ends_with(".dwc"):
+				DirAccess.copy_absolute(src.path.path_join("chunks").path_join(f), dst.path.path_join("chunks").path_join(f))
+	lvl["name"] = new_name
+	lvl["created"] = Time.get_unix_time_from_system()
+	dst.save_level(lvl)
+	return dst_folder
+
+
+static func delete_world(p_folder: String) -> bool:
+	if p_folder == "" or p_folder.contains("..") or p_folder.contains("/"):
+		return false
+	return _remove_recursive(ROOT.path_join(p_folder))
+
+
+static func _remove_recursive(p: String) -> bool:
+	var d := DirAccess.open(p)
+	if d == null:
+		return false
+	for f in d.get_files():
+		d.remove(f)
+	for sub in d.get_directories():
+		_remove_recursive(p.path_join(sub))
+	return DirAccess.remove_absolute(p) == OK
+
+
+# ------------------------------------------------------------------ level.json
+
+static func seed_of(level: Dictionary) -> int:
+	var v = level.get("seed", 0)
+	if v is String:
+		return (v as String).to_int()
+	return int(v)
+
+
+func load_level() -> Dictionary:
+	for p in [path.path_join("level.json"), path.path_join("level.json.bak")]:
+		if not FileAccess.file_exists(p):
+			continue
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var data = JSON.parse_string(f.get_as_text())
+		if typeof(data) == TYPE_DICTIONARY and data.has("seed"):
+			if p.ends_with(".bak"):
+				push_warning("WorldStorage: level.json unreadable, recovered from backup")
+			return data
+	return {}
+
+
+func save_level(data: Dictionary) -> bool:
+	DirAccess.make_dir_recursive_absolute(path)
+	var p := path.path_join("level.json")
+	data["palette"] = Array(BlockRegistry.palette())
+	data["format_version"] = FORMAT_VERSION
+	var text := JSON.stringify(data, "\t")
+	if FileAccess.file_exists(p):
+		DirAccess.copy_absolute(p, p + ".bak")
+	return _atomic_write(p, text.to_utf8_buffer())
+
+
+## Prepares the id remap table from the palette stored in level.json.
+func prepare_palette(level: Dictionary) -> void:
+	var pal = level.get("palette", [])
+	remap = BlockRegistry.remap_table(PackedStringArray(pal))
+
+
+# ------------------------------------------------------------------ chunks
+
+func _chunk_path(c: Vector2i) -> String:
+	return path.path_join("chunks/%d_%d.dwc" % [c.x, c.y])
+
+
+func has_column(c: Vector2i) -> bool:
+	return FileAccess.file_exists(_chunk_path(c))
+
+
+## Thread-safe. Returns an empty array when the chunk is not saved or corrupt.
+func load_column(c: Vector2i) -> PackedInt32Array:
+	var p := _chunk_path(c)
+	if not FileAccess.file_exists(p):
+		return PackedInt32Array()
+	var bytes := FileAccess.get_file_as_bytes(p)
+	if bytes.size() < 12 or bytes.slice(0, 4).get_string_from_ascii() != MAGIC:
+		_quarantine(p)
+		return PackedInt32Array()
+	var payload_size := bytes.decode_u32(4)
+	var raw_size := bytes.decode_u32(8)
+	if payload_size != bytes.size() - 12 or raw_size != VC.COLUMN_VOLUME * 4:
+		_quarantine(p)
+		return PackedInt32Array()
+	var raw := bytes.slice(12).decompress(raw_size, FileAccess.COMPRESSION_ZSTD)
+	if raw.size() != raw_size:
+		_quarantine(p)
+		return PackedInt32Array()
+	var blocks := raw.to_int32_array()
+	if not remap.is_empty():
+		var n := remap.size()
+		for i in blocks.size():
+			var v := blocks[i]
+			var id := v & 0xFFFF
+			blocks[i] = (v & ~0xFFFF) | (remap[id] if id < n else 0)
+	return blocks
+
+
+## Thread-safe for distinct chunks.
+func save_column(c: Vector2i, blocks: PackedInt32Array) -> bool:
+	DirAccess.make_dir_recursive_absolute(path.path_join("chunks"))
+	var raw := blocks.to_byte_array()
+	var payload := raw.compress(FileAccess.COMPRESSION_ZSTD)
+	var out := PackedByteArray()
+	out.append_array(MAGIC.to_ascii_buffer())
+	out.resize(12)
+	out.encode_u32(4, payload.size())
+	out.encode_u32(8, raw.size())
+	out.append_array(payload)
+	return _atomic_write(_chunk_path(c), out)
+
+
+func _quarantine(p: String) -> void:
+	push_warning("WorldStorage: corrupt chunk file %s, regenerating" % p)
+	DirAccess.rename_absolute(p, p + ".corrupt")
+
+
+static func _atomic_write(p: String, bytes: PackedByteArray) -> bool:
+	var tmp := p + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		push_error("WorldStorage: cannot write %s (%d)" % [tmp, FileAccess.get_open_error()])
+		return false
+	f.store_buffer(bytes)
+	f.flush()
+	f.close()
+	if FileAccess.file_exists(p):
+		DirAccess.remove_absolute(p)
+	return DirAccess.rename_absolute(tmp, p) == OK

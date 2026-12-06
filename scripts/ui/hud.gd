@@ -1,0 +1,314 @@
+class_name Hud
+extends CanvasLayer
+## In-game interface: crosshair, hotbar, item name, toasts, F3 debug overlay,
+## inventory screen and pause menu.
+
+var player: Player
+var world: VoxelWorld
+var game: Node
+
+var _hot_slots: Array[ItemSlot] = []
+var _name_label: Label
+var _name_timer := 0.0
+var _toast: Label
+var _toast_timer := 0.0
+var _debug: Label
+var _mode_label: Label
+var _help: Label
+var _help_timer := 14.0
+var _loading: Label
+var _mine_bar: ProgressBar
+var inventory_screen: InventoryScreen
+var _pause: Control
+var _rd_label: Label
+var _last_selected := -1
+
+
+func bind(p: Player, w: VoxelWorld, g: Node) -> void:
+	player = p
+	world = w
+	game = g
+	_build()
+	player.hotbar_changed.connect(_refresh_hotbar)
+	player.mode_changed.connect(func(_m): _refresh_mode())
+	player.item_picked.connect(func(k, c): _flash_name("+%d %s" % [c, ItemRegistry.get_item(k).display_name]))
+	_refresh_hotbar()
+	_refresh_mode()
+
+
+func _build() -> void:
+	var root := Control.new()
+	root.name = "Root"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	# Crosshair
+	var ch := Control.new()
+	ch.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(ch)
+	for r in [Rect2(-10, -1, 20, 2), Rect2(-1, -10, 2, 20)]:
+		var c := ColorRect.new()
+		c.color = Color(1, 1, 1, 0.85)
+		c.position = r.position
+		c.size = r.size
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ch.add_child(c)
+
+	# Mining progress bar under the crosshair
+	_mine_bar = ProgressBar.new()
+	_mine_bar.show_percentage = false
+	_mine_bar.max_value = 1.0
+	_mine_bar.custom_minimum_size = Vector2(80, 6)
+	_mine_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_mine_bar.position += Vector2(-40, 18)
+	_mine_bar.size = Vector2(80, 6)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = UiStyle.ACCENT
+	fill.set_corner_radius_all(3)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0, 0, 0, 0.5)
+	bg.set_corner_radius_all(3)
+	_mine_bar.add_theme_stylebox_override("fill", fill)
+	_mine_bar.add_theme_stylebox_override("background", bg)
+	_mine_bar.visible = false
+	root.add_child(_mine_bar)
+
+	# Hotbar
+	var bar := PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", UiStyle.panel(10))
+	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bar.position.y -= 14
+	root.add_child(bar)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	bar.add_child(hb)
+	for i in Inventory.HOTBAR_SIZE:
+		var s := ItemSlot.new()
+		s.index = i
+		s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(s)
+		_hot_slots.append(s)
+
+	_name_label = UiStyle.label("", 18)
+	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_name_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_name_label.position.y -= 110
+	root.add_child(_name_label)
+
+	_toast = UiStyle.label("", 18, UiStyle.ACCENT)
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast.position.y += 16
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_toast)
+
+	_mode_label = UiStyle.label("", 15, UiStyle.TEXT_DIM)
+	_mode_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_mode_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_mode_label.position += Vector2(-14, 10)
+	root.add_child(_mode_label)
+
+	_debug = UiStyle.label("", 14)
+	_debug.position = Vector2(12, 10)
+	_debug.visible = bool(GameState.settings.get("show_fps", false))
+	root.add_child(_debug)
+
+	_help = UiStyle.label("WASD move · Space jump · Ctrl sprint · Shift sneak · LMB mine · RMB place · 1-9/wheel hotbar · E inventory · Q drop · F3 debug · Esc menu", 14, UiStyle.TEXT_DIM)
+	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_help.position.y -= 140
+	root.add_child(_help)
+
+	_loading = UiStyle.label("Generating terrain...", 26)
+	_loading.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_loading.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_loading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading.position.y -= 60
+	root.add_child(_loading)
+
+	inventory_screen = InventoryScreen.new()
+	inventory_screen.name = "Inventory"
+	inventory_screen.setup(player)
+	inventory_screen.visible = false
+	inventory_screen.closed.connect(_on_overlay_closed)
+	add_child(inventory_screen)
+
+	_build_pause()
+
+
+func _build_pause() -> void:
+	_pause = Control.new()
+	_pause.name = "Pause"
+	_pause.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause.visible = false
+	add_child(_pause)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.5)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause.add_child(dim)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiStyle.panel(14))
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	panel.custom_minimum_size = Vector2(380, 0)
+	_pause.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	panel.add_child(v)
+	var t := UiStyle.label("Game paused", 28)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	for spec in [["Resume", _close_pause], ["Save world", _on_save], ["Toggle survival / creative", _on_toggle_mode], ["Save and quit to title", _on_quit]]:
+		var b := Button.new()
+		b.text = spec[0]
+		UiStyle.button(b)
+		b.pressed.connect(spec[1])
+		v.add_child(b)
+	_rd_label = UiStyle.label("", 16)
+	v.add_child(_rd_label)
+	var slider := HSlider.new()
+	slider.min_value = 2
+	slider.max_value = 16
+	slider.step = 1
+	slider.value = world.render_distance
+	slider.value_changed.connect(_on_render_distance)
+	v.add_child(slider)
+	_update_rd_label()
+
+
+func _update_rd_label() -> void:
+	_rd_label.text = "Render distance: %d chunks" % world.render_distance
+
+
+func _on_render_distance(v: float) -> void:
+	world.set_render_distance(int(v))
+	GameState.settings.render_distance = int(v)
+	GameState.save_settings()
+	_update_rd_label()
+
+
+func _on_save() -> void:
+	game.save_game()
+	toast("World saved")
+
+
+func _on_toggle_mode() -> void:
+	game.set_game_mode("survival" if player.is_creative() else "creative")
+
+
+func _on_quit() -> void:
+	game.save_and_quit()
+
+
+func toast(text: String) -> void:
+	_toast.text = text
+	_toast_timer = 2.5
+
+
+func _flash_name(text: String) -> void:
+	_name_label.text = text
+	_name_timer = 2.0
+
+
+func _refresh_hotbar() -> void:
+	for i in Inventory.HOTBAR_SIZE:
+		_hot_slots[i].set_stack(player.inventory.get_slot(i))
+		_hot_slots[i].set_selected(i == player.inventory.selected)
+	if player.inventory.selected != _last_selected:
+		_last_selected = player.inventory.selected
+		var s := player.inventory.get_selected()
+		if s != null:
+			_flash_name(ItemRegistry.get_item(s.key).display_name)
+
+
+func _refresh_mode() -> void:
+	_mode_label.text = "%s mode%s" % [player.game_mode.capitalize(), "  ·  double-tap Space to fly" if player.is_creative() else ""]
+
+
+func is_overlay_open() -> bool:
+	return inventory_screen.visible or _pause.visible
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_debug"):
+		_debug.visible = not _debug.visible
+	elif event.is_action_pressed("pause"):
+		if inventory_screen.visible:
+			inventory_screen.close()
+		elif _pause.visible:
+			_close_pause()
+		else:
+			_open_overlay(_pause)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("inventory"):
+		if inventory_screen.visible:
+			if not inventory_screen.is_typing():
+				inventory_screen.close()
+		elif not _pause.visible and not game.spawn_pending:
+			_open_overlay(inventory_screen)
+			inventory_screen.open()
+	elif event is InputEventMouseButton and event.pressed and not is_overlay_open() \
+			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _open_overlay(c: Control) -> void:
+	c.visible = true
+	player.input_enabled = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_pause() -> void:
+	_pause.visible = false
+	_on_overlay_closed()
+
+
+func _on_overlay_closed() -> void:
+	if not is_overlay_open():
+		player.input_enabled = not game.spawn_pending
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _process(dt: float) -> void:
+	if player == null:
+		return
+	_loading.visible = game.spawn_pending
+	if _name_timer > 0.0:
+		_name_timer -= dt
+		_name_label.modulate.a = clampf(_name_timer, 0.0, 1.0)
+	if _toast_timer > 0.0:
+		_toast_timer -= dt
+		_toast.modulate.a = clampf(_toast_timer, 0.0, 1.0)
+	if _help_timer > 0.0:
+		_help_timer -= dt
+		_help.modulate.a = clampf(_help_timer / 3.0, 0.0, 1.0)
+	_mine_bar.visible = player.mine_progress > 0.0
+	_mine_bar.value = player.mine_progress
+	if _debug.visible:
+		_update_debug()
+
+
+func _update_debug() -> void:
+	var p := player.body.position
+	var c := VC.chunk_of_pos(p)
+	var st := world.debug_stats()
+	var tgt := "-"
+	if player.target != null:
+		var b := player.target.block
+		tgt = "%s @ %d %d %d" % [BlockRegistry.get_def(player.target.id).display_name, b.x, b.y, b.z]
+	var deg := fposmod(rad_to_deg(-player.yaw), 360.0)
+	var facing: String = ["north (-Z)", "east (+X)", "south (+Z)", "west (-X)"][int(fposmod(deg + 45.0, 360.0) / 90.0)]
+	_debug.text = "Deepwild %s  |  %d FPS\nXYZ %.2f / %.2f / %.2f   chunk %d, %d\nfacing %s   %s\ntarget: %s\ncolumns %d  meshes %d  gen queue %d  mesh queue %d  tasks %d\ntime %.3f   seed %s" % [
+		ProjectSettings.get_setting("application/config/version"), Engine.get_frames_per_second(),
+		p.x, p.y, p.z, c.x, c.y, facing,
+		("flying" if player.flying else ("swimming" if player.body.in_water else ("on ground" if player.body.on_ground else "airborne"))),
+		tgt, st.columns, st.meshes, st.gen_queue, st.mesh_queue, st.tasks,
+		game.time_of_day, str(world.world_seed)]

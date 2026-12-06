@@ -1,0 +1,30 @@
+created world folder Demo_World
+OK   spawned and terrain streamed
+spawn + initial streaming took 23739 ms
+stats { "columns": 293, "meshes": 445, "gen_queue": 0, "mesh_queue": 0, "tasks": 0 }, player at (4.5, 85.001, -7.5)
+screenshot 01_spawn_view
+screenshot 01b_debug_no_water
+screenshot 02_spawn_view_back
+OK   targeting a block
+screenshot 03_mining_progress
+OK   held attack broke dirt in 0.9s
+after mining: player (4.5, 85.001, -7.5) frozen=false drops=[]
+OK   dropped item dirt picked up (inventory has 1)
+OK   found a face to place against (player (4.5, 85.001, -7.5) pitch -1.20)
+OK   right click placed oak planks at (4, 85, -7)
+screenshot 04_built_hut
+screenshot 05_inventory
+screenshot 06_aerial
+screenshot 07_underground_ores
+ore blocks in the cavity walls: 14
+screenshot 08_sunset
+OK   returned to main menu
+screenshot 09_main_menu
+OK   world reloaded
+OK   built roof persisted after reload
+OK   glass window persisted after reload
+OK   hand-placed block persisted
+OK   inventory persisted (64 bricks)
+OK   player position persisted ((4.5, 74.001, -13.5) vs (4.5, 74.001, -13.5))
+screenshot 10_after_reload
+RESULT: PASS (0 failures)

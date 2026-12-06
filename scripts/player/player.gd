@@ -1,0 +1,419 @@
+class_name Player
+extends Node3D
+## First-person player: movement (walk/sprint/sneak/swim/fly), camera,
+## block targeting, mining with progress, placement, item pickup.
+##
+## Movement is split into gather_input() -> simulate(dt, input) so the same
+## simulation can be driven by touch controls, a network replay or tests.
+
+signal hotbar_changed
+signal mode_changed(mode: String)
+signal item_picked(key: String, count: int)
+
+const EYE_HEIGHT := 1.62
+const SNEAK_EYE_HEIGHT := 1.32
+const WALK_SPEED := 4.3
+const SPRINT_SPEED := 5.6
+const SNEAK_SPEED := 1.4
+const SWIM_SPEED := 2.4
+const FLY_SPEED := 10.9
+const FLY_SPRINT_SPEED := 21.6
+const GRAVITY := 28.0
+const JUMP_VELOCITY := 8.7
+const REACH_SURVIVAL := 5.0
+const REACH_CREATIVE := 6.5
+const PLACE_REPEAT := 0.22
+const CREATIVE_BREAK_REPEAT := 0.2
+const DOUBLE_TAP := 0.3
+const STICK_LOOK_SPEED := 2.6
+
+var world: VoxelWorld
+var drops_root: Node3D
+var body: VoxelBody
+var camera: Camera3D
+var inventory := Inventory.new()
+var game_mode := "survival"
+var flying := false
+var yaw := 0.0
+var pitch := 0.0
+var input_enabled := true
+## Frozen players are not simulated (used while the spawn area loads).
+var frozen := false
+var mouse_sensitivity := 0.0025
+
+var target: VoxelRaycast.Hit
+var mine_block := Vector3i(0, -999, 0)
+var mine_progress := 0.0
+var blocks_broken := 0
+var blocks_placed := 0
+
+var _place_timer := 0.0
+var _break_timer := 0.0
+var _last_jump_time := -10.0
+var _clock := 0.0
+var _eye := EYE_HEIGHT
+var _selection: MeshInstance3D
+var _sel_mat: ShaderMaterial
+
+
+func setup(p_world: VoxelWorld, p_drops_root: Node3D, mode: String) -> void:
+	world = p_world
+	drops_root = p_drops_root
+	body = VoxelBody.new(world, 0.3, 1.8)
+	set_game_mode(mode)
+
+
+func _ready() -> void:
+	add_to_group("player")
+	camera = Camera3D.new()
+	camera.name = "Camera"
+	camera.fov = 75.0
+	camera.near = 0.05
+	camera.far = 1500.0
+	camera.position.y = EYE_HEIGHT
+	add_child(camera)
+	camera.current = true
+	_selection = MeshInstance3D.new()
+	_selection.name = "Selection"
+	_selection.mesh = MeshUtil.unit_cube()
+	_sel_mat = ShaderMaterial.new()
+	_sel_mat.shader = load("res://shaders/selection.gdshader")
+	_selection.material_override = _sel_mat
+	_selection.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_selection.top_level = true
+	_selection.visible = false
+	add_child(_selection)
+	inventory.changed.connect(func(): hotbar_changed.emit())
+
+
+func set_game_mode(mode: String) -> void:
+	game_mode = mode
+	if mode != "creative":
+		flying = false
+	mode_changed.emit(mode)
+
+
+func is_creative() -> bool:
+	return game_mode == "creative"
+
+
+func spawn_at(p: Vector3) -> void:
+	body.position = p
+	body.velocity = Vector3.ZERO
+	position = p
+
+
+# ------------------------------------------------------------------ input
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not input_enabled:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		yaw -= event.relative.x * mouse_sensitivity
+		pitch = clampf(pitch - event.relative.y * mouse_sensitivity, -1.55, 1.55)
+	elif event.is_action_pressed("hotbar_next"):
+		inventory.selected += 1
+	elif event.is_action_pressed("hotbar_prev"):
+		inventory.selected -= 1
+	elif event.is_action_pressed("pick_block"):
+		_pick_block()
+	elif event.is_action_pressed("drop_item"):
+		drop_selected(Input.is_key_pressed(KEY_CTRL))
+	elif event.is_action_pressed("jump") and is_creative():
+		if _clock - _last_jump_time < DOUBLE_TAP:
+			flying = not flying
+			body.velocity.y = 0.0
+			_last_jump_time = -10.0
+		else:
+			_last_jump_time = _clock
+	else:
+		for i in 9:
+			if event.is_action_pressed("hotbar_%d" % (i + 1)):
+				inventory.selected = i
+				break
+
+
+func gather_input() -> Dictionary:
+	if not input_enabled:
+		return {"move": Vector2.ZERO, "jump": false, "sneak": false, "sprint": false, "attack": false, "use": false, "use_pressed": false}
+	var mv := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+	var look := Input.get_vector("look_left", "look_right", "look_down", "look_up")
+	return {
+		"move": mv,
+		"look": look,
+		"jump": Input.is_action_pressed("jump"),
+		"sneak": Input.is_action_pressed("sneak"),
+		"sprint": Input.is_action_pressed("sprint"),
+		"attack": Input.is_action_pressed("attack"),
+		"use": Input.is_action_pressed("use"),
+		"use_pressed": Input.is_action_just_pressed("use"),
+	}
+
+
+# ------------------------------------------------------------------ simulation
+
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.05)
+	_clock += dt
+	if world == null:
+		return
+	world.focus_position = body.position
+	var inp := gather_input()
+	var look: Vector2 = inp.get("look", Vector2.ZERO)
+	if look != Vector2.ZERO:
+		yaw -= look.x * STICK_LOOK_SPEED * dt
+		pitch = clampf(pitch + look.y * STICK_LOOK_SPEED * dt, -1.55, 1.55)
+	if not frozen and world.is_loaded_at(floori(body.position.x), floori(body.position.z)):
+		simulate(dt, inp)
+	_update_camera(dt, inp)
+	_update_interaction(dt, inp)
+
+
+func simulate(dt: float, inp: Dictionary) -> void:
+	var mv: Vector2 = inp.get("move", Vector2.ZERO)
+	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	var wish := right * mv.x + forward * mv.y
+	if wish.length_squared() > 1.0:
+		wish = wish.normalized()
+	var jump: bool = inp.get("jump", false)
+	var sneak: bool = inp.get("sneak", false)
+	var sprint: bool = inp.get("sprint", false)
+	var v := body.velocity
+	if flying:
+		var sp := FLY_SPRINT_SPEED if sprint else FLY_SPEED
+		var vert := (1.0 if jump else 0.0) - (1.0 if sneak else 0.0)
+		var tv := Vector3(wish.x * sp, vert * sp * 0.7, wish.z * sp)
+		v = v.lerp(tv, clampf(dt * 10.0, 0.0, 1.0))
+		body.velocity = v
+		body.move(dt)
+		if body.on_ground and sneak:
+			flying = false
+		return
+	if body.in_water:
+		var tv := wish * SWIM_SPEED
+		v.x = lerpf(v.x, tv.x, clampf(dt * 6.0, 0.0, 1.0))
+		v.z = lerpf(v.z, tv.z, clampf(dt * 6.0, 0.0, 1.0))
+		v.y -= GRAVITY * 0.22 * dt
+		if jump:
+			v.y = minf(v.y + 22.0 * dt, 3.2)
+		elif sneak:
+			v.y = maxf(v.y - 10.0 * dt, -3.2)
+		v.y = maxf(v.y, -4.0)
+		body.velocity = v
+		body.move(dt)
+		# Climb out over a ledge when swimming into a wall at the surface.
+		if jump and body.velocity.x == 0.0 and wish.x != 0.0 or jump and body.velocity.z == 0.0 and wish.z != 0.0:
+			body.velocity.y = maxf(body.velocity.y, 4.5)
+		return
+	var speed := WALK_SPEED
+	if sneak:
+		speed = SNEAK_SPEED
+	elif sprint and mv.y > 0.1:
+		speed = SPRINT_SPEED
+	var tv := wish * speed
+	var accel := 14.0 if body.on_ground else 3.0
+	v.x = lerpf(v.x, tv.x, clampf(dt * accel, 0.0, 1.0))
+	v.z = lerpf(v.z, tv.z, clampf(dt * accel, 0.0, 1.0))
+	v.y = maxf(v.y - GRAVITY * dt, -60.0)
+	if jump and body.on_ground:
+		v.y = JUMP_VELOCITY
+	body.velocity = v
+	var was_ground := body.on_ground
+	var before := body.position
+	body.move(dt)
+	# Sneaking keeps you from walking off ledges.
+	if sneak and was_ground and not body.on_ground and v.y <= 0.0:
+		var probe := body.position - Vector3(0, 0.6, 0)
+		if not _has_ground_below(probe):
+			body.position = Vector3(before.x, body.position.y, before.z)
+			body.velocity.x = 0.0
+			body.velocity.z = 0.0
+			body.velocity.y = 0.0
+			body.position.y = before.y
+			body.on_ground = true
+
+
+func _has_ground_below(p: Vector3) -> bool:
+	var hw := body.half_width - 0.01
+	for c in [Vector2(-hw, -hw), Vector2(hw, -hw), Vector2(hw, hw), Vector2(-hw, hw)]:
+		if world.is_solid(floori(p.x + c.x), floori(p.y), floori(p.z + c.y)):
+			return true
+	return false
+
+
+func _update_camera(dt: float, inp: Dictionary) -> void:
+	position = body.position
+	var target_eye := SNEAK_EYE_HEIGHT if (inp.get("sneak", false) and not flying) else EYE_HEIGHT
+	_eye = lerpf(_eye, target_eye, clampf(dt * 12.0, 0.0, 1.0))
+	camera.position = Vector3(0, _eye, 0)
+	camera.rotation = Vector3(pitch, yaw, 0)
+
+
+func eye_position() -> Vector3:
+	return body.position + Vector3(0, _eye, 0)
+
+
+func look_direction() -> Vector3:
+	return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+
+
+# ------------------------------------------------------------------ interaction
+
+func _update_interaction(dt: float, inp: Dictionary) -> void:
+	_place_timer = maxf(0.0, _place_timer - dt)
+	_break_timer = maxf(0.0, _break_timer - dt)
+	var reach := REACH_CREATIVE if is_creative() else REACH_SURVIVAL
+	target = VoxelRaycast.cast(world, eye_position(), look_direction(), reach)
+	if inp.get("attack", false) and target != null:
+		_mine(dt)
+	else:
+		mine_progress = 0.0
+		mine_block = Vector3i(0, -999, 0)
+	if inp.get("use", false) and target != null:
+		if inp.get("use_pressed", false) or _place_timer <= 0.0:
+			if place_block_at_target():
+				_place_timer = PLACE_REPEAT
+	_update_selection_box()
+
+
+func _mine(dt: float) -> void:
+	var def := BlockRegistry.get_def(target.id)
+	if not MiningRules.can_break(def):
+		mine_progress = 0.0
+		return
+	if is_creative():
+		if _break_timer <= 0.0:
+			break_block(target.block)
+			_break_timer = CREATIVE_BREAK_REPEAT
+		return
+	if target.block != mine_block:
+		mine_block = target.block
+		mine_progress = 0.0
+	var tool := _selected_item_def()
+	mine_progress += dt / MiningRules.break_time(def, tool)
+	if mine_progress >= 1.0:
+		break_block(target.block)
+		mine_progress = 0.0
+		mine_block = Vector3i(0, -999, 0)
+
+
+func _selected_item_def() -> ItemDef:
+	var s := inventory.get_selected()
+	return ItemRegistry.get_item(s.key) if s != null else null
+
+
+## Breaks a block (no timing checks). Spawns drops in survival.
+func break_block(p: Vector3i) -> bool:
+	var id := world.get_block(p.x, p.y, p.z)
+	if id <= 0:
+		return false
+	var def := BlockRegistry.get_def(id)
+	if not MiningRules.can_break(def):
+		return false
+	if not world.set_block(p.x, p.y, p.z, BlockRegistry.AIR):
+		return false
+	blocks_broken += 1
+	if not is_creative() and MiningRules.can_harvest(def, _selected_item_def()):
+		var drop_key := def.key if def.drop == "" else def.drop
+		if drop_key != "none" and ItemRegistry.exists(drop_key):
+			var center := Vector3(p) + Vector3(0.5, 0.3, 0.5)
+			if drops_root != null:
+				DroppedItem.spawn(drops_root, world, center, ItemStack.new(drop_key, def.drop_count))
+			else:
+				inventory.add_item(drop_key, def.drop_count)
+	return true
+
+
+## Places the selected hotbar block against the targeted face.
+func place_block_at_target() -> bool:
+	if target == null:
+		return false
+	var stack := inventory.get_selected()
+	if stack == null:
+		return false
+	var it := ItemRegistry.get_item(stack.key)
+	if it == null or it.block_id < 0:
+		return false
+	var p := target.block + target.normal
+	var existing := world.get_block(p.x, p.y, p.z)
+	if existing < 0 or p.y < 0 or p.y >= VC.WORLD_HEIGHT:
+		return false
+	if not BlockRegistry.get_def(existing).replaceable:
+		return false
+	var def := BlockRegistry.get_def(it.block_id)
+	if def.solid and body.intersects_block(p):
+		return false
+	if not world.set_block(p.x, p.y, p.z, it.block_id):
+		return false
+	blocks_placed += 1
+	if not is_creative():
+		inventory.remove_from_slot(inventory.selected, 1)
+	return true
+
+
+func _pick_block() -> void:
+	if not is_creative() or target == null:
+		return
+	var def := BlockRegistry.get_def(target.id)
+	if not ItemRegistry.exists(def.key):
+		return
+	for i in Inventory.HOTBAR_SIZE:
+		var s := inventory.get_slot(i)
+		if s != null and s.key == def.key:
+			inventory.selected = i
+			return
+	inventory.set_slot(inventory.selected, ItemStack.new(def.key, 64))
+
+
+func drop_selected(whole_stack: bool) -> void:
+	var s := inventory.get_selected()
+	if s == null or drops_root == null:
+		return
+	var n := s.count if whole_stack else 1
+	var dropped := ItemStack.new(s.key, n)
+	inventory.remove_from_slot(inventory.selected, n)
+	var d := DroppedItem.spawn(drops_root, world, eye_position() - Vector3(0, 0.3, 0), dropped, look_direction() * 5.0 + Vector3(0, 1.5, 0))
+	d.age = -1.0  # Don't immediately re-collect.
+
+
+func on_item_picked(key: String, count: int) -> void:
+	item_picked.emit(key, count)
+
+
+func _update_selection_box() -> void:
+	if target == null:
+		_selection.visible = false
+		return
+	_selection.visible = true
+	_selection.global_position = Vector3(target.block) - Vector3.ONE * 0.002
+	_selection.scale = Vector3.ONE * 1.004
+	_sel_mat.set_shader_parameter("progress", mine_progress)
+
+
+# ------------------------------------------------------------------ persistence
+
+func to_data() -> Dictionary:
+	return {
+		"pos": [body.position.x, body.position.y, body.position.z],
+		"yaw": yaw,
+		"pitch": pitch,
+		"flying": flying,
+		"inventory": inventory.to_data(),
+		"stats": {"broken": blocks_broken, "placed": blocks_placed},
+	}
+
+
+func from_data(d: Dictionary) -> bool:
+	if d.is_empty() or not d.has("pos"):
+		return false
+	var p: Array = d["pos"]
+	spawn_at(Vector3(p[0], p[1], p[2]))
+	yaw = float(d.get("yaw", 0.0))
+	pitch = float(d.get("pitch", 0.0))
+	flying = bool(d.get("flying", false)) and is_creative()
+	inventory.from_data(d.get("inventory", {}))
+	var st: Dictionary = d.get("stats", {})
+	blocks_broken = int(st.get("broken", 0))
+	blocks_placed = int(st.get("placed", 0))
+	return true

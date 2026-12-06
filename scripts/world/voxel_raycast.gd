@@ -1,0 +1,63 @@
+class_name VoxelRaycast
+extends RefCounted
+## Amanatides & Woo grid traversal. Returns the first targetable block hit.
+
+
+class Hit:
+	var block := Vector3i.ZERO
+	var normal := Vector3i.ZERO
+	var id := 0
+	var distance := 0.0
+
+
+static func cast(world, origin: Vector3, dir: Vector3, max_dist: float) -> Hit:
+	dir = dir.normalized()
+	if dir == Vector3.ZERO:
+		return null
+	var pos := Vector3i(floori(origin.x), floori(origin.y), floori(origin.z))
+	var step := Vector3i(int(signf(dir.x)), int(signf(dir.y)), int(signf(dir.z)))
+	var t_delta := Vector3(
+		absf(1.0 / dir.x) if dir.x != 0.0 else INF,
+		absf(1.0 / dir.y) if dir.y != 0.0 else INF,
+		absf(1.0 / dir.z) if dir.z != 0.0 else INF)
+	var t_max := Vector3(
+		_first(origin.x, dir.x, pos.x),
+		_first(origin.y, dir.y, pos.y),
+		_first(origin.z, dir.z, pos.z))
+	var normal := Vector3i.ZERO
+	var t := 0.0
+	while t <= max_dist:
+		var id: int = world.get_block(pos.x, pos.y, pos.z)
+		if id > 0:
+			var d := BlockRegistry.get_def(id)
+			if d.targetable:
+				var h := Hit.new()
+				h.block = pos
+				h.normal = normal
+				h.id = id
+				h.distance = t
+				return h
+		if t_max.x < t_max.y and t_max.x < t_max.z:
+			pos.x += step.x
+			t = t_max.x
+			t_max.x += t_delta.x
+			normal = Vector3i(-step.x, 0, 0)
+		elif t_max.y < t_max.z:
+			pos.y += step.y
+			t = t_max.y
+			t_max.y += t_delta.y
+			normal = Vector3i(0, -step.y, 0)
+		else:
+			pos.z += step.z
+			t = t_max.z
+			t_max.z += t_delta.z
+			normal = Vector3i(0, 0, -step.z)
+	return null
+
+
+static func _first(o: float, d: float, cell: int) -> float:
+	if d > 0.0:
+		return (cell + 1.0 - o) / d
+	if d < 0.0:
+		return (o - cell) / -d
+	return INF
