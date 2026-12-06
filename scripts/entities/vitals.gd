@@ -9,6 +9,8 @@ extends RefCounted
 signal damaged(amount: int, cause: String, from: Vector3)
 signal died(cause: String)
 signal changed
+## Armour soaked up part of a hit (the player wears it down).
+signal armor_hit(amount: int)
 
 const INVULN_TIME := 0.5
 const MAX_AIR := 15.0
@@ -19,6 +21,19 @@ const DROWN_INTERVAL := 1.0
 const VOID_Y := -40.0
 const REGEN_DELAY := 5.0
 const REGEN_INTERVAL := 3.0
+## Hunger (player): 20 points = 10 icons. At rest one icon (2 points) lasts
+## 3 minutes; walking, sprinting, swimming, jumping, mining and fighting use
+## more, so a full bar lasts about 20 minutes of normal play.
+const MAX_HUNGER := 20
+const HUNGER_POINT_SECONDS := 90.0
+const STARVE_INTERVAL := 4.0
+const HUNGER_REGEN_MIN := 18
+const HUNGER_REGEN_INTERVAL := 4.0
+const NO_SPRINT_HUNGER := 6
+## Damage types armour protects against; each defence point blocks 4%.
+const ARMORED_CAUSES := ["mob", "arrow", "explosion", "lava", "fire"]
+const ARMOR_PER_POINT := 0.04
+const ARMOR_MAX_BLOCK := 0.8
 
 var max_health := 20
 var health := 20
@@ -31,6 +46,18 @@ var regenerates := true
 ## When false (creative mode) no damage is taken at all.
 var vulnerable := true
 var last_cause := ""
+## Hunger is used by the player in survival (off for mobs and creative).
+var hunger_enabled := false
+## Peaceful difficulty: hunger does not go down.
+var hunger_paused := false
+var hunger := MAX_HUNGER
+var exhaustion := 0.0
+## Multiplier on the hunger drain, set every frame by the player
+## (1 at rest, more when walking, sprinting or swimming).
+var activity := 1.0
+## Armour defence points (set by the player from worn armour).
+var defense := 0
+var _starve_timer := 0.0
 
 var _fall_start := NAN
 var _since_damage := 100.0
@@ -47,6 +74,8 @@ func reset() -> void:
 	burning = 0.0
 	_fall_start = NAN
 	_since_damage = 100.0
+	hunger = MAX_HUNGER
+	exhaustion = 0.0
 	changed.emit()
 
 
@@ -60,6 +89,12 @@ func damage(amount: int, cause: String, from: Vector3 = Vector3.INF) -> bool:
 		return false
 	if invuln > 0.0:
 		return false
+	if defense > 0 and cause in ARMORED_CAUSES:
+		var block := minf(ARMOR_MAX_BLOCK, defense * ARMOR_PER_POINT)
+		var soaked := amount - maxi(1, roundi(amount * (1.0 - block)))
+		if soaked > 0:
+			amount -= soaked
+		armor_hit.emit(maxi(1, amount))
 	health = maxi(0, health - amount)
 	invuln = INVULN_TIME
 	_since_damage = 0.0
@@ -131,7 +166,10 @@ func update(dt: float, body: VoxelBody, eye_height: float, flying: bool = false)
 	# The void below the world.
 	if body.position.y < VOID_Y:
 		damage(4, "void")
-	# Slow natural regeneration.
+	if hunger_enabled:
+		_update_hunger(dt)
+		return
+	# Slow natural regeneration (creatures, and the player without hunger).
 	if regenerates and health < max_health and _since_damage > REGEN_DELAY:
 		_regen_timer += dt
 		if _regen_timer >= REGEN_INTERVAL:
@@ -141,13 +179,64 @@ func update(dt: float, body: VoxelBody, eye_height: float, flying: bool = false)
 		_regen_timer = 0.0
 
 
+func _update_hunger(dt: float) -> void:
+	if not hunger_paused:
+		add_exhaustion(dt / HUNGER_POINT_SECONDS * activity)
+	# Well fed: heal slowly, which costs food.
+	if hunger >= HUNGER_REGEN_MIN and health < max_health:
+		_regen_timer += dt
+		if _regen_timer >= HUNGER_REGEN_INTERVAL:
+			_regen_timer = 0.0
+			heal(1)
+			add_exhaustion(1.0)
+	else:
+		_regen_timer = 0.0
+	# Starving: lose half a heart every few seconds until fed or dead.
+	if hunger <= 0:
+		_starve_timer += dt
+		if _starve_timer >= STARVE_INTERVAL:
+			_starve_timer = 0.0
+			invuln = 0.0
+			damage(1, "starve")
+	else:
+		_starve_timer = 0.0
+
+
+## Uses up food: every 1.0 of exhaustion costs one hunger point.
+func add_exhaustion(amount: float) -> void:
+	if not hunger_enabled or hunger_paused or dead:
+		return
+	exhaustion += amount
+	while exhaustion >= 1.0:
+		exhaustion -= 1.0
+		if hunger > 0:
+			hunger -= 1
+			changed.emit()
+
+
+## Eats food worth `points` hunger. Returns false when already full.
+func eat(points: int) -> bool:
+	if dead or hunger >= MAX_HUNGER:
+		return false
+	hunger = mini(MAX_HUNGER, hunger + points)
+	exhaustion = 0.0
+	changed.emit()
+	return true
+
+
+func can_sprint() -> bool:
+	return not hunger_enabled or hunger > NO_SPRINT_HUNGER
+
+
 func to_data() -> Dictionary:
-	return {"health": health, "air": air}
+	return {"health": health, "air": air, "hunger": hunger, "exhaustion": exhaustion}
 
 
 func from_data(d: Dictionary) -> void:
 	health = clampi(int(d.get("health", max_health)), 1, max_health)
 	air = clampf(float(d.get("air", MAX_AIR)), 0.0, MAX_AIR)
+	hunger = clampi(int(d.get("hunger", MAX_HUNGER)), 0, MAX_HUNGER)
+	exhaustion = clampf(float(d.get("exhaustion", 0.0)), 0.0, 1.0)
 	dead = false
 	changed.emit()
 
@@ -162,4 +251,5 @@ static func death_message(cause: String) -> String:
 		"explosion": return "You were blown up"
 		"arrow": return "You were shot"
 		"mob": return "You were slain"
+		"starve": return "You starved to death"
 	return "You died"

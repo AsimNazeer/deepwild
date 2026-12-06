@@ -25,6 +25,7 @@ static func init() -> void:
 		register(it)
 	_register_buckets()
 	_register_materials()
+	ItemContent.register_all()
 	initialized = true
 
 
@@ -86,7 +87,7 @@ static func get_icon(key: String) -> Texture2D:
 	elif it.bucket != "":
 		img = render_bucket_icon(it.bucket)
 	elif it.icon_shape != "":
-		img = render_shape_icon(it.icon_shape, it.icon_color)
+		img = render_shape_icon(it.icon_shape, it.icon_color, it.icon_color2)
 	else:
 		img = Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	var tex := ImageTexture.create_from_image(img)
@@ -95,10 +96,12 @@ static func get_icon(key: String) -> Texture2D:
 
 
 ## Small procedural pixel icons for material items.
-static func render_shape_icon(shape: String, c: Color) -> Image:
+static func render_shape_icon(shape: String, c: Color, c2: Color = Color("6e4e2c")) -> Image:
 	var out := Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	var dark := c.darkened(0.45)
 	var hi := c.lightened(0.3)
+	if ItemIcons.draw(out, shape, c, c2):
+		return out
 	match shape:
 		"bone":
 			for i in range(6, 26):

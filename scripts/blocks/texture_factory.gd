@@ -61,6 +61,19 @@ static func make(tex_name: String, spec: Dictionary) -> Image:
 					var c := img.get_pixel(x, y)
 					c.a = base.a
 					img.set_pixel(x, y, c)
+		"furnace_front":
+			# Cobbled stone with a dark (or glowing) firebox mouth.
+			_cobble(img, rng, base, second, v)
+			var mouth := Color(spec.get("third", "#1c1c20"))
+			for y in range(8, 14):
+				for x in range(4, 12):
+					var c := mouth
+					if mouth.r > 0.5:
+						c = mouth.lerp(Color("ffe27a"), rng.randf() * 0.5 if y > 10 else 0.0)
+					img.set_pixel(x, y, c)
+			for x in range(3, 13):
+				img.set_pixel(x, 7, second)
+				img.set_pixel(x, 14, second)
 		"table_top":
 			_planks(img, rng, base, v)
 			_frame(img, second)

@@ -1,0 +1,169 @@
+class_name ItemIcons
+extends RefCounted
+## Procedural 32x32 pixel icons for Phase 4 items (tools, armour, materials,
+## food). Returns false for shapes it does not know so ItemRegistry can fall
+## back to its own shapes.
+
+const OUTLINE := Color(0.1, 0.08, 0.07)
+
+
+static func draw(img: Image, shape: String, c: Color, c2: Color) -> bool:
+	var dark := c.darkened(0.4)
+	var hi := c.lightened(0.35)
+	match shape:
+		"stick":
+			_line(img, Vector2(7, 26), Vector2(24, 7), 2, c, dark)
+		"coal":
+			_blob(img, Vector2(16, 17), 9.0, c, c.lightened(0.25), 11)
+		"ingot":
+			for y in range(11, 22):
+				var inset := (y - 11) / 3
+				for x in range(5 + (3 - inset), 27 - (3 - inset)):
+					var col := hi if y < 13 else (dark if y > 19 else c)
+					img.set_pixel(x, y, col)
+			_rect_outline(img, Rect2i(5, 11, 22, 11), dark)
+		"gem":
+			for y in range(5, 28):
+				var half := 11 - absi(y - 13) if y <= 13 else int((27 - y) * 0.8)
+				for x in range(16 - half, 16 + half + 1):
+					var col := hi if (x < 16 and y < 14) else (dark if x > 18 else c)
+					img.set_pixel(x, y, col)
+		"brick":
+			for y in range(11, 21):
+				for x in range(4, 28):
+					img.set_pixel(x, y, dark if (y == 11 or y == 20 or x == 4 or x == 27) else c)
+			for x in range(6, 26):
+				img.set_pixel(x, 13, hi)
+		"apple":
+			_disc(img, Vector2(16, 18), 10.0, c, dark)
+			_disc(img, Vector2(12, 14), 3.0, hi, hi)
+			_line(img, Vector2(16, 9), Vector2(18, 4), 1, Color("5a3a1e"), Color("5a3a1e"))
+			_disc(img, Vector2(21, 6), 2.5, Color("3c9a3a"), Color("2a6a28"))
+		"mushroom":
+			for y in range(6, 17):
+				for x in range(5, 27):
+					if Vector2(x - 16, (y - 16) * 1.6).length() < 11.0:
+						img.set_pixel(x, y, dark if y > 14 else c)
+			for y in range(16, 27):
+				for x in range(13, 19):
+					img.set_pixel(x, y, Color("e8dcc4") if x < 18 else Color("b8ac94"))
+		"pickaxe":
+			_line(img, Vector2(7, 27), Vector2(21, 11), 2, c2, c2.darkened(0.4))
+			_arc(img, Vector2(20, 12), 11.0, 3, c, dark)
+		"axe":
+			_line(img, Vector2(7, 27), Vector2(22, 8), 2, c2, c2.darkened(0.4))
+			for y in range(5, 17):
+				for x in range(17, 28):
+					if Vector2(x - 20, y - 11).length() < 7.0 and x - 17 > (y - 5) / 3:
+						img.set_pixel(x, y, hi if x > 24 else c)
+			_line(img, Vector2(17, 7), Vector2(22, 12), 1, dark, dark)
+		"shovel":
+			_line(img, Vector2(6, 28), Vector2(19, 13), 2, c2, c2.darkened(0.4))
+			_disc(img, Vector2(22, 10), 6.0, c, dark)
+			_disc(img, Vector2(21, 9), 2.0, hi, hi)
+		"sword":
+			_line(img, Vector2(11, 21), Vector2(26, 6), 2, c, dark)
+			_line(img, Vector2(13, 19), Vector2(25, 7), 0, hi, hi)
+			_line(img, Vector2(7, 19), Vector2(13, 25), 1, Color("4a3622"), Color("2a1e12"))
+			_line(img, Vector2(5, 27), Vector2(10, 22), 1, c2, c2.darkened(0.4))
+		"helmet":
+			for y in range(7, 22):
+				for x in range(6, 26):
+					var inside := Vector2(x - 16, (y - 17) * 1.2).length() < 11.0
+					var visor := y > 15 and x > 9 and x < 22
+					if inside and not visor:
+						img.set_pixel(x, y, hi if y < 11 else c)
+			_outline_pass(img, dark)
+		"chestplate":
+			for y in range(5, 28):
+				for x in range(4, 28):
+					var arm := y < 14 and (x < 9 or x > 22)
+					var body := x >= 9 and x <= 22
+					var neck := y < 9 and x > 12 and x < 19
+					if (arm or body) and not neck:
+						img.set_pixel(x, y, hi if x < 13 else c)
+			_outline_pass(img, dark)
+		"leggings":
+			for y in range(5, 28):
+				for x in range(7, 25):
+					var waist := y < 11
+					var leg := (x < 15 or x > 16)
+					if waist or leg:
+						img.set_pixel(x, y, hi if y < 8 else c)
+			_outline_pass(img, dark)
+		"boots":
+			for y in range(12, 26):
+				for x in range(3, 29):
+					var left := x < 14 and (y > 19 or x > 7)
+					var right := x > 17 and (y > 19 or x < 24)
+					if left or right:
+						img.set_pixel(x, y, hi if y < 15 else c)
+			_outline_pass(img, dark)
+		_:
+			return false
+	return true
+
+
+static func _put(img: Image, x: int, y: int, col: Color) -> void:
+	if x >= 0 and y >= 0 and x < 32 and y < 32:
+		img.set_pixel(x, y, col)
+
+
+static func _line(img: Image, a: Vector2, b: Vector2, r: int, col: Color, edge: Color) -> void:
+	var n := int(a.distance_to(b)) + 1
+	for i in n + 1:
+		var p := a.lerp(b, float(i) / n)
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var e := absi(dx) == r or absi(dy) == r
+				_put(img, int(p.x) + dx, int(p.y) + dy, edge if (e and r > 0) else col)
+
+
+static func _disc(img: Image, c: Vector2, r: float, fill: Color, edge: Color) -> void:
+	for y in range(int(c.y - r) - 1, int(c.y + r) + 2):
+		for x in range(int(c.x - r) - 1, int(c.x + r) + 2):
+			var d := Vector2(x + 0.5, y + 0.5).distance_to(c)
+			if d <= r:
+				_put(img, x, y, edge if d > r - 1.3 else fill)
+
+
+static func _blob(img: Image, c: Vector2, r: float, fill: Color, spot: Color, seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	_disc(img, c, r, fill, fill.darkened(0.3))
+	for i in 8:
+		_put(img, int(c.x + rng.randf_range(-r * 0.6, r * 0.6)), int(c.y + rng.randf_range(-r * 0.6, r * 0.6)), spot)
+
+
+static func _arc(img: Image, c: Vector2, r: float, w: int, fill: Color, edge: Color) -> void:
+	# Pick head: an arc over the end of the handle, tips pointing down-left
+	# and down-right of the handle end.
+	for i in 25:
+		var a := lerpf(-PI * 0.95, -PI * 0.05, float(i) / 24.0) + PI * 0.25
+		var p := c + Vector2(cos(a), sin(a)) * r * 0.75
+		for dy in range(-w / 2, w / 2 + 1):
+			for dx in range(-w / 2, w / 2 + 1):
+				_put(img, int(p.x) + dx, int(p.y) + dy, fill if dy == 0 else edge)
+
+
+static func _rect_outline(img: Image, r: Rect2i, col: Color) -> void:
+	for x in range(r.position.x, r.end.x):
+		_put(img, x, r.position.y, col)
+		_put(img, x, r.end.y - 1, col)
+	for y in range(r.position.y, r.end.y):
+		_put(img, r.position.x, y, col)
+		_put(img, r.end.x - 1, y, col)
+
+
+## Darkens every filled pixel that touches transparency (simple outline).
+static func _outline_pass(img: Image, col: Color) -> void:
+	var src := img.duplicate()
+	for y in 32:
+		for x in 32:
+			if src.get_pixel(x, y).a < 0.5:
+				continue
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var q: Vector2i = Vector2i(x, y) + d
+				if q.x < 0 or q.y < 0 or q.x > 31 or q.y > 31 or src.get_pixel(q.x, q.y).a < 0.5:
+					img.set_pixel(x, y, col)
+					break

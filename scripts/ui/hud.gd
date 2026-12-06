@@ -42,6 +42,8 @@ func bind(p: Player, w: VoxelWorld, g: Node) -> void:
 	player.hurt.connect(func(_a, _c): _hurt_overlay.color.a = 0.35)
 	player.died.connect(_on_player_died)
 	player.respawned.connect(_on_player_respawned)
+	player.notice.connect(toast)
+	player.station_opened.connect(_on_station_opened)
 	_refresh_hotbar()
 	_refresh_mode()
 
@@ -141,7 +143,7 @@ func _build() -> void:
 	_debug.visible = bool(GameState.settings.get("show_fps", false))
 	root.add_child(_debug)
 
-	_help = UiStyle.label("WASD move · Space jump · Ctrl sprint · Shift sneak · LMB mine · RMB place · 1-9/wheel hotbar · E inventory · Q drop · F3 debug · Esc menu", 14, UiStyle.TEXT_DIM)
+	_help = UiStyle.label("WASD move · Space jump · Ctrl or double-tap W sprint · Shift sneak · LMB mine · RMB place / eat / open · E inventory & crafting · Q drop · Esc menu", 14, UiStyle.TEXT_DIM)
 	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -308,6 +310,7 @@ func _on_toggle_difficulty() -> void:
 	GameState.save_settings()
 	if game.get("mobs") != null:
 		game.mobs.peaceful = d == "peaceful"
+	player.vitals.hunger_paused = d == "peaceful"
 	_update_diff_button()
 
 
@@ -317,6 +320,17 @@ func _on_toggle_mode() -> void:
 
 func _on_quit() -> void:
 	game.save_and_quit()
+
+
+## Use on a Crafting Table / Furnace opens the inventory with that station.
+func _on_station_opened(kind: String, pos: Vector3i) -> void:
+	if is_overlay_open() or game.spawn_pending:
+		return
+	_open_overlay(inventory_screen)
+	if kind == "furnace":
+		inventory_screen.open(InventoryScreen.Station.FURNACE, game.furnaces.get_furnace(pos))
+	else:
+		inventory_screen.open(InventoryScreen.Station.TABLE)
 
 
 func toast(text: String) -> void:
@@ -406,9 +420,10 @@ func _process(dt: float) -> void:
 	status.visible = not player.is_creative()
 	var hr := _hotbar.get_rect()
 	status.position = Vector2(hr.position.x + 4.0, hr.position.y - 44.0)
+	status.span = hr.size.x - 8.0
 	_hurt_overlay.color.a = maxf(0.0, _hurt_overlay.color.a - dt * 0.8)
-	_mine_bar.visible = player.mine_progress > 0.0
-	_mine_bar.value = player.mine_progress
+	_mine_bar.visible = player.mine_progress > 0.0 or player.eat_progress > 0.0
+	_mine_bar.value = maxf(player.mine_progress, player.eat_progress)
 	if _debug.visible:
 		_update_debug()
 

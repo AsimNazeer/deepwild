@@ -1,0 +1,318 @@
+class_name Recipes
+extends RefCounted
+## Crafting, smelting and fuel data.
+##
+## Shaped recipes use rows of characters; each character maps to an
+## ingredient: an item key, or a tag such as "#planks". A space is an empty
+## cell. Recipes also match mirrored left-to-right. Anything wider or taller
+## than 2 needs the Crafting Table (3x3); the inventory has a 2x2 grid.
+
+class Recipe:
+	var id: String = ""
+	var pattern: PackedStringArray = PackedStringArray()
+	var key: Dictionary = {}
+	## Shapeless ingredients (pattern empty).
+	var shapeless: Array = []
+	var output: String = ""
+	var count: int = 1
+
+	func width() -> int:
+		var w := 0
+		for row in pattern:
+			w = maxi(w, row.length())
+		return w if not pattern.is_empty() else 0
+
+	func height() -> int:
+		return pattern.size()
+
+	func needs_table() -> bool:
+		if pattern.is_empty():
+			return shapeless.size() > 4
+		return width() > 2 or height() > 2
+
+	## Ingredient spec -> how many are used per craft.
+	func requirements() -> Dictionary:
+		var out := {}
+		if pattern.is_empty():
+			for ing in shapeless:
+				out[ing] = int(out.get(ing, 0)) + 1
+			return out
+		for row in pattern:
+			for ch in row:
+				if ch != " ":
+					var ing: String = key[ch]
+					out[ing] = int(out.get(ing, 0)) + 1
+		return out
+
+
+const WOODS := ["oak", "birch", "spruce", "jungle", "acacia", "dark_oak", "cherry", "mangrove"]
+const TAGS := {
+	"#cobble": ["cobblestone", "mossy_cobblestone"],
+}
+
+static var recipes: Array[Recipe] = []
+static var smelting: Dictionary = {}
+static var fuel: Dictionary = {}
+static var _tags: Dictionary = {}
+static var initialized := false
+
+
+static func init() -> void:
+	if initialized:
+		return
+	ItemRegistry.init()
+	recipes.clear()
+	_tags = TAGS.duplicate(true)
+	var planks: Array = []
+	var logs: Array = []
+	for w in WOODS:
+		planks.append("%s_planks" % w)
+		logs.append("%s_log" % w)
+		shapeless_recipe("%s_planks" % w, 4, ["%s_log" % w])
+	logs.append("skywood_log")
+	shapeless_recipe("birch_planks", 4, ["skywood_log"])
+	_tags["#planks"] = planks
+	_tags["#logs"] = logs
+
+	shaped("stick", 4, ["P", "P"], {"P": "#planks"})
+	shaped("workbench", 1, ["PP", "PP"], {"P": "#planks"})
+	shaped("furnace", 1, ["CCC", "C C", "CCC"], {"C": "#cobble"})
+	shaped("bucket", 1, ["I I", " I "], {"I": "iron_ingot"})
+	# Building blocks.
+	shaped("stone_bricks", 4, ["SS", "SS"], {"S": "stone"})
+	shaped("bricks", 1, ["BB", "BB"], {"B": "brick"})
+	shaped("sandstone", 1, ["SS", "SS"], {"S": "sand"})
+	shaped("red_sandstone", 1, ["SS", "SS"], {"S": "red_sand"})
+	shaped("glowstone_lamp", 1, ["GG", "GG"], {"G": "glowdust"})
+	shaped("white_wool", 1, ["TT", "TT"], {"T": "silk_thread"})
+	shapeless_recipe("mossy_cobblestone", 1, ["cobblestone", "moss_block"])
+	shaped("dark_bricks", 4, ["BB", "BB"], {"B": "basalt"})
+	shaped("ember_lantern", 1, [" Q ", "QGQ", " Q "], {"Q": "ember_quartz", "G": "glowdust"})
+	# Tools.
+	var mats := {"wooden": "#planks", "stone": "#cobble", "copper": "copper_ingot", "iron": "iron_ingot",
+			"gold": "gold_ingot", "diamond": "diamond"}
+	for m in mats:
+		var M: String = mats[m]
+		shaped("%s_pickaxe" % m, 1, ["MMM", " S ", " S "], {"M": M, "S": "stick"})
+		shaped("%s_axe" % m, 1, ["MM", "MS", " S"], {"M": M, "S": "stick"})
+		shaped("%s_shovel" % m, 1, ["M", "S", "S"], {"M": M, "S": "stick"})
+		shaped("%s_sword" % m, 1, ["M", "M", "S"], {"M": M, "S": "stick"})
+	# Armour.
+	for m in ["copper", "iron", "gold", "diamond"]:
+		var M2: String = mats[m]
+		shaped("%s_helmet" % m, 1, ["MMM", "M M"], {"M": M2})
+		shaped("%s_chestplate" % m, 1, ["M M", "MMM", "MMM"], {"M": M2})
+		shaped("%s_leggings" % m, 1, ["MMM", "M M", "M M"], {"M": M2})
+		shaped("%s_boots" % m, 1, ["M M", "M M"], {"M": M2})
+
+	smelting = {
+		"iron_ore": "iron_ingot", "deep_iron_ore": "iron_ingot",
+		"gold_ore": "gold_ingot", "deep_gold_ore": "gold_ingot",
+		"copper_ore": "copper_ingot",
+		"sand": "glass", "red_sand": "glass",
+		"cobblestone": "stone",
+		"clay": "brick",
+		"raw_mossback": "cooked_mossback",
+		"red_mushroom": "roasted_mushroom", "brown_mushroom": "roasted_mushroom",
+	}
+	for l in logs:
+		smelting[l] = "charcoal"
+	for k in smelting.keys():
+		if smelting[k] == "" or not ItemRegistry.exists(smelting[k]) or not ItemRegistry.exists(k):
+			smelting.erase(k)
+
+	fuel = {"coal": 80.0, "charcoal": 80.0, "stick": 5.0, "workbench": 15.0, "lava_bucket": 1000.0,
+			"bamboo": 2.5, "dead_bush": 2.5}
+	for p in planks:
+		fuel[p] = 15.0
+	for l in logs:
+		fuel[l] = 15.0
+	for t in ["pickaxe", "axe", "shovel", "sword"]:
+		fuel["wooden_%s" % t] = 10.0
+	initialized = true
+
+
+static func shaped(output: String, count: int, pattern: Array, key: Dictionary) -> void:
+	if not ItemRegistry.exists(output):
+		return
+	var r := Recipe.new()
+	r.output = output
+	r.count = count
+	r.pattern = PackedStringArray(pattern)
+	r.key = key
+	r.id = "%s#%d" % [output, recipes.size()]
+	recipes.append(r)
+
+
+static func shapeless_recipe(output: String, count: int, ingredients: Array) -> void:
+	if not ItemRegistry.exists(output):
+		return
+	for ing in ingredients:
+		if not String(ing).begins_with("#") and not ItemRegistry.exists(ing):
+			return
+	var r := Recipe.new()
+	r.output = output
+	r.count = count
+	r.shapeless = ingredients
+	r.id = "%s#%d" % [output, recipes.size()]
+	recipes.append(r)
+
+
+## True if item `key` satisfies ingredient `ing` (item key or #tag).
+static func matches(ing: String, key: String) -> bool:
+	if key == "":
+		return false
+	if ing.begins_with("#"):
+		return key in _tags.get(ing, [])
+	return ing == key
+
+
+## Items an ingredient can be (for display).
+static func options(ing: String) -> Array:
+	if ing.begins_with("#"):
+		return _tags.get(ing, [])
+	return [ing]
+
+
+## Finds the recipe for a square crafting grid of item keys ("" = empty),
+## `size` cells wide. Returns null when nothing matches.
+static func find(grid: Array, size: int) -> Recipe:
+	init()
+	var minx := size
+	var miny := size
+	var maxx := -1
+	var maxy := -1
+	var items: Array = []
+	for y in size:
+		for x in size:
+			var k: String = grid[y * size + x]
+			if k != "":
+				minx = mini(minx, x)
+				miny = mini(miny, y)
+				maxx = maxi(maxx, x)
+				maxy = maxi(maxy, y)
+				items.append(k)
+	if maxx < 0:
+		return null
+	var w := maxx - minx + 1
+	var h := maxy - miny + 1
+	for r in recipes:
+		if r.pattern.is_empty():
+			if _shapeless_ok(r, items):
+				return r
+			continue
+		if r.width() != w or r.height() != h:
+			continue
+		for mirror in [false, true]:
+			var ok := true
+			for y in h:
+				var row: String = r.pattern[y]
+				for x in w:
+					var px := (w - 1 - x) if mirror else x
+					var ch := row[px] if px < row.length() else " "
+					var k: String = grid[(miny + y) * size + minx + x]
+					if ch == " ":
+						if k != "":
+							ok = false
+					elif not matches(r.key[ch], k):
+						ok = false
+					if not ok:
+						break
+				if not ok:
+					break
+			if ok:
+				return r
+	return null
+
+
+static func _shapeless_ok(r: Recipe, items: Array) -> bool:
+	if items.size() != r.shapeless.size():
+		return false
+	var left := items.duplicate()
+	for ing in r.shapeless:
+		var found := -1
+		for i in left.size():
+			if matches(ing, left[i]):
+				found = i
+				break
+		if found < 0:
+			return false
+		left.remove_at(found)
+	return true
+
+
+## How many of each ingredient spec the inventory can supply (by item).
+## Returns the item keys to take for one craft, or [] if not possible.
+static func plan_from_inventory(r: Recipe, inv: Inventory) -> Array:
+	var counts := {}
+	for s in inv.slots:
+		if s != null:
+			counts[s.key] = int(counts.get(s.key, 0)) + s.count
+	var take: Array = []
+	var req := r.requirements()
+	for ing in req:
+		var need: int = req[ing]
+		for k in options(ing):
+			var have: int = counts.get(k, 0)
+			var n := mini(have, need)
+			if n > 0:
+				counts[k] = have - n
+				need -= n
+				for i in n:
+					take.append(k)
+			if need == 0:
+				break
+		if need > 0:
+			return []
+	return take
+
+
+## Crafts one batch of `r` straight from the inventory (the recipe list).
+## Returns true on success.
+static func craft_from_inventory(r: Recipe, inv: Inventory, has_table: bool) -> bool:
+	if r.needs_table() and not has_table:
+		return false
+	var take := plan_from_inventory(r, inv)
+	if take.is_empty():
+		return false
+	# Room check: the output must fit after the ingredients are removed.
+	for k in take:
+		_remove_one(inv, k)
+	var left := inv.add_item(r.output, r.count)
+	if left > 0:
+		# Roll back.
+		inv.remove_item(r.output, r.count - left)
+		for k in take:
+			inv.add_item(k, 1)
+		return false
+	return true
+
+
+static func _remove_one(inv: Inventory, key: String) -> void:
+	for i in Inventory.SIZE:
+		var s := inv.get_slot(i)
+		if s != null and s.key == key:
+			inv.remove_from_slot(i, 1)
+			return
+
+
+## Recipes that can be made right now (for the recipe list).
+static func available(inv: Inventory, has_table: bool) -> Array[Recipe]:
+	init()
+	var out: Array[Recipe] = []
+	for r in recipes:
+		if r.needs_table() and not has_table:
+			continue
+		if not plan_from_inventory(r, inv).is_empty():
+			out.append(r)
+	return out
+
+
+static func fuel_time(key: String) -> float:
+	init()
+	return float(fuel.get(key, 0.0))
+
+
+static func smelt_result(key: String) -> String:
+	init()
+	return String(smelting.get(key, ""))

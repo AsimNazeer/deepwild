@@ -12,11 +12,19 @@ signal item_picked(key: String, count: int)
 signal died(message: String)
 signal respawned
 signal hurt(amount: int, cause: String)
+## Use on a Crafting Table or Furnace: kind is "workbench" or "furnace".
+signal station_opened(kind: String, pos: Vector3i)
+## Short messages for the HUD ("Your Iron Pickaxe broke", "Ate an Apple").
+signal notice(text: String)
 
 const EYE_HEIGHT := 1.62
 const SNEAK_EYE_HEIGHT := 1.32
 const WALK_SPEED := 4.3
-const SPRINT_SPEED := 5.6
+const SPRINT_SPEED := 6.4
+## Extra field of view while sprinting (degrees).
+const SPRINT_FOV := 10.0
+## Seconds of holding Use to eat.
+const EAT_TIME := 1.4
 const SNEAK_SPEED := 1.4
 const SWIM_SPEED := 2.4
 const SWIM_UP_SPEED := 3.2
@@ -56,6 +64,13 @@ var blocks_broken := 0
 var blocks_placed := 0
 var vitals := Vitals.new()
 var dead := false
+## True while running. Starts with Ctrl (or double-tapping forward) and keeps
+## going until you stop moving forward, sneak, bump into a wall or get hungry.
+var sprinting := false
+## 0..1 while eating.
+var eat_progress := 0.0
+## Normal field of view from the settings (sprinting widens it).
+var base_fov := 75.0
 ## Where the player returns after dying (set by the game on first spawn).
 var spawn_point := Vector3(0.5, 100.0, 0.5)
 ## Camera tilt kick when hurt (radians, decays).
@@ -65,6 +80,9 @@ var _place_timer := 0.0
 var _break_timer := 0.0
 var _last_jump_time := -10.0
 var _water_exit_timer := 0.0
+var _last_forward_tap := -10.0
+var _was_forward := false
+var _rng := RandomNumberGenerator.new()
 var _clock := 0.0
 var _attack_cd := 0.0
 var _eye := EYE_HEIGHT
@@ -78,6 +96,9 @@ func setup(p_world: VoxelWorld, p_drops_root: Node3D, mode: String) -> void:
 	body = VoxelBody.new(world, 0.3, 1.8)
 	vitals.damaged.connect(_on_damaged)
 	vitals.died.connect(_on_died)
+	vitals.armor_hit.connect(_on_armor_hit)
+	inventory.changed.connect(func(): vitals.defense = inventory.armor_points())
+	_rng.randomize()
 	set_game_mode(mode)
 
 
@@ -110,6 +131,7 @@ func set_game_mode(mode: String) -> void:
 	if mode != "creative":
 		flying = false
 	vitals.vulnerable = mode != "creative"
+	vitals.hunger_enabled = mode != "creative"
 	mode_changed.emit(mode)
 
 
@@ -218,6 +240,8 @@ func simulate(dt: float, inp: Dictionary) -> void:
 		return
 	if body.in_water or body.in_lava:
 		_water_exit_timer = WATER_SCRAMBLE_TIME
+		sprinting = false
+		vitals.activity = 2.0 if wish.length_squared() > 0.01 else 1.0
 		var tv := wish * (SWIM_SPEED * 0.45 if body.in_lava else SWIM_SPEED)
 		v.x = lerpf(v.x, tv.x, clampf(dt * 6.0, 0.0, 1.0))
 		v.z = lerpf(v.z, tv.z, clampf(dt * 6.0, 0.0, 1.0))
@@ -241,11 +265,15 @@ func simulate(dt: float, inp: Dictionary) -> void:
 		if _pushing_into_wall(wish) and (jump or not body.eye_in_water(EYE_HEIGHT)):
 			body.velocity.y = maxf(body.velocity.y, WATER_CLIMB_SPEED)
 		return
+	_update_sprint(mv, sprint, sneak)
 	var speed := WALK_SPEED
 	if sneak:
 		speed = SNEAK_SPEED
-	elif sprint and mv.y > 0.1:
+	elif sprinting:
 		speed = SPRINT_SPEED
+	# Hunger: resting costs least, walking more, running most.
+	var moving := wish.length_squared() > 0.01
+	vitals.activity = 3.0 if sprinting else (1.4 if moving else 1.0)
 	var tv := wish * speed
 	var accel := 14.0 if body.on_ground else 3.0
 	v.x = lerpf(v.x, tv.x, clampf(dt * accel, 0.0, 1.0))
@@ -253,6 +281,7 @@ func simulate(dt: float, inp: Dictionary) -> void:
 	v.y = maxf(v.y - GRAVITY * dt, -60.0)
 	if jump and body.on_ground:
 		v.y = JUMP_VELOCITY
+		vitals.add_exhaustion(0.15 if sprinting else 0.04)
 	body.velocity = v
 	var was_ground := body.on_ground
 	var before := body.position
@@ -275,6 +304,23 @@ func simulate(dt: float, inp: Dictionary) -> void:
 			body.on_ground = true
 
 
+## Sprint latch: Ctrl or a double tap of forward starts it; it ends when you
+## stop going forward, sneak, are too hungry, or run into a wall.
+func _update_sprint(mv: Vector2, sprint_key: bool, sneak: bool) -> void:
+	var forward := mv.y > 0.5
+	if forward and not _was_forward:
+		if _clock - _last_forward_tap < DOUBLE_TAP:
+			sprinting = true
+		_last_forward_tap = _clock
+	_was_forward = forward
+	if sprint_key and mv.y > 0.1:
+		sprinting = true
+	if mv.y <= 0.1 or sneak or not vitals.can_sprint():
+		sprinting = false
+	elif sprinting and absf(body.velocity.x) + absf(body.velocity.z) < 0.05 and body.on_ground and _clock - _last_forward_tap > 0.3:
+		sprinting = false
+
+
 ## True when the last move was stopped by a wall in the direction you push.
 func _pushing_into_wall(wish: Vector3) -> bool:
 	return (body.velocity.x == 0.0 and absf(wish.x) > 0.2) or (body.velocity.z == 0.0 and absf(wish.z) > 0.2)
@@ -295,6 +341,8 @@ func _update_camera(dt: float, inp: Dictionary) -> void:
 	camera.position = Vector3(0, _eye, 0)
 	hurt_tilt = move_toward(hurt_tilt, 0.0, dt * 0.5)
 	camera.rotation = Vector3(pitch, yaw, hurt_tilt)
+	var want_fov := base_fov + (SPRINT_FOV if sprinting and not flying else 0.0)
+	camera.fov = lerpf(camera.fov, want_fov, clampf(dt * 8.0, 0.0, 1.0))
 
 
 func eye_position() -> Vector3:
@@ -326,7 +374,20 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 		mine_progress = 0.0
 		mine_block = Vector3i(0, -999, 0)
 	var held := _selected_item_def()
-	if held != null and held.bucket != "":
+	if inp.get("use_pressed", false) and target != null and not inp.get("sneak", false):
+		var tkey := BlockRegistry.get_def(target.id).key
+		if tkey == "workbench" or tkey == "furnace" or tkey == "lit_furnace":
+			station_opened.emit("workbench" if tkey == "workbench" else "furnace", target.block)
+			eat_progress = 0.0
+			_update_selection_box()
+			return
+	if held != null and held.is_food() and not is_creative() and inp.get("use", false):
+		_eat(dt, held)
+	else:
+		eat_progress = 0.0
+	if held != null and held.is_food() and not is_creative():
+		pass
+	elif held != null and held.bucket != "":
 		if inp.get("use_pressed", false):
 			use_bucket()
 	elif inp.get("use", false) and target != null:
@@ -334,6 +395,53 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 			if place_block_at_target():
 				_place_timer = PLACE_REPEAT
 	_update_selection_box()
+
+
+func _eat(dt: float, food: ItemDef) -> void:
+	if vitals.hunger >= Vitals.MAX_HUNGER:
+		eat_progress = 0.0
+		return
+	eat_progress += dt / EAT_TIME
+	if eat_progress >= 1.0:
+		eat_progress = 0.0
+		if vitals.eat(food.food):
+			inventory.remove_from_slot(inventory.selected, 1)
+			notice.emit("Ate %s" % food.display_name)
+
+
+## Adds wear to the selected tool; breaks it when worn out.
+func use_selected_tool(amount: int = 1) -> void:
+	if is_creative():
+		return
+	var s := inventory.get_selected()
+	if s == null:
+		return
+	var it := ItemRegistry.get_item(s.key)
+	if it == null or not it.is_tool() or it.durability <= 0:
+		return
+	var dmg := int(s.meta.get("dmg", 0)) + amount
+	if dmg >= it.durability:
+		inventory.set_slot(inventory.selected, null)
+		notice.emit("Your %s broke" % it.display_name)
+	else:
+		s.meta["dmg"] = dmg
+		inventory.changed.emit()
+
+
+func _on_armor_hit(amount: int) -> void:
+	var wear := maxi(1, amount / 4)
+	for i in 4:
+		var s: ItemStack = inventory.armor[i]
+		if s == null:
+			continue
+		var it := ItemRegistry.get_item(s.key)
+		var dmg := int(s.meta.get("dmg", 0)) + wear
+		if it != null and dmg >= it.durability:
+			inventory.set_armor(i, null)
+			notice.emit("Your %s broke" % it.display_name)
+		else:
+			s.meta["dmg"] = dmg
+	inventory.changed.emit()
 
 
 func _mine(dt: float) -> void:
@@ -373,15 +481,25 @@ func break_block(p: Vector3i) -> bool:
 	if not world.set_block(p.x, p.y, p.z, BlockRegistry.AIR):
 		return false
 	blocks_broken += 1
-	if not is_creative() and MiningRules.can_harvest(def, _selected_item_def()):
+	vitals.add_exhaustion(0.02)
+	var tool := _selected_item_def()
+	if tool != null and tool.is_tool() and def.hardness > 0.0:
+		use_selected_tool(1 if tool.tool_type == def.tool or tool.tool_type != "sword" else 2)
+	if not is_creative() and def.key in ["oak_leaves", "dark_oak_leaves"] and _rng.randf() < 0.06:
+		_spawn_drop(p, "apple", 1)
+	if not is_creative() and MiningRules.can_harvest(def, tool):
 		var drop_key := def.key if def.drop == "" else def.drop
 		if drop_key != "none" and ItemRegistry.exists(drop_key):
-			var center := Vector3(p) + Vector3(0.5, 0.3, 0.5)
-			if drops_root != null:
-				DroppedItem.spawn(drops_root, world, center, ItemStack.new(drop_key, def.drop_count))
-			else:
-				inventory.add_item(drop_key, def.drop_count)
+			_spawn_drop(p, drop_key, def.drop_count)
 	return true
+
+
+func _spawn_drop(p: Vector3i, key: String, count: int) -> void:
+	var center := Vector3(p) + Vector3(0.5, 0.3, 0.5)
+	if drops_root != null:
+		DroppedItem.spawn(drops_root, world, center, ItemStack.new(key, count))
+	else:
+		inventory.add_item(key, count)
 
 
 ## Places the selected hotbar block against the targeted face.
@@ -519,11 +637,15 @@ func attack_mob(m: Mob) -> bool:
 	_attack_cd = ATTACK_COOLDOWN
 	var dmg := HAND_DAMAGE
 	var it := _selected_item_def()
-	if it != null and it.kind == ItemDef.Kind.TOOL and it.tool_tier > 0:
-		dmg += it.tool_tier
+	if it != null and it.attack_damage > 0:
+		dmg = it.attack_damage
 	if is_creative():
 		dmg = 1000
-	return m.hurt(dmg, body.position, "player")
+	vitals.add_exhaustion(0.08)
+	var hit := m.hurt(dmg, body.position, "player")
+	if hit and it != null and it.is_tool():
+		use_selected_tool(1 if it.tool_type == "sword" else 2)
+	return hit
 
 
 static func _ray_box(o: Vector3, d: Vector3, mn: Vector3, mx: Vector3) -> float:

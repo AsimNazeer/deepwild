@@ -1,7 +1,7 @@
 class_name ItemDef
 extends RefCounted
 ## Description of an inventory item. Blocks register a matching item
-## automatically; tools, food, armour etc. are added in Phase 4.
+## automatically; tools, materials, food and armour come from ItemContent.
 
 enum Kind { BLOCK, TOOL, MATERIAL, FOOD, ARMOR }
 
@@ -22,3 +22,25 @@ var bucket: String = ""
 var icon_color := Color(0.7, 0.7, 0.7)
 ## Procedural icon style for non-block items ("bone", "arrow", "meat"...).
 var icon_shape: String = ""
+## Melee damage in half hearts when hitting with this item (0 = hand).
+var attack_damage: int = 0
+## Food: hunger points restored (20 = full bar). 0 = not edible.
+var food: int = 0
+## Armour: slot 0 head, 1 chest, 2 legs, 3 feet (-1 = not armour) and the
+## defence points it gives (each point blocks 4% of damage).
+var armor_slot: int = -1
+var armor_points: int = 0
+## Second icon colour (tool heads use icon_color, handles this one).
+var icon_color2 := Color(0.45, 0.32, 0.18)
+
+
+func is_tool() -> bool:
+	return tool_type != ""
+
+
+func is_food() -> bool:
+	return food > 0
+
+
+func is_armor() -> bool:
+	return armor_slot >= 0

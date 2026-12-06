@@ -37,6 +37,7 @@ func _run_all() -> void:
 		"test_vitals_unit", "test_health_in_world", "test_mob_registry", "test_mob_combat",
 		"test_mob_ranged_and_fuse", "test_mob_spawner", "test_climate_biomes", "test_overworld_gen",
 		"test_dimension_gens", "test_dimension_world", "test_touch_controls", "test_springs_and_flow_flag",
+		"test_recipes", "test_tools_and_tiers", "test_furnace", "test_hunger", "test_armor", "test_phase4_player", "test_crafting_screen",
 	]
 	for t in tests:
 		_current = t
@@ -1503,3 +1504,331 @@ func test_springs_and_flow_flag() -> void:
 	var water_surf: Array = arr[2]
 	var uv2: PackedVector2Array = water_surf[Mesh.ARRAY_TEX_UV2] if water_surf.size() > Mesh.ARRAY_TEX_UV2 and water_surf[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
 	check(uv2.size() > 0 and uv2[0].y == 1.0, "flowing water faces carry the flow flag")
+
+
+# ------------------------------------------------------------------ Phase 4
+
+func _grid(keys: Array) -> Array:
+	return keys.map(func(k): return String(k))
+
+
+func test_recipes() -> void:
+	Recipes.init()
+	var r := Recipes.find(_grid(["oak_log", "", "", ""]), 2)
+	check(r != null and r.output == "oak_planks" and r.count == 4, "log -> 4 planks (2x2, any cell)")
+	r = Recipes.find(_grid(["", "", "", "birch_log"]), 2)
+	check(r != null and r.output == "birch_planks", "birch log -> birch planks")
+	r = Recipes.find(_grid(["oak_planks", "", "spruce_planks", ""]), 2)
+	check(r != null and r.output == "stick" and r.count == 4, "two planks stacked -> 4 sticks (mixed woods)")
+	r = Recipes.find(_grid(["oak_planks", "oak_planks", "oak_planks", "oak_planks"]), 2)
+	check(r != null and r.output == "workbench", "4 planks -> crafting table")
+	r = Recipes.find(_grid(["oak_planks", "oak_planks", "oak_planks", "", "stick", "", "", "stick", ""]), 3)
+	check(r != null and r.output == "wooden_pickaxe" and r.needs_table(), "wooden pickaxe needs the table")
+	r = Recipes.find(_grid(["", "cobblestone", "cobblestone", "", "stick", "cobblestone", "", "stick", ""]), 3)
+	check(r != null and r.output == "stone_axe", "mirrored stone axe matches")
+	r = Recipes.find(_grid(["iron_ingot", "iron_ingot", "iron_ingot", "iron_ingot", "", "iron_ingot", "", "", ""]), 3)
+	check(r != null and r.output == "iron_helmet", "iron helmet (top rows)")
+	r = Recipes.find(_grid(["cobblestone", "cobblestone", "cobblestone", "cobblestone", "", "cobblestone", "cobblestone", "cobblestone", "cobblestone"]), 3)
+	check(r != null and r.output == "furnace", "8 cobblestone -> furnace")
+	check(Recipes.find(_grid(["dirt", "stick", "", ""]), 2) == null, "nonsense grid has no recipe")
+	# Recipe list crafting straight from the inventory.
+	var inv := Inventory.new()
+	inv.add_item("oak_log", 2)
+	var planks: Recipes.Recipe = null
+	for rr in Recipes.available(inv, false):
+		if rr.output == "oak_planks":
+			planks = rr
+	check(planks != null and Recipes.craft_from_inventory(planks, inv, false) and inv.count_of("oak_planks") == 4 and inv.count_of("oak_log") == 1, "click-craft planks from the inventory")
+	var outs := Recipes.available(inv, false).map(func(x): return x.output)
+	check("workbench" in outs and "stick" in outs and not ("wooden_pickaxe" in outs), "available list respects table-only recipes")
+	check(Recipes.smelt_result("iron_ore") == "iron_ingot" and Recipes.smelt_result("raw_mossback") == "cooked_mossback", "smelting table")
+	check(Recipes.fuel_time("coal") == 80.0 and Recipes.fuel_time("oak_planks") > 0.0 and Recipes.fuel_time("dirt") == 0.0, "fuel table")
+	# Every tool and armour piece has a recipe.
+	var outputs := {}
+	for rr in Recipes.recipes:
+		outputs[rr.output] = true
+	var missing: Array = []
+	for k in ItemRegistry.order:
+		var it := ItemRegistry.get_item(k)
+		if (it.is_tool() and it.bucket == "") or it.is_armor():
+			if not outputs.has(k):
+				missing.append(k)
+	check(missing.is_empty(), "every tool and armour piece is craftable %s" % str(missing))
+	# Icons render for every new item.
+	var blank := 0
+	for k in ["stick", "iron_ingot", "diamond", "iron_pickaxe", "diamond_sword", "gold_helmet", "iron_chestplate", "copper_leggings", "diamond_boots", "apple", "cooked_mossback", "coal"]:
+		var img := ItemRegistry.get_icon(k).get_image()
+		var opaque := 0
+		for y in 32:
+			for x in 32:
+				if img.get_pixel(x, y).a > 0.5:
+					opaque += 1
+		if opaque < 30:
+			blank += 1
+	check(blank == 0, "new item icons are drawn")
+
+
+func test_tools_and_tiers() -> void:
+	var stone := BlockRegistry.get_def(BlockRegistry.id_of("stone"))
+	var iron := BlockRegistry.get_def(BlockRegistry.id_of("iron_ore"))
+	var diamond := BlockRegistry.get_def(BlockRegistry.id_of("diamond_ore"))
+	var wp := ItemRegistry.get_item("wooden_pickaxe")
+	var sp := ItemRegistry.get_item("stone_pickaxe")
+	var ip := ItemRegistry.get_item("iron_pickaxe")
+	check(not MiningRules.can_harvest(stone, null), "stone drops nothing by hand")
+	check(MiningRules.can_harvest(stone, wp), "wooden pickaxe mines stone")
+	check(not MiningRules.can_harvest(iron, wp) and MiningRules.can_harvest(iron, sp), "iron ore needs a stone pickaxe")
+	check(not MiningRules.can_harvest(diamond, sp) and MiningRules.can_harvest(diamond, ip), "diamond ore needs an iron pickaxe")
+	check(MiningRules.break_time(stone, sp) < MiningRules.break_time(stone, wp) and MiningRules.break_time(stone, wp) < MiningRules.break_time(stone, null), "better pickaxes mine faster")
+	var log_def := BlockRegistry.get_def(BlockRegistry.id_of("oak_log"))
+	check(MiningRules.can_harvest(log_def, null), "logs drop by hand")
+	check(diamond.drop == "diamond" and BlockRegistry.get_def(BlockRegistry.id_of("coal_ore")).drop == "coal", "ores drop gems and coal")
+	check(ItemRegistry.get_item("diamond_sword").attack_damage > ItemRegistry.get_item("wooden_sword").attack_damage, "better swords hit harder")
+
+
+class BlockMapWorld:
+	extends RefCounted
+	var blocks := {}
+	func get_block(x: int, y: int, z: int) -> int:
+		return blocks.get(Vector3i(x, y, z), 0)
+	func set_block(x: int, y: int, z: int, id: int) -> bool:
+		blocks[Vector3i(x, y, z)] = id
+		return true
+
+
+func test_furnace() -> void:
+	var f := Furnace.new()
+	f.set_slot(Furnace.INPUT, ItemStack.new("iron_ore", 3))
+	f.set_slot(Furnace.FUEL, ItemStack.new("coal", 1))
+	var lit_changes := 0
+	for i in 200:
+		if f.tick(0.1):
+			lit_changes += 1
+	var out := f.get_slot(Furnace.OUTPUT)
+	check(out != null and out.key == "iron_ingot" and out.count == 2, "20 s smelts 2 iron ingots (8 s each)")
+	check(f.is_lit() and f.get_slot(Furnace.FUEL) == null and lit_changes == 1, "one coal lights the furnace and keeps burning")
+	f.set_slot(Furnace.INPUT, ItemStack.new("raw_mossback", 1))
+	f.set_slot(Furnace.OUTPUT, null)
+	for i in 100:
+		f.tick(0.1)
+	check(f.get_slot(Furnace.OUTPUT) != null and f.get_slot(Furnace.OUTPUT).key == "cooked_mossback", "cooks food")
+	var d := Furnace.from_data(JSON.parse_string(JSON.stringify(f.to_data())))
+	check(d.get_slot(Furnace.OUTPUT).key == "cooked_mossback" and absf(d.burn_left - f.burn_left) < 0.01, "furnace save round-trip")
+	# No fuel: nothing happens.
+	var g := Furnace.new()
+	g.set_slot(Furnace.INPUT, ItemStack.new("sand", 1))
+	for i in 100:
+		g.tick(0.1)
+	check(g.get_slot(Furnace.OUTPUT) == null and not g.is_lit(), "no fuel, no smelting")
+	# Manager: swaps the block while lit and spills when the block is gone.
+	var fw := BlockMapWorld.new()
+	var fid := BlockRegistry.id_of("furnace")
+	var lid := BlockRegistry.id_of("lit_furnace")
+	var pos := Vector3i(1, 2, 3)
+	fw.blocks[pos] = fid
+	var m := FurnaceManager.new()
+	m.setup(null, null)
+	m.world = fw
+	var mf := m.get_furnace(pos)
+	mf.set_slot(Furnace.INPUT, ItemStack.new("sand", 2))
+	mf.set_slot(Furnace.FUEL, ItemStack.new("oak_planks", 1))
+	m.tick(0.1)
+	check(fw.blocks[pos] == lid, "furnace block lights up")
+	for i in 200:
+		m.tick(0.1)
+	check(fw.blocks[pos] == fid and mf.get_slot(Furnace.OUTPUT).key == "glass", "goes out when fuel ends; sand became glass")
+	var saved := m.to_data()
+	fw.blocks[pos] = 0
+	m.tick(0.1)
+	check(m.furnaces.is_empty() and saved.has("1,2,3"), "broken furnace is removed (contents spill)")
+	m.free()
+
+
+func test_hunger() -> void:
+	var v := Vitals.new()
+	v.hunger_enabled = true
+	var body := VoxelBody.new(FakeWorld.new())
+	body.on_ground = true
+	# One icon (2 points) lasts 3 minutes at rest.
+	v.activity = 1.0
+	for i in 179:
+		v.update(1.0, body, 1.6)
+	check(v.hunger == 19, "after 179 s at rest: 19/20 (%d)" % v.hunger)
+	v.update(1.5, body, 1.6)
+	check(v.hunger == 18, "one icon lasts 3 minutes at rest")
+	# Normal play (activity 1.5): full bar in about 20 minutes.
+	var w := Vitals.new()
+	w.hunger_enabled = true
+	w.activity = 1.5
+	var t := 0
+	while w.hunger > 0 and t < 3600:
+		w.update(1.0, body, 1.6)
+		t += 1
+	check(t >= 1150 and t <= 1250, "full bar empties in ~20 min of normal play (%d s)" % t)
+	# Starving kills.
+	var deaths: Array = []
+	w.died.connect(func(c): deaths.append(c))
+	var s := 0
+	while not w.dead and s < 200:
+		w.update(1.0, body, 1.6)
+		s += 1
+	check(w.dead and deaths == ["starve"] and Vitals.death_message("starve").contains("starved"), "empty hunger bar kills (%d s)" % s)
+	# Eating and healing.
+	var e := Vitals.new()
+	e.hunger_enabled = true
+	e.hunger = 10
+	check(e.eat(8) and e.hunger == 18, "eating restores hunger")
+	e.health = 10
+	e.activity = 0.0
+	for i in 20:
+		e.update(1.0, body, 1.6)
+	check(e.health > 10 and e.hunger < 18, "well fed heals, which costs food")
+	e.hunger = 20
+	check(not e.eat(4), "cannot eat when full")
+	var pz := Vitals.new()
+	pz.hunger_enabled = true
+	pz.hunger_paused = true
+	for i in 600:
+		pz.update(1.0, body, 1.6)
+	check(pz.hunger == 20, "peaceful: no hunger drain")
+	check(not Vitals.new().can_sprint() == false, "creatures may always sprint")
+
+
+func test_armor() -> void:
+	var inv := Inventory.new()
+	inv.set_armor(0, ItemStack.new("iron_helmet", 1))
+	inv.set_armor(1, ItemStack.new("iron_chestplate", 1))
+	inv.set_armor(2, ItemStack.new("iron_leggings", 1))
+	inv.set_armor(3, ItemStack.new("iron_boots", 1))
+	check(inv.armor_points() == 15, "full iron = 15 defence")
+	var v := Vitals.new()
+	v.defense = inv.armor_points()
+	v.damage(10, "mob")
+	check(v.health == 16, "iron armour blocks 60%% of a mob hit (took %d)" % (20 - v.health))
+	v.invuln = 0.0
+	v.damage(4, "fall")
+	check(v.health == 12, "armour does not stop fall damage")
+	var d := inv.to_data()
+	var inv2 := Inventory.new()
+	inv2.from_data(JSON.parse_string(JSON.stringify(d)))
+	check(inv2.armor_points() == 15, "armour saved with the inventory")
+
+
+func test_phase4_player() -> void:
+	var a := _mob_arena(4242)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	for i in 30:
+		p.simulate(1.0 / 60.0, {"move": Vector2.ZERO})
+	# Sprint latch: one tap of Ctrl keeps running until you stop.
+	p.yaw = 0.0
+	p.simulate(1.0 / 60.0, {"move": Vector2(0, 1), "sprint": true})
+	for i in 30:
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1), "sprint": false})
+	check(p.sprinting, "sprint continues after releasing Ctrl")
+	p.simulate(1.0 / 60.0, {"move": Vector2.ZERO})
+	check(not p.sprinting, "stopping ends the sprint")
+	# Double-tap forward.
+	p.simulate(1.0 / 60.0, {"move": Vector2(0, 1)})
+	p.simulate(1.0 / 60.0, {"move": Vector2.ZERO})
+	p.simulate(1.0 / 60.0, {"move": Vector2(0, 1)})
+	check(p.sprinting, "double-tap forward sprints")
+	p.vitals.hunger = 6
+	p.simulate(1.0 / 60.0, {"move": Vector2(0, 1), "sprint": true})
+	check(not p.sprinting, "too hungry to sprint")
+	p.vitals.hunger = 20
+	p.simulate(1.0 / 60.0, {"move": Vector2.ZERO})
+	# Eating.
+	p.vitals.hunger = 10
+	p.inventory.set_slot(0, ItemStack.new("cooked_mossback", 2))
+	p.inventory.selected = 0
+	for i in 100:
+		p._update_interaction(1.0 / 60.0, {"use": true})
+	check(p.vitals.hunger == 18 and p.inventory.count_of("cooked_mossback") == 1, "holding Use eats (hunger %d)" % p.vitals.hunger)
+	# Tool wear and breaking.
+	p.inventory.set_slot(0, ItemStack.new("wooden_pickaxe", 1))
+	p.use_selected_tool(10)
+	check(int(p.inventory.get_selected().meta.get("dmg", 0)) == 10, "tool wears down")
+	var msgs: Array = []
+	p.notice.connect(func(t): msgs.append(t))
+	p.use_selected_tool(100)
+	check(p.inventory.get_selected() == null and msgs.size() > 0 and String(msgs[-1]).contains("broke"), "worn-out tool breaks")
+	# Sword damage.
+	p.inventory.set_slot(0, ItemStack.new("iron_sword", 1))
+	var mob: Mob = a[2].spawn("rotwalker", Vector3(8.5, sy + 1.0, 10.5))
+	var hp0 := mob.vitals.health
+	p.attack_mob(mob)
+	check(hp0 - mob.vitals.health == 6, "iron sword hits for 6 (did %d)" % (hp0 - mob.vitals.health))
+	# Armour from the inventory protects the player.
+	p.inventory.set_armor(1, ItemStack.new("diamond_chestplate", 1))
+	check(p.vitals.defense == 8, "worn armour sets defence")
+	p.vitals.invuln = 0.0
+	p.vitals.health = 20
+	p.vitals.damage(10, "mob")
+	check(p.vitals.health == 13 and int(p.inventory.armor[1].meta.get("dmg", 0)) > 0, "armour soaks damage and wears")
+	# Stations: Use on a crafting table or furnace opens it.
+	var opened: Array = []
+	p.station_opened.connect(func(k, pos): opened.append(k))
+	w.set_block(8, sy + 1, 6, BlockRegistry.id_of("workbench"))
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	p.pitch = -0.3
+	p.yaw = 0.0
+	p._update_interaction(1.0 / 60.0, {"use": true, "use_pressed": true})
+	check(opened == ["workbench"], "Use on a Crafting Table opens it")
+	# Stone with a pickaxe drops cobblestone; by hand nothing.
+	p.inventory.set_slot(0, null)
+	w.set_block(5, sy, 5, BlockRegistry.id_of("stone"))
+	p.break_block(Vector3i(5, sy, 5))
+	var drops0: int = a[3].get_child_count()
+	p.inventory.set_slot(0, ItemStack.new("stone_pickaxe", 1))
+	w.set_block(5, sy, 5, BlockRegistry.id_of("stone"))
+	p.break_block(Vector3i(5, sy, 5))
+	check(drops0 == 0 and a[3].get_child_count() == 1, "stone only drops with a pickaxe")
+	_free_arena(a)
+
+
+func test_crafting_screen() -> void:
+	var a := _mob_arena(99)
+	var p: Player = a[1]
+	var scr := InventoryScreen.new()
+	root.add_child(scr)
+	scr.setup(p)
+	p.inventory.add_item("oak_planks", 8)
+	p.inventory.add_item("stick", 2)
+	scr.open(InventoryScreen.Station.TABLE)
+	check(scr.grid_size == 3 and scr._grid_slots.size() == 9, "table opens a 3x3 grid")
+	for i in [0, 1, 2]:
+		scr.grid[i] = ItemStack.new("oak_planks", 1)
+	scr.grid[4] = ItemStack.new("stick", 1)
+	scr.grid[7] = ItemStack.new("stick", 1)
+	var r := scr.current_recipe()
+	check(r != null and r.output == "wooden_pickaxe", "grid shows a wooden pickaxe")
+	scr._take_output(false)
+	check(scr.held != null and scr.held.key == "wooden_pickaxe" and scr.grid.all(func(s): return s == null), "taking the output uses the ingredients")
+	scr.held = null
+	scr.grid[0] = ItemStack.new("oak_planks", 3)
+	scr.close()
+	check(p.inventory.count_of("oak_planks") == 11, "closing returns grid items")
+	scr.open(InventoryScreen.Station.CRAFT)
+	check(scr.grid_size == 2 and scr._recipe_list.get_child_count() > 0, "2x2 grid with a recipe list")
+	var f := Furnace.new()
+	scr.close()
+	scr.open(InventoryScreen.Station.FURNACE, f)
+	p.inventory.add_item("iron_ore", 3)
+	p.inventory.add_item("coal", 2)
+	var ore_i := -1
+	var coal_i := -1
+	for i in Inventory.SIZE:
+		var s := p.inventory.get_slot(i)
+		if s != null and s.key == "iron_ore":
+			ore_i = i
+		if s != null and s.key == "coal":
+			coal_i = i
+	scr._quick_move(scr._slots[ore_i])
+	scr._quick_move(scr._slots[coal_i])
+	check(f.get_slot(Furnace.INPUT) != null and f.get_slot(Furnace.INPUT).key == "iron_ore" and f.get_slot(Furnace.FUEL).key == "coal", "shift-click fills furnace input and fuel")
+	scr.close()
+	scr.free()
+	_free_arena(a)

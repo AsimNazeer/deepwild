@@ -57,20 +57,22 @@ Last updated: Phase 3 (2026-12-06).
 | World editor / templates | Not started | Later |
 
 ## Phase 4: Gameplay
+Sprint: Ctrl or double-tap W latches until you stop; wider view; not possible at 3 food icons or fewer.
+
 | Feature | Status | Notes |
 |---|---|---|
-| Crafting (table, recipes), furnace/smelting | Not started | |
-| Tools wood to top tier, durability, tool-gated drops | Not started | Tier data on blocks; `MiningRules.enforce_tool_tiers` off |
+| Crafting (table, recipes), furnace/smelting | Done | 2x2 in inventory, 3x3 Crafting Table, click-to-craft recipe list, ~90 recipes; Furnace with fuel, smelts ores/sand/cobble/clay/logs, cooks food, keeps burning when closed, saved with the world, lights up; tested + screenshots |
+| Tools wood to top tier, durability, tool-gated drops | Done | Wooden/Stone/Copper/Iron/Gold/Diamond pickaxe, axe, shovel, sword; tiers gate drops (stone needs a pickaxe); durability bar; swords set damage; tested |
 | Health: 10 hearts, fall/lava/fire/drowning/void damage, regen, death screen, respawn | Done (added early on request) | Tested; inventory drops on death |
-| Hunger | Not started | Regen is temporary until hunger exists |
+| Hunger | Done | 10 food icons; 3 min per icon at rest, ~20 min per bar in normal play (sprint/swim/jump/mine/fight use more); eat by holding Use; healing only when 9+ icons; starving kills; paused on Peaceful; tested |
 | Creative mode | Partial | Fly, instant break, infinite blocks, palette, invulnerable |
 | Hostile mobs: Rotwalker, Bonecaster (archer), Fusebloom (explodes), Skitterling (climber) | Done (added early on request) | Original designs; night/cave spawning, sun burning, AI, drops; tested |
-| Passive animals | Partial | Mossback grazer only; breeding/food later |
-| Melee combat, arrows, explosions | Done | Hand damage; weapons come with tools |
+| Passive animals | Partial | Mossback grazer (drops Raw Mossback, cook it in a furnace); breeding later |
+| Melee combat, arrows, explosions | Done | Swords and tools set damage |
 | Mob saving with the world | Not started | Mobs despawn when chunks unload |
 | Difficulty (Normal/Peaceful) | Done | Pause menu |
 | Farming, fishing, breeding | Not started | |
-| Armour, off-hand, chests and storage | Not started | |
+| Armour, off-hand, chests and storage | Partial | Armour done (copper/iron/gold/diamond, 4 slots, 4% per point up to 80%, wears down); off-hand and chests not started |
 
 ## Phase 5: Graphics
 | Feature | Status |

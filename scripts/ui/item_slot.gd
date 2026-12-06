@@ -7,6 +7,9 @@ signal slot_clicked(slot: ItemSlot, button: int, shift: bool)
 const SIZE := 56
 
 var index := -1
+## What the slot shows: "inv", "armor", "grid", "craft_out", "furnace",
+## "palette" or "" (HUD hotbar).
+var role := ""
 var stack: ItemStack
 var _icon: TextureRect
 var _count: Label
@@ -44,11 +47,32 @@ func set_stack(s: ItemStack) -> void:
 		_icon.texture = null
 		_count.text = ""
 		tooltip_text = ""
+		queue_redraw()
 		return
 	_icon.texture = ItemRegistry.get_icon(s.key)
 	_count.text = str(s.count) if s.count > 1 else ""
 	var it := ItemRegistry.get_item(s.key)
 	tooltip_text = it.display_name if it != null else s.key
+	if it != null and it.is_food():
+		tooltip_text += "\nFood: +%d" % it.food
+	elif it != null and it.is_armor():
+		tooltip_text += "\nArmour: %d" % it.armor_points
+	elif it != null and it.attack_damage > 0:
+		tooltip_text += "\nDamage: %d" % it.attack_damage
+	queue_redraw()
+
+
+## Durability bar under worn tools and armour.
+func _draw() -> void:
+	if stack == null or stack.is_empty() or not stack.meta.has("dmg"):
+		return
+	var it := ItemRegistry.get_item(stack.key)
+	if it == null or it.durability <= 0:
+		return
+	var f := clampf(1.0 - float(stack.meta["dmg"]) / it.durability, 0.0, 1.0)
+	var r := Rect2(8, size.y - 9, size.x - 16, 4)
+	draw_rect(r, Color(0.05, 0.05, 0.05))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), Color.from_hsv(f * 0.33, 0.9, 0.9))
 
 
 func set_selected(v: bool) -> void:

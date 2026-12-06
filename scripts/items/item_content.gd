@@ -1,0 +1,118 @@
+class_name ItemContent
+extends RefCounted
+## Phase 4 items: crafting materials, tools, armour and food.
+## Every name and stat here is original to Deepwild.
+
+## Tool materials: key, display name, tier, mining speed, durability, sword
+## damage (half hearts), head colour.
+## Tiers: 1 opens stone and coal, 2 copper/iron/lapis, 3 gold/diamond/
+## emerald/glowdust, 4 abyssal debris.
+const TOOL_MATERIALS := [
+	["wooden", "Wooden", 1, 2.0, 60, 4, "a07a48"],
+	["stone", "Stone", 2, 4.0, 132, 5, "8a8a8c"],
+	["copper", "Copper", 2, 5.0, 190, 5, "d0845a"],
+	["iron", "Iron", 3, 6.0, 250, 6, "d8d8dc"],
+	["gold", "Gold", 1, 12.0, 33, 4, "f2cf4a"],
+	["diamond", "Diamond", 4, 8.0, 1561, 7, "5ee0d8"],
+]
+const TOOL_TYPES := [["pickaxe", "Pickaxe"], ["axe", "Axe"], ["shovel", "Shovel"], ["sword", "Sword"]]
+
+## Armour materials: key, display name, points [head, chest, legs, feet],
+## durability factor, colour.
+const ARMOR_MATERIALS := [
+	["copper", "Copper", [1, 3, 2, 1], 10, "d0845a"],
+	["iron", "Iron", [2, 6, 5, 2], 15, "d8d8dc"],
+	["gold", "Gold", [2, 5, 3, 1], 7, "f2cf4a"],
+	["diamond", "Diamond", [3, 8, 6, 3], 33, "5ee0d8"],
+]
+const ARMOR_PIECES := [["helmet", "Helmet", 11], ["chestplate", "Chestplate", 16],
+		["leggings", "Leggings", 15], ["boots", "Boots", 13]]
+
+## Plain materials: key, name, icon shape, colour.
+const MATERIALS := [
+	["stick", "Stick", "stick", "8a6a44"],
+	["coal", "Coal", "coal", "2c2c30"],
+	["charcoal", "Charcoal", "coal", "4a3a30"],
+	["copper_ingot", "Copper Ingot", "ingot", "d0845a"],
+	["iron_ingot", "Iron Ingot", "ingot", "d8d8dc"],
+	["gold_ingot", "Gold Ingot", "ingot", "f2cf4a"],
+	["diamond", "Diamond", "gem", "5ee0d8"],
+	["emerald", "Emerald", "gem", "3ccf6a"],
+	["lapis", "Lapis", "gem", "2c4fc8"],
+	["glowdust", "Glowdust", "dust", "e0403a"],
+	["ember_quartz", "Ember Quartz", "gem", "f0e2d8"],
+	["skyshard", "Skyshard", "gem", "a8d8ff"],
+	["brick", "Brick", "brick", "b0573e"],
+]
+
+## Food: key, name, hunger points (20 = full bar), icon shape, colour.
+const FOODS := [
+	["apple", "Apple", 4, "apple", "d8302c"],
+	["cooked_mossback", "Cooked Mossback", 8, "meat", "8a4a2a"],
+	["roasted_mushroom", "Roasted Mushroom", 5, "mushroom", "a8643c"],
+]
+## Existing creature drops that become edible.
+const EDIBLE_DROPS := {"raw_mossback": 3, "rot_flesh": 2}
+
+
+static func register_all() -> void:
+	for m in MATERIALS:
+		var it := ItemDef.new()
+		it.key = m[0]
+		it.display_name = m[1]
+		it.kind = ItemDef.Kind.MATERIAL
+		it.icon_shape = m[2]
+		it.icon_color = Color(m[3])
+		ItemRegistry.register(it)
+	for mat in TOOL_MATERIALS:
+		for t in TOOL_TYPES:
+			var it := ItemDef.new()
+			it.key = "%s_%s" % [mat[0], t[0]]
+			it.display_name = "%s %s" % [mat[1], t[1]]
+			it.kind = ItemDef.Kind.TOOL
+			it.max_stack = 1
+			it.tool_type = t[0]
+			it.tool_tier = mat[2]
+			it.tool_speed = mat[3]
+			it.durability = mat[4]
+			var sword: int = mat[5]
+			match t[0]:
+				"sword":
+					it.attack_damage = sword
+					it.tool_speed = 1.0
+				"axe":
+					it.attack_damage = sword - 1
+				_:
+					it.attack_damage = maxi(3, sword - 2)
+			it.icon_shape = t[0]
+			it.icon_color = Color(mat[6])
+			it.icon_color2 = Color("6e4e2c")
+			ItemRegistry.register(it)
+	for mat in ARMOR_MATERIALS:
+		for i in ARMOR_PIECES.size():
+			var piece: Array = ARMOR_PIECES[i]
+			var it := ItemDef.new()
+			it.key = "%s_%s" % [mat[0], piece[0]]
+			it.display_name = "%s %s" % [mat[1], piece[1]]
+			it.kind = ItemDef.Kind.ARMOR
+			it.max_stack = 1
+			it.armor_slot = i
+			it.armor_points = mat[2][i]
+			it.durability = int(mat[3]) * int(piece[2])
+			it.icon_shape = piece[0]
+			it.icon_color = Color(mat[4])
+			ItemRegistry.register(it)
+	for f in FOODS:
+		var it := ItemDef.new()
+		it.key = f[0]
+		it.display_name = f[1]
+		it.kind = ItemDef.Kind.FOOD
+		it.food = f[2]
+		it.icon_shape = f[3]
+		it.icon_color = Color(f[4])
+		ItemRegistry.register(it)
+	for k in EDIBLE_DROPS:
+		var it := ItemRegistry.get_item(k)
+		if it != null:
+			it.kind = ItemDef.Kind.FOOD
+			it.food = EDIBLE_DROPS[k]

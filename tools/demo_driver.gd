@@ -120,7 +120,72 @@ func _run_soak() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 4 screens: -- --dw-demo=<dir> --dw-phase4
+func _run_phase4() -> void:
+	WorldStorage.delete_world("P4_World")
+	var folder := WorldStorage.create_world("P4 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 4)")
+	var g := _game()
+	var p: Player = g.player
+	g.time_frozen = true
+	g.time_of_day = 0.4
+	var inv := p.inventory
+	inv.clear()
+	for k in [["iron_pickaxe", 1], ["diamond_sword", 1], ["oak_planks", 20], ["stick", 8], ["cobblestone", 16], ["iron_ingot", 9], ["apple", 5], ["coal", 6], ["raw_mossback", 4]]:
+		inv.add_item(k[0], k[1])
+	inv.get_slot(0).meta["dmg"] = 120
+	inv.set_armor(0, ItemStack.new("iron_helmet", 1))
+	inv.set_armor(1, ItemStack.new("diamond_chestplate", 1))
+	p.vitals.hunger = 13
+	p.vitals.health = 17
+	await _wait(1.0)
+	await _shot("p4_hud")
+	var hud = g.hud
+	hud._open_overlay(hud.inventory_screen)
+	hud.inventory_screen.open(InventoryScreen.Station.TABLE)
+	var scr: InventoryScreen = hud.inventory_screen
+	for i in [0, 1, 2]:
+		scr.grid[i] = ItemStack.new("iron_ingot", 1)
+	scr.grid[4] = ItemStack.new("stick", 1)
+	scr.grid[7] = ItemStack.new("stick", 1)
+	scr._refresh()
+	await _wait(0.5)
+	_check(scr.current_recipe() != null and scr.current_recipe().output == "iron_pickaxe", "table grid shows iron pickaxe")
+	await _shot("p4_crafting_table")
+	scr.close()
+	var pos := Vector3i(floori(p.body.position.x) + 2, floori(p.body.position.y), floori(p.body.position.z))
+	g.world.set_block(pos.x, pos.y, pos.z, BlockRegistry.id_of("furnace"))
+	var f: Furnace = g.furnaces.get_furnace(pos)
+	f.set_slot(Furnace.INPUT, ItemStack.new("raw_mossback", 4))
+	f.set_slot(Furnace.FUEL, ItemStack.new("coal", 2))
+	await _wait(3.0)
+	_check(g.world.get_block(pos.x, pos.y, pos.z) == BlockRegistry.id_of("lit_furnace"), "furnace lit in the world")
+	hud._open_overlay(scr)
+	scr.open(InventoryScreen.Station.FURNACE, f)
+	await _wait(0.5)
+	await _shot("p4_furnace")
+	scr.close()
+	hud._open_overlay(scr)
+	scr.open(InventoryScreen.Station.CRAFT)
+	await _wait(0.5)
+	await _shot("p4_inventory")
+	scr.close()
+	# Look at the lit furnace.
+	p.frozen = true
+	p.yaw = -PI / 2.0
+	p.pitch = -0.35
+	await _wait(1.0)
+	await _shot("p4_lit_furnace")
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 func _run() -> void:
+	if "--dw-phase4" in OS.get_cmdline_user_args():
+		await _run_phase4()
+		return
 	if "--dw-touch" in OS.get_cmdline_user_args():
 		await _run_touch()
 		return

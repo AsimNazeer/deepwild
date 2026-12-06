@@ -12,6 +12,7 @@ var player: Player
 var hud: Hud
 var drops: Node3D
 var mobs: MobSpawner
+var furnaces: FurnaceManager
 var dimension := "overworld"
 var chunk_storage: WorldStorage
 var env: Environment
@@ -51,7 +52,8 @@ func _ready() -> void:
 	player.setup(world, drops, String(level.get("game_mode", "survival")))
 	player.mouse_sensitivity = float(GameState.settings.mouse_sensitivity)
 	add_child(player)
-	player.camera.fov = float(GameState.settings.fov)
+	player.base_fov = float(GameState.settings.fov)
+	player.camera.fov = player.base_fov
 	_load_spawn_point()
 	if not player.from_data(level.get("player", {})):
 		_begin_spawn_search()
@@ -65,6 +67,13 @@ func _ready() -> void:
 	mobs.setup(world, player, drops, self)
 	mobs.peaceful = GameState.settings.get("difficulty", "normal") == "peaceful"
 	mobs.dimension = dimension
+	player.vitals.hunger_paused = mobs.peaceful
+
+	furnaces = FurnaceManager.new()
+	furnaces.name = "Furnaces"
+	add_child(furnaces)
+	furnaces.setup(world, drops)
+	furnaces.from_data(level.get("furnaces", {}).get(dimension, {}))
 
 	hud = Hud.new()
 	hud.name = "Hud"
@@ -113,6 +122,7 @@ func travel_to(dim: String) -> void:
 	level["dims"] = dims
 	save_game()
 	world.wait_all_tasks()
+	furnaces.furnaces.clear()
 	for m in mobs.get_children():
 		m.queue_free()
 	for d in drops.get_children():
@@ -129,6 +139,8 @@ func travel_to(dim: String) -> void:
 	player.body.velocity = Vector3.ZERO
 	mobs.world = world
 	mobs.dimension = dim
+	furnaces.world = world
+	furnaces.from_data(level.get("furnaces", {}).get(dim, {}))
 	hud.world = world
 	_load_spawn_point()
 	var back: Array = dims.get(dim, [])
@@ -307,6 +319,10 @@ func save_game() -> bool:
 	level["time_of_day"] = time_of_day
 	level["game_mode"] = player.game_mode
 	level["dimension"] = dimension
+	if furnaces != null:
+		var fd: Dictionary = level.get("furnaces", {})
+		fd[dimension] = furnaces.to_data()
+		level["furnaces"] = fd
 	level["last_played"] = Time.get_unix_time_from_system()
 	var ok := storage.save_level(level)
 	world.save_modified()

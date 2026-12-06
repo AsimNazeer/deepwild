@@ -1,9 +1,9 @@
 class_name MiningRules
 extends RefCounted
-## Break-time and harvest rules. Tools arrive in Phase 4; until then
-## `enforce_tool_tiers` is off so every breakable block drops by hand.
+## Break-time and harvest rules. Blocks with a min_tier only drop when broken
+## with the right tool of that tier or better (stone needs a pickaxe).
 
-static var enforce_tool_tiers := false
+static var enforce_tool_tiers := true
 
 const HAND_FACTOR := 1.5
 const WRONG_TOOL_FACTOR := 5.0

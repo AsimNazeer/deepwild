@@ -760,6 +760,25 @@
    "base": "#e8e8e8",
    "var": 0.05,
    "density": 0.6
+  },
+  "furnace_front": {
+   "pattern": "furnace_front",
+   "base": "#8a8a8c",
+   "second": "#4e4e52",
+   "var": 0.06,
+   "third": "#1c1c20"
+  },
+  "furnace_front_lit": {
+   "pattern": "furnace_front",
+   "base": "#8a8a8c",
+   "second": "#4e4e52",
+   "var": 0.06,
+   "third": "#f08a24"
+  },
+  "furnace_top": {
+   "pattern": "noise",
+   "base": "#7c7c80",
+   "var": 0.05
   }
  },
  "blocks": [
@@ -960,7 +979,8 @@
    "name": "Coal Ore",
    "hardness": 3.0,
    "tool": "pickaxe",
-   "min_tier": 1
+   "min_tier": 1,
+   "drop": "coal"
   },
   {
    "key": "copper_ore",
@@ -989,28 +1009,34 @@
    "hardness": 3.0,
    "tool": "pickaxe",
    "min_tier": 3,
-   "light": 7
+   "light": 7,
+   "drop": "glowdust",
+   "drop_count": 4
   },
   {
    "key": "lapis_ore",
    "name": "Lapis Ore",
    "hardness": 3.0,
    "tool": "pickaxe",
-   "min_tier": 2
+   "min_tier": 2,
+   "drop": "lapis",
+   "drop_count": 4
   },
   {
    "key": "diamond_ore",
    "name": "Diamond Ore",
    "hardness": 3.0,
    "tool": "pickaxe",
-   "min_tier": 3
+   "min_tier": 3,
+   "drop": "diamond"
   },
   {
    "key": "emerald_ore",
    "name": "Emerald Ore",
    "hardness": 3.0,
    "tool": "pickaxe",
-   "min_tier": 3
+   "min_tier": 3,
+   "drop": "emerald"
   },
   {
    "key": "deep_iron_ore",
@@ -1031,7 +1057,8 @@
    "name": "Deep Diamond Ore",
    "hardness": 4.5,
    "tool": "pickaxe",
-   "min_tier": 3
+   "min_tier": 3,
+   "drop": "diamond"
   },
   {
    "key": "bricks",
@@ -1057,7 +1084,7 @@
   },
   {
    "key": "workbench",
-   "name": "Workbench",
+   "name": "Crafting Table",
    "tex_top": "workbench_top",
    "tex_side": "workbench_side",
    "tex_bottom": "oak_planks",
@@ -1587,7 +1614,8 @@
    "name": "Ember Quartz Ore",
    "hardness": 3,
    "tool": "pickaxe",
-   "min_tier": 1
+   "min_tier": 1,
+   "drop": "ember_quartz"
   },
   {
    "key": "glowdust_ember_ore",
@@ -1595,7 +1623,9 @@
    "hardness": 3,
    "tool": "pickaxe",
    "min_tier": 1,
-   "light": 6
+   "light": 6,
+   "drop": "glowdust",
+   "drop_count": 4
   },
   {
    "key": "abyssal_debris",
@@ -1665,7 +1695,8 @@
    "hardness": 3,
    "tool": "pickaxe",
    "min_tier": 3,
-   "light": 4
+   "light": 4,
+   "drop": "skyshard"
   },
   {
    "key": "pale_stone",
@@ -1693,6 +1724,29 @@
    "tool": "sword",
    "drop": "none",
    "sound": "cloth"
+  },
+  {
+   "key": "furnace",
+   "name": "Furnace",
+   "tex_side": "furnace_front",
+   "tex_top": "furnace_top",
+   "tex_bottom": "furnace_top",
+   "hardness": 3.5,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "lit_furnace",
+   "name": "Lit Furnace",
+   "tex_side": "furnace_front_lit",
+   "tex_top": "furnace_top",
+   "tex_bottom": "furnace_top",
+   "hardness": 3.5,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "light": 13,
+   "drop": "furnace",
+   "item": false
   }
  ]
 }
