@@ -191,6 +191,7 @@ func gather_input() -> Dictionary:
 		"attack_pressed": Input.is_action_just_pressed("attack"),
 		"use": Input.is_action_pressed("use"),
 		"use_pressed": Input.is_action_just_pressed("use"),
+		"eat": Input.is_action_pressed("eat"),
 	}
 
 
@@ -391,7 +392,11 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 			notice.emit("Use the striker inside a closed frame of Obsidian, Glow Lamps or Dark Bricks")
 		_update_selection_box()
 		return
-	if held != null and held.is_food() and not is_creative() and inp.get("use", false):
+	var eat_slot := _food_slot() if inp.get("eat", false) else -1
+	if eat_slot >= 0 and not is_creative():
+		# L: eat the food in your hand, or the first food in your bag.
+		_eat(dt, ItemRegistry.get_item(inventory.get_slot(eat_slot).key), eat_slot)
+	elif held != null and held.is_food() and not is_creative() and inp.get("use", false):
 		_eat(dt, held)
 	else:
 		eat_progress = 0.0
@@ -407,7 +412,22 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 	_update_selection_box()
 
 
-func _eat(dt: float, food: ItemDef) -> void:
+## Slot of the food to eat with the Eat key: the selected item if it is
+## food, else the first food in the hotbar, then the main inventory.
+func _food_slot() -> int:
+	var sel := inventory.get_selected()
+	if sel != null and ItemRegistry.get_item(sel.key).is_food():
+		return inventory.selected
+	for i in Inventory.SIZE:
+		var s := inventory.get_slot(i)
+		if s != null and ItemRegistry.get_item(s.key).is_food():
+			return i
+	return -1
+
+
+func _eat(dt: float, food: ItemDef, slot: int = -1) -> void:
+	if slot < 0:
+		slot = inventory.selected
 	if vitals.hunger >= Vitals.MAX_HUNGER:
 		eat_progress = 0.0
 		return
@@ -415,7 +435,7 @@ func _eat(dt: float, food: ItemDef) -> void:
 	if eat_progress >= 1.0:
 		eat_progress = 0.0
 		if vitals.eat(food.food):
-			inventory.remove_from_slot(inventory.selected, 1)
+			inventory.remove_from_slot(slot, 1)
 			notice.emit("Ate %s" % food.display_name)
 
 

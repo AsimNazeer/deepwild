@@ -146,7 +146,7 @@ func _build() -> void:
 	_debug.visible = bool(GameState.settings.get("show_fps", false))
 	root.add_child(_debug)
 
-	_help = UiStyle.label("WASD move · Space jump · Ctrl or double-tap W sprint · Shift sneak · LMB mine · RMB place / eat / open · E inventory & crafting · Q drop · Esc menu", 14, UiStyle.TEXT_DIM)
+	_help = UiStyle.label("WASD move · Space jump · Ctrl or double-tap W sprint · Shift sneak · LMB mine · RMB place / open · hold L eat · E inventory & crafting · Q drop · Esc menu", 14, UiStyle.TEXT_DIM)
 	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -1748,6 +1748,13 @@ func test_phase4_player() -> void:
 	for i in 100:
 		p._update_interaction(1.0 / 60.0, {"use": true})
 	check(p.vitals.hunger == 18 and p.inventory.count_of("cooked_mossback") == 1, "holding Use eats (hunger %d)" % p.vitals.hunger)
+	# L eats food from the bag even when holding something else.
+	p.vitals.hunger = 10
+	p.inventory.set_slot(0, ItemStack.new("dirt", 5))
+	p.inventory.set_slot(20, ItemStack.new("apple", 2))
+	for i in 100:
+		p._update_interaction(1.0 / 60.0, {"eat": true})
+	check(p.vitals.hunger == 14 and p.inventory.count_of("apple") == 1 and p.inventory.count_of("dirt") == 5, "holding L eats the first food in the bag")
 	# Tool wear and breaking.
 	p.inventory.set_slot(0, ItemStack.new("wooden_pickaxe", 1))
 	p.use_selected_tool(10)
