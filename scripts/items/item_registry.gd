@@ -24,7 +24,26 @@ static func init() -> void:
 		it.block_id = d.id
 		register(it)
 	_register_buckets()
+	_register_materials()
 	initialized = true
+
+
+## Creature drops. Food values arrive with hunger in Phase 4.
+static func _register_materials() -> void:
+	for spec in [
+			["rot_flesh", "Rot Flesh", "blob", Color("7a8a4a")],
+			["bone", "Bone", "bone", Color("e6e0cc")],
+			["arrow", "Arrow", "arrow", Color("8a6a44")],
+			["blast_spores", "Blast Spores", "dust", Color("e07a32")],
+			["silk_thread", "Silk Thread", "thread", Color("e8e8f0")],
+			["raw_mossback", "Raw Mossback", "meat", Color("c8645a")]]:
+		var it := ItemDef.new()
+		it.key = spec[0]
+		it.display_name = spec[1]
+		it.kind = ItemDef.Kind.MATERIAL
+		it.icon_shape = spec[2]
+		it.icon_color = spec[3]
+		register(it)
 
 
 static func _register_buckets() -> void:
@@ -66,11 +85,69 @@ static func get_icon(key: String) -> Texture2D:
 		img = render_block_icon(it.block_id)
 	elif it.bucket != "":
 		img = render_bucket_icon(it.bucket)
+	elif it.icon_shape != "":
+		img = render_shape_icon(it.icon_shape, it.icon_color)
 	else:
 		img = Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	var tex := ImageTexture.create_from_image(img)
 	_icons[key] = tex
 	return tex
+
+
+## Small procedural pixel icons for material items.
+static func render_shape_icon(shape: String, c: Color) -> Image:
+	var out := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var dark := c.darkened(0.45)
+	var hi := c.lightened(0.3)
+	match shape:
+		"bone":
+			for i in range(6, 26):
+				for w in range(-1, 2):
+					out.set_pixel(i, 31 - i + w, c)
+			for k in [Vector2i(5, 24), Vector2i(7, 27), Vector2i(24, 4), Vector2i(27, 7)]:
+				_disc(out, k, 3, c, dark)
+		"arrow":
+			for i in range(5, 26):
+				out.set_pixel(i, 31 - i, c)
+				out.set_pixel(i, 30 - i, c.darkened(0.2))
+			for k in range(0, 5):
+				out.set_pixel(24 + k - 2, 5, Color("9aa0a8"))
+				out.set_pixel(26, 3 + k, Color("9aa0a8"))
+			for k in range(0, 5):
+				out.set_pixel(4 + k, 24, Color("f0ece0"))
+				out.set_pixel(7, 23 + k, Color("f0ece0"))
+		"dust":
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 7
+			for i in 70:
+				var p := Vector2i(16 + int(rng.randfn(0, 5)), 18 + int(rng.randfn(0, 4)))
+				if p.x >= 0 and p.x < 32 and p.y >= 0 and p.y < 32:
+					out.set_pixel(p.x, p.y, c if rng.randf() < 0.7 else hi)
+		"thread":
+			for t in 120:
+				var a := t / 120.0 * TAU * 2.0
+				var r := 10.0 - t / 24.0
+				var p := Vector2i(16 + int(cos(a) * r), 16 + int(sin(a) * r))
+				out.set_pixel(clampi(p.x, 0, 31), clampi(p.y, 0, 31), c if t % 7 != 0 else dark)
+		"meat":
+			_disc(out, Vector2i(16, 16), 10, c, dark)
+			_disc(out, Vector2i(13, 13), 3, hi, hi)
+			_disc(out, Vector2i(22, 22), 3, Color("f0e6d6"), Color("c8bca8"))
+		_:
+			_disc(out, Vector2i(16, 16), 10, c, dark)
+			_disc(out, Vector2i(12, 12), 3, hi, hi)
+			_disc(out, Vector2i(20, 19), 2, dark, dark)
+	return out
+
+
+static func _disc(img: Image, c: Vector2i, r: int, fill: Color, edge: Color) -> void:
+	for y in range(c.y - r, c.y + r + 1):
+		for x in range(c.x - r, c.x + r + 1):
+			if x < 0 or y < 0 or x > 31 or y > 31:
+				continue
+			var d := Vector2(x - c.x, y - c.y).length()
+			if d <= r:
+				img.set_pixel(x, y, edge if d > r - 1.2 else fill)
 
 
 ## Simple metal pail, optionally filled with liquid.

@@ -20,3 +20,5 @@ var durability: int = 0
 var bucket: String = ""
 ## Flat icon colours for generated non-block item icons.
 var icon_color := Color(0.7, 0.7, 0.7)
+## Procedural icon style for non-block items ("bone", "arrow", "meat"...).
+var icon_shape: String = ""

@@ -1,0 +1,402 @@
+class_name Mob
+extends Node3D
+## A creature: VoxelBody physics, Vitals health and a small state machine.
+## The same class runs every behaviour in MobRegistry (melee, ranged, fuse,
+## leaper, passive); `def` decides which branches are used.
+
+signal killed(mob: Mob)
+
+const GRAVITY := 28.0
+const JUMP_VELOCITY := 8.2
+const LOS_INTERVAL := 0.4
+const FUSE_TIME := 1.5
+const EXPLOSION_POWER := 3.0
+
+var def: MobRegistry.MobDef
+var world: VoxelWorld
+var drops_root: Node3D
+var body: VoxelBody
+var vitals := Vitals.new()
+var model: MobModel
+var yaw := 0.0
+var target: Node3D = null
+## Is it currently night (set by the spawner from the game clock).
+var is_night := false
+var provoked := false
+var fuse := 0.0
+var age := 0.0
+var exploded := false
+
+var _wander_target := Vector3.INF
+var _wander_timer := 0.0
+var _attack_timer := 0.0
+var _attack_anim := 0.0
+var _los_timer := 0.0
+var _has_los := false
+var _flee_timer := 0.0
+var _flee_from := Vector3.ZERO
+var _jump_cooldown := 0.0
+var _dead_timer := 0.0
+var _look_pitch := 0.0
+var _rng := RandomNumberGenerator.new()
+
+
+static func create(p_def: MobRegistry.MobDef, p_world: VoxelWorld, p_drops: Node3D, pos: Vector3) -> Mob:
+	var m := Mob.new()
+	m.def = p_def
+	m.world = p_world
+	m.drops_root = p_drops
+	m.body = VoxelBody.new(p_world, p_def.half_width, p_def.height)
+	m.body.position = pos
+	m.position = pos
+	m.vitals.max_health = p_def.max_health
+	m.vitals.health = p_def.max_health
+	m.vitals.regenerates = false
+	m.name = "%s_%d" % [p_def.key, m.get_instance_id()]
+	return m
+
+
+func _ready() -> void:
+	add_to_group("mobs")
+	add_to_group("living")
+	_rng.randomize()
+	yaw = _rng.randf() * TAU
+	model = MobModel.new()
+	model.name = "Model"
+	add_child(model)
+	model.build(def)
+	vitals.damaged.connect(_on_damaged)
+	vitals.died.connect(_on_died)
+
+
+func is_hostile_now() -> bool:
+	if not def.hostile:
+		return false
+	if def.day_neutral and not is_night and not provoked:
+		# Crawlers in the dark (underground) stay aggressive in daytime.
+		return _is_dark_here()
+	return true
+
+
+func _is_dark_here() -> bool:
+	var sy := world.surface_y(floori(body.position.x), floori(body.position.z))
+	return sy >= 0 and body.position.y < sy - 4
+
+
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.05)
+	if world == null or not world.is_loaded_at(floori(body.position.x), floori(body.position.z)):
+		return
+	update(dt)
+
+
+## One AI + physics step. Public so tests can drive mobs without frames.
+func update(dt: float) -> void:
+	age += dt
+	if vitals.dead:
+		_dead_timer += dt
+		body.velocity.x *= 0.9
+		body.velocity.z *= 0.9
+		body.velocity.y -= GRAVITY * dt
+		body.move(dt)
+		position = body.position
+		model.animate(dt, 0.0, 0.0, 0.0, 0.0, false)
+		if _dead_timer > 1.0:
+			queue_free()
+		return
+	_attack_timer = maxf(0.0, _attack_timer - dt)
+	_attack_anim = maxf(0.0, _attack_anim - dt * 3.0)
+	_jump_cooldown = maxf(0.0, _jump_cooldown - dt)
+	_flee_timer = maxf(0.0, _flee_timer - dt)
+	_update_sun(dt)
+	vitals.update(dt, body, def.eye_height)
+	if vitals.dead:
+		return
+	_pick_target(dt)
+	var wish := Vector3.ZERO
+	var speed := def.walk_speed
+	match def.behaviour:
+		"passive":
+			if _flee_timer > 0.0:
+				wish = _flat(body.position - _flee_from)
+				speed = def.chase_speed
+			else:
+				wish = _wander(dt)
+		"ranged":
+			wish = _ranged(dt)
+			speed = def.chase_speed
+		"fuse":
+			wish = _fuse_ai(dt)
+			speed = def.chase_speed
+		_:
+			wish = _melee(dt)
+			if target != null:
+				speed = def.chase_speed
+	if exploded:
+		return
+	if target == null and def.behaviour != "passive" and _flee_timer <= 0.0:
+		wish = _wander(dt)
+		speed = def.walk_speed
+	_move(dt, wish, speed)
+	position = body.position
+	rotation.y = yaw
+	var hspeed := Vector2(body.velocity.x, body.velocity.z).length()
+	model.animate(dt, hspeed, _attack_anim, fuse / FUSE_TIME, _look_pitch, vitals.burning > 0.0)
+
+
+# ------------------------------------------------------------------ senses
+
+func _pick_target(dt: float) -> void:
+	if not is_hostile_now():
+		target = null
+		return
+	if target != null:
+		if not is_instance_valid(target) or target.dead or (target.has_method("is_creative") and target.is_creative()) \
+				or target.body.position.distance_to(body.position) > def.follow_range * 1.5:
+			target = null
+	if target == null:
+		var best := def.follow_range
+		for p in get_tree().get_nodes_in_group("player"):
+			if p.dead or p.is_creative():
+				continue
+			var d: float = p.body.position.distance_to(body.position)
+			if d < best:
+				best = d
+				target = p
+	_los_timer -= dt
+	if target != null and _los_timer <= 0.0:
+		_los_timer = LOS_INTERVAL
+		_has_los = line_of_sight(target.eye_position())
+
+
+func eye_position() -> Vector3:
+	return body.position + Vector3(0, def.eye_height, 0)
+
+
+func line_of_sight(to: Vector3) -> bool:
+	var from := eye_position()
+	var d := from.distance_to(to)
+	if d < 0.01:
+		return true
+	var hit := VoxelRaycast.cast(world, from, to - from, d)
+	return hit == null or BlockRegistry.solid_tbl[hit.id] == 0
+
+
+func _flat(v: Vector3) -> Vector3:
+	v.y = 0.0
+	return v.normalized() if v.length_squared() > 0.0001 else Vector3.ZERO
+
+
+func _to_target() -> Vector3:
+	return target.body.position - body.position
+
+
+# ------------------------------------------------------------------ behaviours
+
+func _wander(dt: float) -> Vector3:
+	_wander_timer -= dt
+	if _wander_timer <= 0.0:
+		_wander_timer = _rng.randf_range(3.0, 8.0)
+		if _rng.randf() < 0.35:
+			_wander_target = Vector3.INF
+		else:
+			var a := _rng.randf() * TAU
+			_wander_target = body.position + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(3.0, 9.0)
+	if _wander_target == Vector3.INF:
+		return Vector3.ZERO
+	var d := _wander_target - body.position
+	d.y = 0.0
+	if d.length() < 0.8:
+		_wander_target = Vector3.INF
+		return Vector3.ZERO
+	var dir := d.normalized()
+	if _drop_ahead(dir) > 3:
+		_wander_target = Vector3.INF
+		return Vector3.ZERO
+	return dir
+
+
+func _melee(_dt: float) -> Vector3:
+	if target == null:
+		return Vector3.ZERO
+	var to := _to_target()
+	var dist := Vector2(to.x, to.z).length()
+	_look_pitch = atan2(target.eye_position().y - eye_position().y, maxf(dist, 0.1))
+	if dist < def.attack_range and absf(to.y) < 2.0:
+		if _attack_timer <= 0.0:
+			_attack_timer = def.attack_cooldown
+			_attack_anim = 1.0
+			target.vitals.damage(def.damage, "mob", body.position)
+		if def.behaviour == "leaper" or dist < def.attack_range * 0.6:
+			return _flat(to) * 0.2
+	# Leapers pounce from a few blocks away.
+	if def.behaviour == "leaper" and dist < 4.0 and dist > 1.5 and body.on_ground and _jump_cooldown <= 0.0:
+		_jump_cooldown = 1.6
+		var f := _flat(to)
+		body.velocity = Vector3(f.x * 7.0, 6.5, f.z * 7.0)
+	return _flat(to)
+
+
+func _ranged(dt: float) -> Vector3:
+	if target == null:
+		return Vector3.ZERO
+	var to := _to_target()
+	var dist := Vector2(to.x, to.z).length()
+	yaw = atan2(-to.x, -to.z)
+	var move := Vector3.ZERO
+	if not _has_los or dist > 12.0:
+		move = _flat(to)
+	elif dist < 6.0:
+		move = -_flat(to)
+	else:
+		# Strafe slowly while in range.
+		var side := Vector3(to.z, 0, -to.x).normalized()
+		move = side * (0.4 if int(age / 3.0) % 2 == 0 else -0.4)
+	if _has_los and dist < def.attack_range and _attack_timer <= 0.0:
+		_attack_timer = def.attack_cooldown + _rng.randf_range(-0.3, 0.3)
+		_attack_anim = 1.0
+		shoot_at(target.body.position + Vector3(0, 1.2, 0))
+	return move
+
+
+## Fires an arrow that accounts for gravity drop over the distance.
+func shoot_at(aim: Vector3) -> Arrow:
+	var from := eye_position() + Vector3(0, -0.15, 0)
+	var speed := 24.0
+	var d := aim - from
+	var flat := Vector2(d.x, d.z).length()
+	var t := flat / speed
+	aim.y += 0.5 * Arrow.GRAVITY * t * t
+	var dir := (aim - from).normalized()
+	var spread := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.02
+	var parent: Node = get_parent() if get_parent() != null else self
+	return Arrow.fire(parent, world, from + dir * 0.6, (dir + spread).normalized() * speed, def.damage, self)
+
+
+func _fuse_ai(dt: float) -> Vector3:
+	if target == null:
+		fuse = maxf(0.0, fuse - dt)
+		return Vector3.ZERO
+	var to := _to_target()
+	var dist := to.length()
+	if dist < def.attack_range or (fuse > 0.0 and dist < 6.0):
+		fuse += dt
+		if fuse >= FUSE_TIME:
+			detonate()
+		return Vector3.ZERO
+	fuse = maxf(0.0, fuse - dt)
+	return _flat(to)
+
+
+func detonate() -> void:
+	if exploded:
+		return
+	exploded = true
+	var parent: Node = get_parent() if get_parent() != null else self
+	vitals.dead = true
+	remove_from_group("living")
+	Explosion.explode(world, parent, body.position + Vector3(0, 0.6, 0), EXPLOSION_POWER, drops_root)
+	queue_free()
+
+
+# ------------------------------------------------------------------ movement
+
+func _move(dt: float, wish: Vector3, speed: float) -> void:
+	if wish != Vector3.ZERO and def.behaviour != "ranged":
+		var want := atan2(-wish.x, -wish.z)
+		yaw = lerp_angle(yaw, want, clampf(dt * 8.0, 0.0, 1.0))
+	var v := body.velocity
+	var tv := wish * speed
+	var accel := 10.0 if body.on_ground else 2.0
+	v.x = lerpf(v.x, tv.x, clampf(dt * accel, 0.0, 1.0))
+	v.z = lerpf(v.z, tv.z, clampf(dt * accel, 0.0, 1.0))
+	if body.in_water or body.in_lava:
+		v.y = minf(v.y + 18.0 * dt, 2.0)  # bob up to the surface
+		v.x *= 0.7
+		v.z *= 0.7
+	else:
+		v.y = maxf(v.y - GRAVITY * dt, -50.0)
+	body.velocity = v
+	var before := body.position
+	body.move(dt)
+	# Blocked horizontally: jump a one-block step, or climb (crawlers).
+	var moved := Vector2(body.position.x - before.x, body.position.z - before.z).length()
+	var wanted := Vector2(tv.x, tv.z).length() * dt
+	if wish != Vector3.ZERO and wanted > 0.0 and moved < wanted * 0.3:
+		if def.climbs:
+			body.velocity.y = 3.0
+		elif body.on_ground and _jump_cooldown <= 0.0:
+			body.velocity.y = JUMP_VELOCITY
+			_jump_cooldown = 0.4
+	_separate()
+
+
+## Blocks of drop in front (stops walking off cliffs while wandering).
+func _drop_ahead(dir: Vector3) -> int:
+	var p := body.position + dir * (def.half_width + 0.6)
+	var x := floori(p.x)
+	var z := floori(p.z)
+	var y := floori(body.position.y)
+	for i in 6:
+		if world.is_solid(x, y - 1 - i, z):
+			return i
+	return 6
+
+
+## Soft push-apart so mobs do not stack inside each other.
+func _separate() -> void:
+	for n in get_tree().get_nodes_in_group("mobs"):
+		if n == self or n.vitals.dead:
+			continue
+		var d: Vector3 = body.position - n.body.position
+		d.y = 0.0
+		var min_d: float = def.half_width + n.def.half_width
+		var l: float = d.length()
+		if l < min_d and l > 0.001:
+			body.velocity += d / l * (min_d - l) * 6.0
+
+
+func _update_sun(dt: float) -> void:
+	if not def.burns_in_sun or is_night or body.in_water:
+		return
+	var hx := floori(body.position.x)
+	var hz := floori(body.position.z)
+	var top := world.surface_y(hx, hz)
+	if top >= 0 and body.position.y + def.height >= top + 1:
+		vitals.burning = maxf(vitals.burning, 1.0)
+
+
+# ------------------------------------------------------------------ damage
+
+## Called by the player's melee attack and other sources.
+func hurt(amount: int, from: Vector3, cause: String = "player") -> bool:
+	if not vitals.damage(amount, cause, from):
+		return false
+	if def.behaviour == "passive":
+		_flee_timer = 5.0
+		_flee_from = from
+	else:
+		provoked = true
+	return true
+
+
+func _on_damaged(_amount: int, _cause: String, from: Vector3) -> void:
+	model.flash()
+	if from != Vector3.INF:
+		var away := body.position - from
+		away.y = 0.0
+		if away.length_squared() > 0.0001:
+			away = away.normalized()
+		body.velocity += away * 6.0 + Vector3(0, 4.0, 0)
+
+
+func _on_died(_cause: String) -> void:
+	model.start_death()
+	remove_from_group("living")
+	if drops_root != null and not exploded:
+		for dr in def.drops:
+			var n := _rng.randi_range(int(dr[1]), int(dr[2]))
+			if n > 0 and ItemRegistry.exists(dr[0]):
+				DroppedItem.spawn(drops_root, world, body.position + Vector3(0, 0.5, 0), ItemStack.new(dr[0], n),
+						Vector3(_rng.randf_range(-1.5, 1.5), 3.0, _rng.randf_range(-1.5, 1.5)))
+	killed.emit(self)

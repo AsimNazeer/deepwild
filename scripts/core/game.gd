@@ -11,6 +11,7 @@ var world: VoxelWorld
 var player: Player
 var hud: Hud
 var drops: Node3D
+var mobs: MobSpawner
 var env: Environment
 var sun: DirectionalLight3D
 var sky_mat: ProceduralSkyMaterial
@@ -66,6 +67,12 @@ func _ready() -> void:
 		if player.is_creative():
 			_fill_creative_hotbar()
 	world.focus_position = player.body.position
+
+	mobs = MobSpawner.new()
+	mobs.name = "Mobs"
+	add_child(mobs)
+	mobs.setup(world, player, drops, self)
+	mobs.peaceful = GameState.settings.get("difficulty", "normal") == "peaceful"
 
 	hud = Hud.new()
 	hud.name = "Hud"

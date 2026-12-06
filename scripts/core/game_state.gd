@@ -11,6 +11,8 @@ var settings := {
 	"fov": 75.0,
 	"shadows": true,
 	"show_fps": false,
+	## "normal" or "peaceful" (no hostile creatures).
+	"difficulty": "normal",
 }
 var current_world := ""
 

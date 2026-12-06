@@ -207,6 +207,38 @@ func _run() -> void:
 	await _wait(1.0)
 	await _shot("06b_flowing_water")
 
+	# --- creatures lined up on the stone platform; player hurt to show hearts
+	g.mobs.enabled = false
+	w.set_block(fz.x, fz.y + 4, fz.z, 0)
+	await _wait(4.0)
+	_check(w.get_block(fz.x + 3, fz.y, fz.z) != BlockRegistry.WATER, "water dried up after removing the source")
+	var lineup := ["rotwalker", "bonecaster", "fusebloom", "skitterling", "mossback"]
+	var made := []
+	for i in lineup.size():
+		var mpos := Vector3(fz.x - 6.5 + i * 3.2, fz.y + 0.01, fz.z + 6.5)
+		for yy in range(0, 3):
+			for xx in range(-1, 2):
+				w.set_block(floori(mpos.x) + xx, fz.y + yy, floori(mpos.z), 0)
+		var m: Mob = g.mobs.spawn(lineup[i], mpos)
+		m.set_process(false)
+		m.yaw = 0.0
+		m.is_night = true
+		m.update(0.0)
+		m.rotation.y = 0.0
+		made.append(m)
+	_check(made.size() == 5, "spawned the five creatures")
+	p.vitals.health = 13
+	_place_camera(p, w, Vector3(fz.x + 0.0, fz.y, fz.z + 1.0))
+	p.yaw = PI
+	p.pitch = -0.12
+	for m in made:
+		m.rotation.y = 0.0
+	await _wait(0.6)
+	await _shot("06c_creatures_and_hearts")
+	for m in made:
+		m.queue_free()
+	p.vitals.health = 20
+
 	# --- underground: carve a cavity and look at the exposed rock and ores
 	var c := Vector3i(feet.x, 24, feet.z)
 	for x in range(-6, 7):

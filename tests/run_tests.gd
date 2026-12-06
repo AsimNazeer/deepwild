@@ -8,9 +8,25 @@ var _pass := 0
 var _current := ""
 
 
+var _started := false
+
+
 func _initialize() -> void:
 	InputSetup.ensure_actions()
 	ItemRegistry.init()
+
+
+## Tests run on the first frame: nodes added during _initialize are not inside
+## the tree yet, and creatures/projectiles need get_tree() for group queries.
+func _process(_delta: float) -> bool:
+	if _started:
+		return false
+	_started = true
+	_run_all()
+	return false
+
+
+func _run_all() -> void:
 	var tests := [
 		"test_registry", "test_generator", "test_mesher_single_block", "test_mesher_greedy",
 		"test_mesher_winding", "test_raycast", "test_body_physics", "test_inventory",
@@ -18,7 +34,8 @@ func _initialize() -> void:
 		"test_world_streaming_and_edits", "test_player_gameplay", "test_world_reload",
 		"test_performance", "test_fluid_flow", "test_fluid_lava", "test_mesher_liquid_levels",
 		"test_fluid_in_world", "test_buckets",
-		"test_vitals_unit", "test_health_in_world",
+		"test_vitals_unit", "test_health_in_world", "test_mob_registry", "test_mob_combat",
+		"test_mob_ranged_and_fuse", "test_mob_spawner",
 	]
 	for t in tests:
 		_current = t
@@ -935,3 +952,212 @@ func test_health_in_world() -> void:
 	drops.queue_free()
 	w.queue_free()
 	w.wait_all_tasks()
+
+
+## Flat world + player + spawner node for creature tests.
+func _mob_arena(seed_v: int) -> Array:
+	var w := VoxelWorld.new()
+	w.setup(seed_v, TerrainGenerator.WorldType.FLAT, null, 3)
+	root.add_child(w)
+	w.focus_position = Vector3(8, 10, 8)
+	_pump(w)
+	var drops := Node3D.new()
+	root.add_child(drops)
+	var p := Player.new()
+	p.setup(w, drops, "survival")
+	root.add_child(p)
+	var sp := MobSpawner.new()
+	root.add_child(sp)
+	sp.setup(w, p, drops, null)
+	sp.enabled = false
+	return [w, p, sp, drops]
+
+
+func _free_arena(a: Array) -> void:
+	# Free immediately so later tests do not see these nodes in groups.
+	a[0].wait_all_tasks()
+	for n in [a[2], a[1], a[3], a[0]]:
+		n.get_parent().remove_child(n)
+		n.free()
+
+
+func test_mob_registry() -> void:
+	MobRegistry.init()
+	var keys := MobRegistry.keys()
+	check(keys.size() >= 5, "at least 5 creatures (%d)" % keys.size())
+	for k in keys:
+		var d := MobRegistry.get_def(k)
+		check(d.parts.size() >= 4, "%s has a model" % k)
+		for dr in d.drops:
+			check(ItemRegistry.exists(dr[0]), "%s drop %s is an item" % [k, dr[0]])
+	for k in ["rotwalker", "bonecaster", "fusebloom", "skitterling", "mossback"]:
+		check(MobRegistry.get_def(k) != null, "creature %s registered" % k)
+	check(ItemRegistry.get_icon("bone") != null and ItemRegistry.get_icon("raw_mossback") != null, "material icons render")
+
+
+func test_mob_combat() -> void:
+	var a := _mob_arena(9001)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var drops: Node3D = a[3]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	# A Rotwalker 6 blocks away at night walks over and hits the player.
+	var z := sp.spawn("rotwalker", Vector3(8.5, sy + 1.01, 14.5))
+	z.is_night = true
+	var t := 0.0
+	while t < 8.0 and p.vitals.health == 20:
+		z.update(1.0 / 30.0)
+		t += 1.0 / 30.0
+	check(z.target == p, "rotwalker targets the player")
+	check(p.vitals.health == 17, "rotwalker melee hit deals 3 (health %d after %.1fs)" % [p.vitals.health, t])
+	# Player punches it to death; it drops rot flesh.
+	p.pitch = 0.0
+	var hits := 0
+	while not z.vitals.dead and hits < 30:
+		z.vitals.invuln = 0.0
+		z.hurt(Player.HAND_DAMAGE, p.body.position)
+		hits += 1
+	check(z.vitals.dead and hits == 10, "10 punches kill a rotwalker (took %d)" % hits)
+	for i in 40:
+		z.update(1.0 / 30.0)
+	check(not is_instance_valid(z) or z.is_queued_for_deletion(), "dead mob removed after its death animation")
+	# Melee targeting through the crosshair.
+	var m := sp.spawn("mossback", Vector3(8.5, sy + 1.01, 6.0))
+	m.update(0.0)
+	p.yaw = 0.0
+	p.pitch = -0.25
+	p.target = VoxelRaycast.cast(w, p.eye_position(), p.look_direction(), 5.0)
+	check(p.mob_in_sight() == m, "crosshair finds the mossback")
+	check(p.attack_mob(m) and m.vitals.health == 8, "punch hurts the mossback")
+	var start := m.body.position
+	for i in 60:
+		m.update(1.0 / 30.0)
+	check(m.body.position.distance_to(start) > 1.5, "hurt mossback flees")
+	# Sunlight burns undead; skitterlings are calm on the surface by day.
+	var z2 := sp.spawn("rotwalker", Vector3(3.5, sy + 1.01, 3.5))
+	z2.is_night = false
+	for i in 90:
+		z2.update(1.0 / 30.0)
+	check(z2.vitals.health < 20, "rotwalker burns in daylight (health %d)" % z2.vitals.health)
+	var s := sp.spawn("skitterling", Vector3(12.5, sy + 1.01, 12.5))
+	s.is_night = false
+	s.update(0.1)
+	check(s.target == null, "skitterling ignores the player in daylight")
+	s.hurt(2, p.body.position)
+	s.update(0.1)
+	check(s.target == p, "provoked skitterling attacks")
+	# Creative players are ignored.
+	p.set_game_mode("creative")
+	s.update(0.1)
+	check(s.target == null, "creative player is not targeted")
+	_free_arena(a)
+
+
+func test_mob_ranged_and_fuse() -> void:
+	var a := _mob_arena(9002)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	var b := sp.spawn("bonecaster", Vector3(8.5, sy + 1.01, 18.5))
+	b.is_night = true
+	var arrow := b.shoot_at(p.body.position + Vector3(0, 1.2, 0))
+	var t := 0.0
+	while is_instance_valid(arrow) and not arrow.is_queued_for_deletion() and not arrow.stuck and t < 3.0:
+		arrow.step(1.0 / 60.0)
+		t += 1.0 / 60.0
+	check(p.vitals.health == 17, "bonecaster arrow hits from 10 blocks (health %d, arrow at %s, t %.2f)" % [p.vitals.health, str(arrow.global_position) if is_instance_valid(arrow) else "gone", t])
+	# The AI shoots on its own when it can see the player.
+	p.vitals.reset()
+	var shots := 0
+	t = 0.0
+	while t < 6.0:
+		b.update(1.0 / 30.0)
+		for n in sp.get_children():
+			if n is Arrow and not n.stuck:
+				n.step(1.0 / 30.0)
+		t += 1.0 / 30.0
+	for n in sp.get_children():
+		if n is Arrow:
+			shots += 1
+	check(shots >= 1 or p.vitals.health < 20, "bonecaster AI fires arrows (%d, health %d)" % [shots, p.vitals.health])
+	b.queue_free()
+	# Fusebloom: swells next to the player and explodes, breaking blocks.
+	p.vitals.reset()
+	var cx := 30
+	var stone := BlockRegistry.id_of("stone")
+	p.spawn_at(Vector3(cx + 0.5, sy + 1.0, 8.5))
+	var f := sp.spawn("fusebloom", Vector3(cx + 0.5, sy + 1.01, 10.5))
+	f.is_night = true
+	var before_solid := 0
+	for dx in range(-2, 3):
+		for dz in range(-2, 3):
+			if w.is_solid(cx + dx, sy, 10 + dz):
+				before_solid += 1
+	t = 0.0
+	while t < 6.0 and not f.exploded:
+		f.update(1.0 / 30.0)
+		t += 1.0 / 30.0
+	check(f.exploded, "fusebloom explodes near the player (%.1fs)" % t)
+	var after_solid := 0
+	for dx in range(-2, 3):
+		for dz in range(-2, 3):
+			if w.is_solid(cx + dx, sy, 10 + dz):
+				after_solid += 1
+	check(after_solid < before_solid, "explosion destroys blocks (%d -> %d)" % [before_solid, after_solid])
+	check(p.vitals.health < 20 and p.vitals.last_cause == "explosion", "explosion hurts the player (health %d)" % p.vitals.health)
+	check(w.get_block(cx, 0, 10) == BlockRegistry.id_of("bedrock") or w.get_block(cx, 0, 10) != 0, "bedrock survives")
+	_free_arena(a)
+
+
+func test_mob_spawner() -> void:
+	var a := _mob_arena(9003)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	w.set_render_distance(5)
+	w.focus_position = p.body.position
+	_pump(w)
+	# Night: a tiny stand-in for the game clock.
+	var gs := GameClock.new()
+	gs.time_of_day = 0.0
+	sp.game = gs
+	check(sp.is_night(), "midnight counts as night")
+	var spawned := 0
+	for i in 400:
+		spawned += sp.try_spawn().size()
+	check(spawned > 0 and sp.count(true) > 0, "hostiles spawn at night (%d)" % spawned)
+	check(sp.count(true) <= MobSpawner.HOSTILE_CAP, "hostile cap respected")
+	for m in sp.mobs():
+		check(m.body.position.distance_to(p.body.position) >= MobSpawner.SPAWN_MIN - 3.0, "spawned away from the player")
+		break
+	sp.peaceful = true
+	sp._despawn()
+	await_frames_free(sp)
+	check(sp.count(true) == 0, "peaceful removes hostiles")
+	gs.time_of_day = 0.5
+	var passive := 0
+	for i in 600:
+		passive += sp.try_spawn().size()
+	check(sp.count(true) == 0, "no hostiles in peaceful")
+	check(passive > 0, "grazers spawn on grass by day (%d)" % passive)
+	gs.free()
+	_free_arena(a)
+
+
+func await_frames_free(sp: Node) -> void:
+	# queue_free'd children are still counted until the frame ends; free now.
+	for c in sp.get_children():
+		if c.is_queued_for_deletion():
+			sp.remove_child(c)
+			c.free()
+
+
+class GameClock:
+	extends Node
+	var time_of_day := 0.0

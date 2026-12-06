@@ -60,6 +60,7 @@ var _place_timer := 0.0
 var _break_timer := 0.0
 var _last_jump_time := -10.0
 var _clock := 0.0
+var _attack_cd := 0.0
 var _eye := EYE_HEIGHT
 var _selection: MeshInstance3D
 var _sel_mat: ShaderMaterial
@@ -76,6 +77,7 @@ func setup(p_world: VoxelWorld, p_drops_root: Node3D, mode: String) -> void:
 
 func _ready() -> void:
 	add_to_group("player")
+	add_to_group("living")
 	camera = Camera3D.new()
 	camera.name = "Camera"
 	camera.fov = 75.0
@@ -157,6 +159,7 @@ func gather_input() -> Dictionary:
 		"sneak": Input.is_action_pressed("sneak"),
 		"sprint": Input.is_action_pressed("sprint"),
 		"attack": Input.is_action_pressed("attack"),
+		"attack_pressed": Input.is_action_just_pressed("attack"),
 		"use": Input.is_action_pressed("use"),
 		"use_pressed": Input.is_action_just_pressed("use"),
 	}
@@ -283,6 +286,14 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 	_break_timer = maxf(0.0, _break_timer - dt)
 	var reach := REACH_CREATIVE if is_creative() else REACH_SURVIVAL
 	target = VoxelRaycast.cast(world, eye_position(), look_direction(), reach)
+	_attack_cd = maxf(0.0, _attack_cd - dt)
+	if inp.get("attack_pressed", false) and _attack_cd <= 0.0:
+		var m := mob_in_sight()
+		if m != null:
+			attack_mob(m)
+			mine_progress = 0.0
+			_update_selection_box()
+			return
 	if inp.get("attack", false) and target != null:
 		_mine(dt)
 	else:
@@ -449,6 +460,65 @@ func drop_selected(whole_stack: bool) -> void:
 	inventory.remove_from_slot(inventory.selected, n)
 	var d := DroppedItem.spawn(drops_root, world, eye_position() - Vector3(0, 0.3, 0), dropped, look_direction() * 5.0 + Vector3(0, 1.5, 0))
 	d.age = -1.0  # Don't immediately re-collect.
+
+
+# ------------------------------------------------------------------ combat
+
+const MELEE_REACH := 3.5
+const HAND_DAMAGE := 2
+const ATTACK_COOLDOWN := 0.45
+
+
+## Closest living mob under the crosshair, nearer than the targeted block.
+func mob_in_sight() -> Mob:
+	var o := eye_position()
+	var dir := look_direction()
+	var reach := MELEE_REACH if not is_creative() else 5.0
+	if target != null:
+		reach = minf(reach, target.distance + 0.05)
+	var best: Mob = null
+	var best_t := reach
+	for n in get_tree().get_nodes_in_group("mobs"):
+		var m := n as Mob
+		if m == null or m.vitals.dead:
+			continue
+		var t := _ray_box(o, dir, m.body.aabb_min() - Vector3.ONE * 0.05, m.body.aabb_max() + Vector3.ONE * 0.05)
+		if t >= 0.0 and t < best_t:
+			best_t = t
+			best = m
+	return best
+
+
+func attack_mob(m: Mob) -> bool:
+	_attack_cd = ATTACK_COOLDOWN
+	var dmg := HAND_DAMAGE
+	var it := _selected_item_def()
+	if it != null and it.kind == ItemDef.Kind.TOOL and it.tool_tier > 0:
+		dmg += it.tool_tier
+	if is_creative():
+		dmg = 1000
+	return m.hurt(dmg, body.position, "player")
+
+
+static func _ray_box(o: Vector3, d: Vector3, mn: Vector3, mx: Vector3) -> float:
+	var t0 := 0.0
+	var t1 := 1e9
+	for i in 3:
+		if absf(d[i]) < 1e-6:
+			if o[i] < mn[i] or o[i] > mx[i]:
+				return -1.0
+		else:
+			var ta := (mn[i] - o[i]) / d[i]
+			var tb := (mx[i] - o[i]) / d[i]
+			if ta > tb:
+				var tmp := ta
+				ta = tb
+				tb = tmp
+			t0 = maxf(t0, ta)
+			t1 = minf(t1, tb)
+			if t0 > t1:
+				return -1.0
+	return t0
 
 
 # ------------------------------------------------------------------ health

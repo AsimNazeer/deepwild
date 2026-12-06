@@ -27,6 +27,7 @@ var status: StatusBars
 var _hurt_overlay: ColorRect
 var _death: Control
 var _death_msg: Label
+var _diff_button: Button
 
 
 func bind(p: Player, w: VoxelWorld, g: Node) -> void:
@@ -236,12 +237,15 @@ func _build_pause() -> void:
 	var t := UiStyle.label("Game paused", 28)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	for spec in [["Resume", _close_pause], ["Save world", _on_save], ["Toggle survival / creative", _on_toggle_mode], ["Save and quit to title", _on_quit]]:
+	for spec in [["Resume", _close_pause], ["Save world", _on_save], ["Toggle survival / creative", _on_toggle_mode], ["", _on_toggle_difficulty], ["Save and quit to title", _on_quit]]:
 		var b := Button.new()
 		b.text = spec[0]
 		UiStyle.button(b)
 		b.pressed.connect(spec[1])
 		v.add_child(b)
+		if spec[0] == "":
+			_diff_button = b
+	_update_diff_button()
 	_rd_label = UiStyle.label("", 16)
 	v.add_child(_rd_label)
 	var slider := HSlider.new()
@@ -268,6 +272,19 @@ func _on_render_distance(v: float) -> void:
 func _on_save() -> void:
 	game.save_game()
 	toast("World saved")
+
+
+func _update_diff_button() -> void:
+	_diff_button.text = "Difficulty: %s" % String(GameState.settings.get("difficulty", "normal")).capitalize()
+
+
+func _on_toggle_difficulty() -> void:
+	var d := "peaceful" if GameState.settings.get("difficulty", "normal") == "normal" else "normal"
+	GameState.settings["difficulty"] = d
+	GameState.save_settings()
+	if game.get("mobs") != null:
+		game.mobs.peaceful = d == "peaceful"
+	_update_diff_button()
 
 
 func _on_toggle_mode() -> void:
