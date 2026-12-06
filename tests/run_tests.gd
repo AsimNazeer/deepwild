@@ -18,6 +18,7 @@ func _initialize() -> void:
 		"test_world_streaming_and_edits", "test_player_gameplay", "test_world_reload",
 		"test_performance", "test_fluid_flow", "test_fluid_lava", "test_mesher_liquid_levels",
 		"test_fluid_in_world", "test_buckets",
+		"test_vitals_unit", "test_health_in_world",
 	]
 	for t in tests:
 		_current = t
@@ -827,5 +828,110 @@ func test_buckets() -> void:
 	check(w.get_block(src.x + 3, src.y, src.z) == 0, "flow dries after scooping")
 	check(ItemRegistry.get_icon("lava_bucket") != null, "bucket icon renders")
 	p.queue_free()
+	w.queue_free()
+	w.wait_all_tasks()
+
+
+func test_vitals_unit() -> void:
+	var v := Vitals.new()
+	var hits := []
+	v.damaged.connect(func(a, c, _f): hits.append([a, c]))
+	var died := []
+	v.died.connect(func(c): died.append(c))
+	check(v.health == 20 and v.hearts() == 10.0, "starts with 10 hearts")
+	check(v.damage(3, "mob"), "damage taken")
+	check(v.health == 17, "health 17 after 3 damage")
+	check(not v.damage(3, "mob"), "invulnerable right after a hit")
+	v.invuln = 0.0
+	v.vulnerable = false
+	check(not v.damage(5, "mob"), "creative ignores damage")
+	v.vulnerable = true
+	v.damage(30, "mob")
+	check(v.dead and v.health == 0 and died == ["mob"], "death at 0 health")
+	check(not v.damage(1, "mob"), "no damage after death")
+	v.reset()
+	check(not v.dead and v.health == 20, "reset restores health")
+	check(Vitals.death_message("drown") == "You drowned", "death message")
+	var d := v.to_data()
+	var v2 := Vitals.new()
+	v2.from_data({"health": 7, "air": 4.0})
+	check(v2.health == 7 and absf(v2.air - 4.0) < 0.01, "vitals save round trip")
+	check(int(d["health"]) == 20, "vitals to_data")
+
+
+func test_health_in_world() -> void:
+	var w := _make_world(4040, 2)
+	w.focus_position = Vector3(8, 80, 8)
+	_pump(w)
+	var drops := Node3D.new()
+	root.add_child(drops)
+	var p := Player.new()
+	p.setup(w, drops, "survival")
+	root.add_child(p)
+	var sy := w.surface_y(8, 8)
+	var stone := BlockRegistry.id_of("stone")
+	for x in range(0, 16):
+		for z in range(0, 16):
+			for yy in range(sy + 1, sy + 30):
+				w.set_block(x, yy, z, 0)
+			w.set_block(x, sy, z, stone)
+	var idle := {"move": Vector2.ZERO, "jump": false, "sneak": false, "sprint": false}
+	# A 10-block fall costs 7 half hearts.
+	p.spawn_at(Vector3(8.5, sy + 11.0, 8.5))
+	for i in 240:
+		p.simulate(1.0 / 60.0, idle)
+		p.vitals.update(1.0 / 60.0, p.body, 1.62)
+	check(p.vitals.health == 13, "10-block fall deals 7 damage (health %d)" % p.vitals.health)
+	# A 3-block drop is safe.
+	p.vitals.reset()
+	p.spawn_at(Vector3(8.5, sy + 4.0, 8.5))
+	for i in 120:
+		p.simulate(1.0 / 60.0, idle)
+		p.vitals.update(1.0 / 60.0, p.body, 1.62)
+	check(p.vitals.health == 20, "3-block drop is safe")
+	# Drowning: a column of water over the player's head.
+	p.vitals.reset()
+	for yy in range(sy + 1, sy + 4):
+		w.set_raw(3, yy, 3, BlockRegistry.WATER)
+		w.set_block(2, yy, 3, stone)
+		w.set_block(4, yy, 3, stone)
+		w.set_block(3, yy, 2, stone)
+		w.set_block(3, yy, 4, stone)
+	p.spawn_at(Vector3(3.5, sy + 1.0, 3.5))
+	var t := 0.0
+	while t < 20.0:
+		p.vitals.update(0.1, p.body, 1.62)
+		p.body.move(0.0)
+		t += 0.1
+	check(p.vitals.air <= 0.0, "air runs out under water")
+	check(p.vitals.health < 20 and p.vitals.last_cause == "drown", "drowning damage (health %d)" % p.vitals.health)
+	# Lava burns.
+	p.vitals.reset()
+	w.set_block(12, sy + 1, 12, BlockRegistry.LAVA)
+	p.spawn_at(Vector3(12.5, sy + 1.0, 12.5))
+	p.body.move(0.0)
+	p.vitals.update(0.05, p.body, 1.62)
+	check(p.body.in_lava and p.vitals.health == 16, "lava deals 4 damage (health %d)" % p.vitals.health)
+	# Death drops the inventory and respawn restores the player.
+	var died := []
+	p.died.connect(func(m): died.append(m))
+	p.inventory.clear()
+	p.inventory.add_item("cobblestone", 10)
+	p.spawn_point = Vector3(8.5, sy + 1.0, 8.5)
+	p.vitals.invuln = 0.0
+	p.vitals.damage(100, "lava")
+	check(p.dead and died.size() == 1 and died[0] == "You tried to swim in lava", "death signal with message")
+	check(p.inventory.count_of("cobblestone") == 0 and drops.get_child_count() >= 1, "inventory dropped on death")
+	p.respawn()
+	check(not p.dead and p.vitals.health == 20, "respawned with full health")
+	check(p.body.position.distance_to(Vector3(8.5, sy + 1.01, 8.5)) < 0.1, "respawned at spawn point")
+	# Creative takes no damage.
+	p.set_game_mode("creative")
+	p.vitals.invuln = 0.0
+	check(not p.vitals.damage(5, "mob") and p.vitals.health == 20, "creative is invulnerable")
+	var data := p.to_data()
+	check(data.has("vitals") and data.has("spawn"), "player save includes vitals and spawn")
+	p.queue_free()
+	drops.queue_free()
 	w.queue_free()
 	w.wait_all_tasks()

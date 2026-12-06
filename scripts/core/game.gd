@@ -55,6 +55,9 @@ func _ready() -> void:
 	player.mouse_sensitivity = float(GameState.settings.mouse_sensitivity)
 	add_child(player)
 	player.camera.fov = float(GameState.settings.fov)
+	var lsp: Array = level.get("spawn", [])
+	if lsp.size() == 3:
+		player.spawn_point = Vector3(lsp[0], lsp[1], lsp[2])
 	if not player.from_data(level.get("player", {})):
 		spawn_pending = true
 		player.spawn_at(Vector3(0.5, 120.0, 0.5))
@@ -170,6 +173,7 @@ func _finish_spawn(p: Vector3) -> void:
 	player.frozen = false
 	spawn_pending = false
 	level["spawn"] = [p.x, p.y, p.z]
+	player.spawn_point = p
 
 
 func save_game() -> bool:

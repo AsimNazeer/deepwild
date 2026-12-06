@@ -15,6 +15,9 @@ var half_width := 0.3
 var height := 1.8
 var on_ground := false
 var in_water := false
+var in_lava := false
+## Ladders/vines (Phase 4); stops fall tracking.
+var on_climbable := false
 var hit_ceiling := false
 
 
@@ -90,7 +93,10 @@ func _move_axis(axis: int, amount: float) -> void:
 
 func _update_water() -> void:
 	var p := position + Vector3(0, minf(0.4, height * 0.5), 0)
-	in_water = world.get_block(floori(p.x), floori(p.y), floori(p.z)) == BlockRegistry.WATER
+	var id: int = world.get_block(floori(p.x), floori(p.y), floori(p.z))
+	in_water = id == BlockRegistry.WATER
+	var feet: int = world.get_block(floori(position.x), floori(position.y + 0.05), floori(position.z))
+	in_lava = id == BlockRegistry.LAVA or feet == BlockRegistry.LAVA
 
 
 func eye_in_water(eye_height: float) -> bool:

@@ -9,6 +9,9 @@ extends Node3D
 signal hotbar_changed
 signal mode_changed(mode: String)
 signal item_picked(key: String, count: int)
+signal died(message: String)
+signal respawned
+signal hurt(amount: int, cause: String)
 
 const EYE_HEIGHT := 1.62
 const SNEAK_EYE_HEIGHT := 1.32
@@ -46,6 +49,12 @@ var mine_block := Vector3i(0, -999, 0)
 var mine_progress := 0.0
 var blocks_broken := 0
 var blocks_placed := 0
+var vitals := Vitals.new()
+var dead := false
+## Where the player returns after dying (set by the game on first spawn).
+var spawn_point := Vector3(0.5, 100.0, 0.5)
+## Camera tilt kick when hurt (radians, decays).
+var hurt_tilt := 0.0
 
 var _place_timer := 0.0
 var _break_timer := 0.0
@@ -60,6 +69,8 @@ func setup(p_world: VoxelWorld, p_drops_root: Node3D, mode: String) -> void:
 	world = p_world
 	drops_root = p_drops_root
 	body = VoxelBody.new(world, 0.3, 1.8)
+	vitals.damaged.connect(_on_damaged)
+	vitals.died.connect(_on_died)
 	set_game_mode(mode)
 
 
@@ -90,6 +101,7 @@ func set_game_mode(mode: String) -> void:
 	game_mode = mode
 	if mode != "creative":
 		flying = false
+	vitals.vulnerable = mode != "creative"
 	mode_changed.emit(mode)
 
 
@@ -163,10 +175,15 @@ func _process(dt: float) -> void:
 	if look != Vector2.ZERO:
 		yaw -= look.x * STICK_LOOK_SPEED * dt
 		pitch = clampf(pitch + look.y * STICK_LOOK_SPEED * dt, -1.55, 1.55)
+	if dead:
+		_update_camera(dt, {})
+		return
 	if not frozen and world.is_loaded_at(floori(body.position.x), floori(body.position.z)):
 		simulate(dt, inp)
+		vitals.update(dt, body, _eye, flying)
 	_update_camera(dt, inp)
-	_update_interaction(dt, inp)
+	if not dead:
+		_update_interaction(dt, inp)
 
 
 func simulate(dt: float, inp: Dictionary) -> void:
@@ -190,8 +207,8 @@ func simulate(dt: float, inp: Dictionary) -> void:
 		if body.on_ground and sneak:
 			flying = false
 		return
-	if body.in_water:
-		var tv := wish * SWIM_SPEED
+	if body.in_water or body.in_lava:
+		var tv := wish * (SWIM_SPEED * 0.45 if body.in_lava else SWIM_SPEED)
 		v.x = lerpf(v.x, tv.x, clampf(dt * 6.0, 0.0, 1.0))
 		v.z = lerpf(v.z, tv.z, clampf(dt * 6.0, 0.0, 1.0))
 		v.y -= GRAVITY * 0.22 * dt
@@ -247,7 +264,8 @@ func _update_camera(dt: float, inp: Dictionary) -> void:
 	var target_eye := SNEAK_EYE_HEIGHT if (inp.get("sneak", false) and not flying) else EYE_HEIGHT
 	_eye = lerpf(_eye, target_eye, clampf(dt * 12.0, 0.0, 1.0))
 	camera.position = Vector3(0, _eye, 0)
-	camera.rotation = Vector3(pitch, yaw, 0)
+	hurt_tilt = move_toward(hurt_tilt, 0.0, dt * 0.5)
+	camera.rotation = Vector3(pitch, yaw, hurt_tilt)
 
 
 func eye_position() -> Vector3:
@@ -433,6 +451,49 @@ func drop_selected(whole_stack: bool) -> void:
 	d.age = -1.0  # Don't immediately re-collect.
 
 
+# ------------------------------------------------------------------ health
+
+func _on_damaged(amount: int, cause: String, from: Vector3) -> void:
+	hurt_tilt = 0.12
+	if from != Vector3.INF:
+		var away := body.position - from
+		away.y = 0.0
+		if away.length_squared() > 0.0001:
+			away = away.normalized()
+		body.velocity += away * 7.0 + Vector3(0, 4.5, 0)
+	hurt.emit(amount, cause)
+
+
+func _on_died(cause: String) -> void:
+	dead = true
+	mine_progress = 0.0
+	if _selection != null:
+		_selection.visible = false
+	# Survival death scatters the inventory where the player fell.
+	if drops_root != null:
+		for i in Inventory.SIZE:
+			var s := inventory.get_slot(i)
+			if s == null:
+				continue
+			var dir := Vector3(randf_range(-1, 1), 1.5, randf_range(-1, 1)) * 2.5
+			DroppedItem.spawn(drops_root, world, body.position + Vector3(0, 1.0, 0), s, dir)
+		inventory.clear()
+	died.emit(Vitals.death_message(cause))
+
+
+## Brings the player back at the spawn point with full health.
+func respawn() -> void:
+	vitals.reset()
+	dead = false
+	flying = false
+	var p := spawn_point
+	var sy := world.surface_y(floori(p.x), floori(p.z)) if world != null else -1
+	if sy >= 0:
+		p.y = maxf(p.y, sy + 1.01)
+	spawn_at(p)
+	respawned.emit()
+
+
 func on_item_picked(key: String, count: int) -> void:
 	item_picked.emit(key, count)
 
@@ -455,6 +516,8 @@ func to_data() -> Dictionary:
 		"yaw": yaw,
 		"pitch": pitch,
 		"flying": flying,
+		"vitals": vitals.to_data(),
+		"spawn": [spawn_point.x, spawn_point.y, spawn_point.z],
 		"inventory": inventory.to_data(),
 		"stats": {"broken": blocks_broken, "placed": blocks_placed},
 	}
@@ -468,6 +531,10 @@ func from_data(d: Dictionary) -> bool:
 	yaw = float(d.get("yaw", 0.0))
 	pitch = float(d.get("pitch", 0.0))
 	flying = bool(d.get("flying", false)) and is_creative()
+	vitals.from_data(d.get("vitals", {}))
+	var sp: Array = d.get("spawn", [])
+	if sp.size() == 3:
+		spawn_point = Vector3(sp[0], sp[1], sp[2])
 	inventory.from_data(d.get("inventory", {}))
 	var st: Dictionary = d.get("stats", {})
 	blocks_broken = int(st.get("broken", 0))

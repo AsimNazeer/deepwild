@@ -22,6 +22,11 @@ var inventory_screen: InventoryScreen
 var _pause: Control
 var _rd_label: Label
 var _last_selected := -1
+var _hotbar: PanelContainer
+var status: StatusBars
+var _hurt_overlay: ColorRect
+var _death: Control
+var _death_msg: Label
 
 
 func bind(p: Player, w: VoxelWorld, g: Node) -> void:
@@ -32,6 +37,9 @@ func bind(p: Player, w: VoxelWorld, g: Node) -> void:
 	player.hotbar_changed.connect(_refresh_hotbar)
 	player.mode_changed.connect(func(_m): _refresh_mode())
 	player.item_picked.connect(func(k, c): _flash_name("+%d %s" % [c, ItemRegistry.get_item(k).display_name]))
+	player.hurt.connect(func(_a, _c): _hurt_overlay.color.a = 0.35)
+	player.died.connect(_on_player_died)
+	player.respawned.connect(_on_player_respawned)
 	_refresh_hotbar()
 	_refresh_mode()
 
@@ -83,6 +91,18 @@ func _build() -> void:
 	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bar.position.y -= 14
 	root.add_child(bar)
+	_hotbar = bar
+
+	status = StatusBars.new()
+	status.name = "Status"
+	status.bind(player.vitals)
+	root.add_child(status)
+
+	_hurt_overlay = ColorRect.new()
+	_hurt_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hurt_overlay.color = Color(0.8, 0.0, 0.0, 0.0)
+	_hurt_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_hurt_overlay)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 4)
 	bar.add_child(hb)
@@ -141,6 +161,56 @@ func _build() -> void:
 	add_child(inventory_screen)
 
 	_build_pause()
+	_build_death()
+
+
+func _build_death() -> void:
+	_death = Control.new()
+	_death.name = "DeathScreen"
+	_death.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_death.visible = false
+	add_child(_death)
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.45, 0.0, 0.0, 0.45)
+	_death.add_child(dim)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	v.grow_vertical = Control.GROW_DIRECTION_BOTH
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 14)
+	_death.add_child(v)
+	var t := UiStyle.label("You died!", 44)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	_death_msg = UiStyle.label("", 20, UiStyle.TEXT_DIM)
+	_death_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_death_msg)
+	for spec in [["Respawn", _on_respawn], ["Save and quit to title", _on_quit]]:
+		var b := Button.new()
+		b.text = spec[0]
+		b.custom_minimum_size = Vector2(320, 0)
+		UiStyle.button(b)
+		b.pressed.connect(spec[1])
+		v.add_child(b)
+
+
+func _on_player_died(message: String) -> void:
+	if inventory_screen.visible:
+		inventory_screen.close()
+	_pause.visible = false
+	_death_msg.text = message
+	_open_overlay(_death)
+
+
+func _on_respawn() -> void:
+	player.respawn()
+
+
+func _on_player_respawned() -> void:
+	_death.visible = false
+	_on_overlay_closed()
 
 
 func _build_pause() -> void:
@@ -234,12 +304,14 @@ func _refresh_mode() -> void:
 
 
 func is_overlay_open() -> bool:
-	return inventory_screen.visible or _pause.visible
+	return inventory_screen.visible or _pause.visible or (_death != null and _death.visible)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_debug"):
 		_debug.visible = not _debug.visible
+	elif _death.visible:
+		return
 	elif event.is_action_pressed("pause"):
 		if inventory_screen.visible:
 			inventory_screen.close()
@@ -290,6 +362,10 @@ func _process(dt: float) -> void:
 	if _help_timer > 0.0:
 		_help_timer -= dt
 		_help.modulate.a = clampf(_help_timer / 3.0, 0.0, 1.0)
+	status.visible = not player.is_creative()
+	var hr := _hotbar.get_rect()
+	status.position = Vector2(hr.position.x + 4.0, hr.position.y - 44.0)
+	_hurt_overlay.color.a = maxf(0.0, _hurt_overlay.color.a - dt * 0.8)
 	_mine_bar.visible = player.mine_progress > 0.0
 	_mine_bar.value = player.mine_progress
 	if _debug.visible:
