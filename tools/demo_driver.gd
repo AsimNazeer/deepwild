@@ -90,9 +90,42 @@ func _run_touch() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Plays a fresh world untouched, like a player standing at spawn, and logs
+## what a player would see: creatures nearby and liquid activity.
+## -- --dw-demo=<dir> --dw-soak
+func _run_soak() -> void:
+	WorldStorage.delete_world("Soak_World")
+	var folder := WorldStorage.create_world("Soak World", 777123, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (soak)")
+	var g := _game()
+	var w: VoxelWorld = g.world
+	var p: Player = g.player
+	p.frozen = true
+	for phase in [["day", 0.4], ["night", 0.9]]:
+		g.time_of_day = phase[1]
+		for i in 6:
+			await _wait(10.0)
+			var near := 0
+			var kinds := {}
+			for m in g.mobs.mobs():
+				if m.body.position.distance_to(p.body.position) < 64.0:
+					near += 1
+				kinds[m.def.key] = int(kinds.get(m.def.key, 0)) + 1
+			_log("%s t=%ds mobs=%d near=%d %s fluid_updates=%d pending=%d" % [phase[0], (i + 1) * 10,
+					g.mobs.mobs().size(), near, str(kinds), w.fluids.updates_done, w.fluids.pending_count()])
+		await _shot("soak_" + phase[0])
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 func _run() -> void:
 	if "--dw-touch" in OS.get_cmdline_user_args():
 		await _run_touch()
+		return
+	if "--dw-soak" in OS.get_cmdline_user_args():
+		await _run_soak()
 		return
 	WorldStorage.delete_world("Demo_World")
 	var folder := WorldStorage.create_world("Demo World", 20261206, "survival")

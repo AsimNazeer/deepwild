@@ -36,7 +36,7 @@ func _run_all() -> void:
 		"test_fluid_in_world", "test_buckets",
 		"test_vitals_unit", "test_health_in_world", "test_mob_registry", "test_mob_combat",
 		"test_mob_ranged_and_fuse", "test_mob_spawner", "test_climate_biomes", "test_overworld_gen",
-		"test_dimension_gens", "test_dimension_world", "test_touch_controls",
+		"test_dimension_gens", "test_dimension_world", "test_touch_controls", "test_springs_and_flow_flag",
 	]
 	for t in tests:
 		_current = t
@@ -1437,3 +1437,41 @@ func test_touch_controls() -> void:
 	stub.free()
 	Input.emulate_mouse_from_touch = true
 	_free_arena(a)
+
+
+func test_springs_and_flow_flag() -> void:
+	var W := BlockRegistry.WATER
+	var stone := BlockRegistry.id_of("stone")
+	# Synthetic column: a sealed source stays asleep, an exposed one is found.
+	var b := PackedInt32Array()
+	b.resize(VC.COLUMN_VOLUME)
+	b.fill(stone)
+	var sealed := 5 | (5 << 4) | (40 << 8)
+	var open := 9 | (9 << 4) | (40 << 8)
+	b[sealed] = W
+	b[open] = W
+	b[open + 1] = 0
+	var found := FluidSim.find_unsettled(b)
+	check(open in found, "exposed generated water is found")
+	check(not (sealed in found), "sealed generated water is left still")
+	# Generated worlds contain springs that can pour.
+	var g := OverworldGen.new(777777)
+	var spill := 0
+	for cz in range(-3, 4):
+		for cx in range(-3, 4):
+			spill += FluidSim.find_unsettled(g.generate_column(cx, cz)[0]).size()
+	print("      unsettled liquids in 49 columns: %d" % spill)
+	check(spill > 0, "overworld has springs or openings that pour")
+	# The mesher marks moving water so the shader can animate the current.
+	var pd := PackedInt32Array()
+	var P := ChunkMesher.P
+	pd.resize(P * P * P)
+	var pl := PackedByteArray()
+	pl.resize(P * P * P)
+	var pi := (1 + 1) * P * P + (1 + 1) * P + 1 + 1
+	pd[pi] = W
+	pl[pi] = 3
+	var arr: Array = ChunkMesher.build(pd, pl, PackedByteArray())
+	var water_surf: Array = arr[2]
+	var uv2: PackedVector2Array = water_surf[Mesh.ARRAY_TEX_UV2] if water_surf.size() > Mesh.ARRAY_TEX_UV2 and water_surf[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
+	check(uv2.size() > 0 and uv2[0].y == 1.0, "flowing water faces carry the flow flag")

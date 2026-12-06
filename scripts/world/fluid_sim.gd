@@ -87,6 +87,42 @@ static func can_replace(id: int) -> bool:
 	return BlockRegistry.render_tbl[id] == BlockDef.Render.CROSS or BlockRegistry.replace_tbl[id] == 1
 
 
+## Scans a freshly loaded column (blocks indexed x | z<<4 | y<<8) for liquid
+## cells that could still move inside it: open space below or beside them.
+## World generation places every liquid as a still source, so without this a
+## spring on a cliff or a lake beside a cave would never pour. Returns flat
+## indices, capped at `limit` so a flooded cave cannot swamp the queue.
+static func find_unsettled(blocks: PackedInt32Array, limit: int = 192) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var render := BlockRegistry.render_tbl
+	var n := blocks.size()
+	for i in n:
+		var raw := blocks[i]
+		if raw <= 0:
+			continue
+		var id := raw & 0xFFFF
+		if render[id] != BlockDef.Render.LIQUID:
+			continue
+		var x := i & 15
+		var z := (i >> 4) & 15
+		var open := false
+		if i >= 256 and can_replace(blocks[i - 256] & 0xFFFF):
+			open = true
+		elif x > 0 and can_replace(blocks[i - 1] & 0xFFFF):
+			open = true
+		elif x < 15 and can_replace(blocks[i + 1] & 0xFFFF):
+			open = true
+		elif z > 0 and can_replace(blocks[i - 16] & 0xFFFF):
+			open = true
+		elif z < 15 and can_replace(blocks[i + 16] & 0xFFFF):
+			open = true
+		if open:
+			out.append(i)
+			if out.size() >= limit:
+				break
+	return out
+
+
 func pending_count() -> int:
 	return _scheduled.size()
 

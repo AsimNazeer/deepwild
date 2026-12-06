@@ -90,5 +90,11 @@ Architecture prepared (engine-independent physics, string item keys, data-only w
 | Audio (music, ambience, footsteps, mining) | Not started |
 | Settings screen (graphics, audio, controls, language) | Partial (render distance only) |
 | Region-file saves, rolling backups | Not started |
-| Android / Windows / iOS export presets, icons, store material | Partial: Android debug APK (arm64, v2-signed) via tools/android/build_apk.sh; icons and store material not started |
+| Android / Windows / iOS export presets, icons, store material | Partial: Windows single-file Deepwild.exe (embedded pack, booted from the exported pack on Linux; not run on Windows here); Android debug APK (arm64, v2-signed) via tools/android/build_apk.sh; icons and store material not started |
 | Privacy policy, ToS, crash reporting, analytics | Not started |
+
+
+## Update 2026-12-06 (after Phase 3)
+- Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
+- Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.
+- Soak mode for the demo driver (--dw-soak): logs creatures and liquid activity at day and night. A fresh world showed ~30 creatures within 10 s.

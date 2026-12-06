@@ -130,6 +130,7 @@ func generate_column(cx: int, cz: int) -> Array:
 			_fill_column(blocks, x, z, bx + x, bz + z, h, b, slope, rng)
 	if settings.caves:
 		_carve_caves(blocks, bx, bz, hts)
+	_place_springs(blocks, cx, cz, hts)
 	var center_biome := BiomeRegistry.get_biome(bid[9 * 18 + 9])
 	if settings.ores:
 		_place_ores(blocks, cx, cz, center_biome)
@@ -319,6 +320,52 @@ func _carve_caves(blocks: PackedInt32Array, bx: int, bz: int, hts: PackedInt32Ar
 
 
 # ================================================================== ores
+
+## Springs: a few water (rarely lava) sources set into steep hillsides and
+## cave walls with one open face. Generated liquids start still; the world
+## wakes these on load (FluidSim.find_unsettled) so they pour into streams
+## and waterfalls.
+func _place_springs(blocks: PackedInt32Array, cx: int, cz: int, hts: PackedInt32Array) -> void:
+	var rng := _rng(cx, cz, 0x5917)
+	var water: int = I["water"]
+	var lava: int = I["lava"]
+	var stone: int = I["stone"]
+	var placed := 0
+	# Hillside springs: up to 2 per chunk, on cliffs at least 4 blocks tall.
+	for attempt in 24:
+		if placed >= 2 or rng.randf() > 0.5:
+			break
+		var x := rng.randi_range(1, 14)
+		var z := rng.randi_range(1, 14)
+		var pi := (z + 1) * 18 + x + 1
+		var h := hts[pi]
+		if h <= SEA + 2 or h >= VC.WORLD_HEIGHT - 4:
+			continue
+		var y := h - rng.randi_range(1, 3)
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nh: int = hts[(z + 1 + d.y) * 18 + x + 1 + d.x]
+			if nh > y - 3:
+				continue
+			var i := x | (z << 4) | (y << 8)
+			var open := (x + d.x) | ((z + d.y) << 4) | (y << 8)
+			if blocks[i] == 0 or blocks[open] != 0 or blocks[i + 256] == 0:
+				continue
+			blocks[i] = water
+			placed += 1
+			break
+	# Cave springs: a source in a cave wall or ceiling that drips into the dark.
+	if rng.randf() > 0.5:
+		return
+	for attempt in 60:
+		var x := rng.randi_range(1, 14)
+		var z := rng.randi_range(1, 14)
+		var y := rng.randi_range(12, 56)
+		var i := x | (z << 4) | (y << 8)
+		if blocks[i] != stone or blocks[i - 256] != 0:
+			continue
+		blocks[i] = lava if (y < 24 and rng.randf() < 0.35) else water
+		return
+
 
 func _place_ores(blocks: PackedInt32Array, cx: int, cz: int, b: BiomeRegistry.Biome) -> void:
 	var rng := _rng(cx, cz, 1)

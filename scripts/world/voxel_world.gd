@@ -176,8 +176,9 @@ func _gen_task(cc: Vector2i) -> void:
 		blocks = res[0]
 		bios = res[1]
 	var stats := ChunkColumn.compute_stats(blocks)
+	var unsettled := FluidSim.find_unsettled(blocks)
 	_mutex.lock()
-	_gen_results.append([cc, blocks, stats, bios])
+	_gen_results.append([cc, blocks, stats, bios, unsettled])
 	_mutex.unlock()
 
 
@@ -198,6 +199,15 @@ func _apply_gen_results() -> void:
 			columns.erase(cc)
 			continue
 		column_loaded.emit(cc)
+		if fluids != null and r.size() > 4:
+			# Wake generated liquids that have somewhere to go (springs, cave
+			# openings) so they pour like placed liquids do.
+			var bx := cc.x * 16
+			var bz := cc.y * 16
+			for i: int in r[4]:
+				var raw: int = col.blocks[i]
+				var lp := Vector3i(bx + (i & 15), i >> 8, bz + ((i >> 4) & 15))
+				fluids.schedule(lp, FluidSim.delay_for(raw & 0xFFFF) + (i % 7))
 		for dz in range(-1, 2):
 			for dx in range(-1, 2):
 				_try_request_mesh(cc + Vector2i(dx, dz))

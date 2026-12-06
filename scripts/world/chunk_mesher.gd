@@ -173,6 +173,8 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 									show = nl > lvl
 							if show:
 								key = (ftex[b * 6 + face] + 1) | (0xFF << 16) | (surf_tbl[b] << 24) | (top << 26) | (lvl << 27)
+								if has_pl and pl[pi] != 0:
+									key |= 1 << 30  # moving liquid: the shader animates the current
 						elif r != BlockDef.Render.CROSS and opaque[nb] == 0 and not (cull_self[b] == 1 and nb == b):
 							var q := pi + nofs
 							var s_um := opaque[pd[q - su]]
@@ -232,11 +234,15 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 						elif axis != 1:
 							top_drop = drop
 					var tint := Color(1, 1, 1)
+					var flow := 0.0
 					var tt := (key >> 30) & 3
+					if surf_i >= 2:
+						flow = float((key >> 30) & 1)
+						tt = 0
 					if tt != 0:
 						tint = _tint(tt, ((key >> 32) & 0xFF) - 1) if has_bio else BlockRegistry.ICON_TINT[tt]
 					_emit(bufs[surf_i], axis, ua, va, sg, p, u, v, w, h,
-							(key & 0xFFFF) - 1, aob, normal, tint, top_drop)
+							(key & 0xFFFF) - 1, aob, normal, tint, top_drop, flow)
 					u += w
 	_emit_plants(pd, pbio, has_bio, bufs[1])
 	var out := []
@@ -291,7 +297,7 @@ static func _uv(axis: int, sg: int, u: float, v: float) -> Vector2:
 
 static func _emit(buf: Buf, axis: int, ua: int, va: int, sg: int, plane: float,
 		u0: int, v0: int, w: int, h: int, layer: int, aob: int, normal: Vector3,
-		tint: Color, top_drop: float) -> void:
+		tint: Color, top_drop: float, flow: float = 0.0) -> void:
 	var p0 := Vector3()
 	p0[axis] = plane
 	p0[ua] = u0
@@ -319,7 +325,7 @@ static func _emit(buf: Buf, axis: int, ua: int, va: int, sg: int, plane: float,
 		var c: float = AO_CURVE[a]
 		buf.colors.append(Color(tint.r * c, tint.g * c, tint.b * c, 1.0))
 		buf.normals.append(normal)
-		buf.uv2s.append(Vector2(layer, 0.0))
+		buf.uv2s.append(Vector2(layer, flow))
 	# Godot treats clockwise triangles as front faces. For corner order
 	# p0..p3, cross(p1-p0, p2-p0) points along (U x V); that is -A for the
 	# X and Y axes and +A for Z. Flip winding when it would face inward.
