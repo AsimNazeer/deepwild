@@ -35,7 +35,8 @@ func _run_all() -> void:
 		"test_performance", "test_fluid_flow", "test_fluid_lava", "test_mesher_liquid_levels",
 		"test_fluid_in_world", "test_buckets",
 		"test_vitals_unit", "test_health_in_world", "test_mob_registry", "test_mob_combat",
-		"test_mob_ranged_and_fuse", "test_mob_spawner",
+		"test_mob_ranged_and_fuse", "test_mob_spawner", "test_climate_biomes", "test_overworld_gen",
+		"test_dimension_gens", "test_dimension_world",
 	]
 	for t in tests:
 		_current = t
@@ -1161,3 +1162,204 @@ func await_frames_free(sp: Node) -> void:
 class GameClock:
 	extends Node
 	var time_of_day := 0.0
+
+
+func test_climate_biomes() -> void:
+	var cl := Climate.new(123456, GenSettings.new())
+	var seen := {}
+	var heights := []
+	for z in range(-6000, 6000, 150):
+		for x in range(-6000, 6000, 150):
+			var v := cl.column(x, z)
+			seen[v.y] = true
+			heights.append(v.x)
+	check(seen.size() >= 20, "climate produces many biomes over 12x12 km (%d)" % seen.size())
+	heights.sort()
+	check(heights[0] < VC.SEA_LEVEL - 10, "oceans exist (min height %d)" % heights[0])
+	check(heights[-1] > 130, "mountains exist (max height %d)" % heights[-1])
+	# Determinism and seed dependence.
+	var cl2 := Climate.new(123456, GenSettings.new())
+	var cl3 := Climate.new(654321, GenSettings.new())
+	var same := true
+	var differs := false
+	for i in 50:
+		var a := cl.column(i * 97, i * 61)
+		if a != cl2.column(i * 97, i * 61):
+			same = false
+		if a != cl3.column(i * 97, i * 61):
+			differs = true
+	check(same, "climate is deterministic")
+	check(differs, "different seeds give different terrain")
+	# Disabled biomes never appear.
+	var gs := GenSettings.new()
+	gs.disabled_biomes = PackedStringArray(["desert", "jungle"])
+	var cl4 := Climate.new(123456, gs)
+	var bad := 0
+	for z in range(-6000, 6000, 300):
+		for x in range(-6000, 6000, 300):
+			var b := BiomeRegistry.get_biome(cl4.column(x, z).y).key
+			if b == "desert" or b == "jungle":
+				bad += 1
+	check(bad == 0, "disabled biomes are replaced")
+
+
+func test_overworld_gen() -> void:
+	var g := OverworldGen.new(777777)
+	var t0 := Time.get_ticks_usec()
+	var cols := {}
+	for cz in range(-2, 3):
+		for cx in range(-2, 3):
+			cols[Vector2i(cx, cz)] = g.generate_column(cx, cz)
+	var ms := (Time.get_ticks_usec() - t0) / 25000.0
+	print("      overworld v2: %.1f ms/column" % ms)
+	check(ms < 600.0, "v2 generation under 600 ms/column")
+	var bedrock := BlockRegistry.id_of("bedrock")
+	var logs := 0
+	var leaves := 0
+	var cave_air := 0
+	var ores := 0
+	var plants := 0
+	var ok_floor := true
+	for k in cols:
+		var res: Array = cols[k]
+		var b: PackedInt32Array = res[0]
+		var bios: PackedByteArray = res[1]
+		check(bios.size() == 256, "biome map present")
+		for z in 16:
+			for x in 16:
+				if b[x | (z << 4)] != bedrock:
+					ok_floor = false
+				var h := g.surface_height(k.x * 16 + x, k.y * 16 + z)
+				for y in range(5, mini(h - 4, 250)):
+					if b[x | (z << 4) | (y << 8)] == 0:
+						cave_air += 1
+		for v in b:
+			var d := BlockRegistry.get_def(v & 0xFFFF)
+			if d.key.ends_with("_log"):
+				logs += 1
+			elif d.key.ends_with("_leaves"):
+				leaves += 1
+			elif d.key.ends_with("_ore"):
+				ores += 1
+			elif d.render == BlockDef.Render.CROSS:
+				plants += 1
+	check(ok_floor, "bedrock floor everywhere")
+	check(cave_air > 200, "caves carved underground (%d air)" % cave_air)
+	check(ores > 100, "ores placed (%d)" % ores)
+	print("      25 columns: logs %d leaves %d plants %d cave air %d ores %d" % [logs, leaves, plants, cave_air, ores])
+	# Same seed -> identical chunk; trees match across a chunk border.
+	var g2 := OverworldGen.new(777777)
+	check((g2.generate_column(1, 1)[0] as PackedInt32Array) == (cols[Vector2i(1, 1)][0] as PackedInt32Array), "v2 generation is deterministic")
+	# Find a forested chunk to be sure trees generate.
+	var tree_found := false
+	for i in 40:
+		var cx := i * 7 - 140
+		var bb := BiomeRegistry.get_biome(g.biome_at(cx * 16 + 8, 40)).key
+		if bb.contains("forest") or bb == "taiga" or bb == "jungle":
+			var res2: PackedInt32Array = g.generate_column(cx, 2)[0]
+			for v in res2:
+				if BlockRegistry.get_def(v & 0xFFFF).key.ends_with("_log"):
+					tree_found = true
+					break
+			if tree_found:
+				break
+	check(tree_found or logs > 0, "trees generate in forests")
+	# Caves off -> no carved air below the surface (apart from structures).
+	var gs := GenSettings.new()
+	gs.caves = false
+	gs.structures = false
+	var g3 := OverworldGen.new(777777, gs)
+	var b3: PackedInt32Array = g3.generate_column(0, 0)[0]
+	var air3 := 0
+	for z in 16:
+		for x in 16:
+			var h := g3.surface_height(x, z)
+			for y in range(5, mini(h - 4, 250)):
+				if b3[x | (z << 4) | (y << 8)] == 0:
+					air3 += 1
+	check(air3 == 0, "caves can be turned off (%d air)" % air3)
+
+
+func test_dimension_gens() -> void:
+	var e := DimensionGen.new(4242, "emberdeep")
+	var eb: PackedInt32Array = e.generate_column(0, 0)[0]
+	var lava := 0
+	var cinder := 0
+	for v in eb:
+		if v == BlockRegistry.LAVA:
+			lava += 1
+		elif v == BlockRegistry.id_of("cinderstone"):
+			cinder += 1
+	check(cinder > 5000, "emberdeep is cinderstone (%d)" % cinder)
+	var lava_total := lava
+	for i in 6:
+		var b2: PackedInt32Array = e.generate_column(i * 3, -i)[0]
+		for v in b2:
+			if v == BlockRegistry.LAVA:
+				lava_total += 1
+	check(lava_total > 50, "emberdeep has a lava sea (%d)" % lava_total)
+	check(eb[0] == BlockRegistry.id_of("bedrock") and eb[VC.index(0, DimensionGen.EMBER_CEIL + 3, 0)] == BlockRegistry.id_of("bedrock"), "emberdeep bedrock floor and ceiling")
+	var s := DimensionGen.new(4242, "skylands")
+	var grass := 0
+	var low_solid := 0
+	for cz in range(-2, 2):
+		for cx in range(-2, 2):
+			var sb: PackedInt32Array = s.generate_column(cx, cz)[0]
+			for i in sb.size():
+				var v := sb[i]
+				if v == BlockRegistry.id_of("sky_grass"):
+					grass += 1
+				var y := i >> 8
+				if y < 25 and v != 0:
+					low_solid += 1
+	check(grass > 20, "skylands has grassy islands (%d)" % grass)
+	check(low_solid == 0, "nothing but void below the clouds")
+	var h := DimensionGen.new(4242, "hollow_reach")
+	var hb: PackedInt32Array = h.generate_column(0, 0)[0]
+	check(hb[VC.index(0, DimensionGen.HOLLOW_Y - 2, 0)] == BlockRegistry.id_of("pale_stone"), "hollow reach central island")
+	var far: PackedInt32Array = h.generate_column(9, 0)[0]
+	var far_solid := 0
+	for v in far:
+		if v != 0:
+			far_solid += 1
+	check(far_solid == 0, "void between the central and outer islands")
+	var pillars := 0
+	for cz in range(-4, 4):
+		for cx in range(-4, 4):
+			for v in h.generate_column(cx, cz)[0]:
+				if v == BlockRegistry.id_of("void_crystal"):
+					pillars += 1
+	check(pillars >= 10, "crystal pillars ring the island (%d crystal blocks)" % pillars)
+	check(e.surface_height(8, 8) > DimensionGen.EMBER_LAVA_Y or e.surface_height(40, 40) > 0, "emberdeep has standable floors")
+
+
+func test_dimension_world() -> void:
+	var folder := "DimTest"
+	var st := _test_storage(folder)
+	var st_e := WorldStorage.new(folder, "emberdeep")
+	check(st_e.chunk_dir == "dim_emberdeep/chunks" and st.chunk_dir == "chunks", "dimension chunk folders")
+	var w := VoxelWorld.new()
+	w.setup(99, TerrainGenerator.WorldType.DEFAULT, st_e, 2, 2, "emberdeep")
+	root.add_child(w)
+	w.focus_position = Vector3(8, 64, 8)
+	check(_pump(w), "emberdeep streams and meshes")
+	check(w.get_block(8, 0, 8) == BlockRegistry.id_of("bedrock"), "emberdeep column loaded")
+	w.set_block(8, 60, 8, BlockRegistry.id_of("glass"))
+	w.save_modified()
+	check(FileAccess.file_exists(st_e.path.path_join("dim_emberdeep/chunks/0_0.dwc")), "emberdeep edits saved in their own folder")
+	check(not FileAccess.file_exists(st.path.path_join("chunks/0_0.dwc")), "overworld folder untouched")
+	w.wait_all_tasks()
+	root.remove_child(w)
+	w.free()
+	# New overworld worlds use gen v2 with biome maps for tinting.
+	var w2 := VoxelWorld.new()
+	w2.setup(99, TerrainGenerator.WorldType.DEFAULT, null, 2, 2, "overworld")
+	root.add_child(w2)
+	w2.focus_position = Vector3(8, 80, 8)
+	check(_pump(w2), "v2 overworld streams")
+	var col := w2.get_column(Vector2i(0, 0))
+	check(col != null and col.biomes.size() == 256, "columns carry biome maps")
+	w2.wait_all_tasks()
+	root.remove_child(w2)
+	w2.free()
+	WorldStorage.delete_world(folder)

@@ -246,6 +246,17 @@ func _build_pause() -> void:
 		if spec[0] == "":
 			_diff_button = b
 	_update_diff_button()
+	v.add_child(UiStyle.label("Travel (testing, until portals arrive)", 14, UiStyle.TEXT_DIM))
+	var trow := HBoxContainer.new()
+	trow.add_theme_constant_override("separation", 6)
+	v.add_child(trow)
+	for dname in WorldGen.DIMENSIONS:
+		var tb := Button.new()
+		tb.text = WorldGen.display_name(dname)
+		tb.add_theme_font_size_override("font_size", 13)
+		UiStyle.button(tb)
+		tb.pressed.connect(_travel.bind(dname))
+		trow.add_child(tb)
 	_rd_label = UiStyle.label("", 16)
 	v.add_child(_rd_label)
 	var slider := HSlider.new()
@@ -272,6 +283,11 @@ func _on_render_distance(v: float) -> void:
 func _on_save() -> void:
 	game.save_game()
 	toast("World saved")
+
+
+func _travel(dim: String) -> void:
+	_close_pause()
+	game.travel_to(dim)
 
 
 func _update_diff_button() -> void:

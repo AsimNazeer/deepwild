@@ -1,5 +1,109 @@
 # Phase reports
 
+## Phase 3: world generation, plus flowing liquids, health and creatures (2026-12-06)
+
+Asim asked for flowing water, survival hearts and hostile mobs during this
+phase, so those were built early (they belong to Phases 2 and 4 in the plan).
+
+### Files created
+* World generation: `scripts/world/gen/biome_registry.gd`, `gen_settings.gd`, `climate.gd`,
+  `overworld_gen.gd`, `tree_builder.gd`, `dimension_gen.gd`, `world_gen.gd`; `data/biomes.json` (42 biomes)
+* Liquids: `scripts/world/fluid_sim.gd`, `shaders/voxel_lava.gdshader`
+* Health: `scripts/entities/vitals.gd`, `scripts/ui/status_bars.gd`
+* Creatures and combat: `scripts/entities/mob_registry.gd`, `mob_model.gd`, `mob.gd`,
+  `mob_spawner.gd`, `arrow.gd`, `explosion.gd`
+
+Changed: `data/blocks.json` (46 -> 116 blocks), block registry (tint, plant, lava,
+replaceable tables), texture factory (plant and crystal patterns), chunk mesher
+(liquid levels, plants, biome tint, lava surface), chunk column, voxel world
+(raw voxel states, fluid ticks, generator choice, dimensions), world storage
+(per-dimension chunk folders), player (health, death, respawn, melee, buckets),
+items (buckets, creature drops, plant icons), HUD (hearts, air, hurt flash,
+death screen, difficulty, travel), main menu (world options), game (dimensions,
+per-dimension sky and spawn). About 3,200 new lines plus tests.
+
+### Features implemented
+* **Overworld generator v2.** Six climate noises (continentalness, erosion,
+  peaks, temperature, humidity, weirdness) give smooth terrain and pick one of
+  37 surface biomes: plains, forests (oak, birch, dense, flower, dark, ancient),
+  jungle and bamboo jungle, swamp, cherry blossom, taiga and snowy biomes, ice
+  spikes, desert, badlands mesas with terracotta bands, savanna, dry plateaus,
+  mountains, meadows, stony and jagged peaks, oceans (normal, deep, warm,
+  frozen, coral reef), rivers, lakes, beaches, mushroom islands and volcanic
+  fields. Each biome has its own surface blocks, grass and leaf colours, trees,
+  plants and features.
+* **Caves.** Large caverns and winding tunnels from 3D noise, lava lakes below
+  y 10, flooded pockets, and cave biomes (crystal, mossy, magma) plus cobwebs.
+* **Ores** by depth with per-biome bonuses (emerald in mountains, gold in badlands).
+* **Structures:** desert wells, ruins, mineshaft corridors, buried vaults.
+* **Dimensions:** Emberdeep (cinderstone caverns over a lava sea, ember ores,
+  hanging ember lanterns, ruined pillars), Skylands (floating islands, skywood
+  trees, cloud sea), Hollow Reach (void, a pale central island ringed by
+  crystal pillars, outer islands). Each has its own sky, lighting and chunk folder.
+  Travel is from the pause menu until portals exist.
+* **World options:** biome size (small/normal/large/huge), terrain (gentle,
+  normal, amplified), caves and structures on/off. Phase 2 worlds keep the old
+  generator so their unexplored edges still match.
+* **Flowing water and lava**, buckets.
+* **Health:** 10 hearts, damage from falls, lava, fire, drowning (air
+  bubbles), the void and creatures; slow regeneration; death screen, inventory
+  drop and respawn; creative is invulnerable.
+* **Creatures (original designs):** Rotwalker (melee, burns in daylight),
+  Bonecaster (archer), Fusebloom (swells and explodes, breaking blocks),
+  Skitterling (wall-climbing crawler, calm by day unless provoked), Mossback
+  (passive grazer that flees). Spawning at night and in dark caves, despawning
+  by distance, melee combat, arrows, explosions, drops, Peaceful difficulty.
+
+### Features tested
+* `tools/check_scripts.gd`: all 46 scripts load.
+* `tests/run_tests.gd`: **268 checks, 0 failures**. New tests cover fluid
+  spreading, levels, drying, infinite sources, falling columns, plant washing,
+  lava hardening, liquid meshing, buckets, health and damage sources,
+  death/respawn, creature registry, chase and melee, punching to death, drops,
+  fleeing, sun burning, day-neutral crawlers, arrows hitting from 10 blocks,
+  explosions breaking blocks and hurting, spawner caps and Peaceful, climate
+  variety (20+ biomes over 12 km, oceans and mountains), determinism, disabled
+  biomes, caves/ores/trees/plants in generated chunks, caves off, all three
+  dimensions, per-dimension save folders, biome maps on columns.
+* Play-through in the real game (software renderer): **PASS, 0 failures**.
+  Besides the Phase 2 steps it pours water and lava on a platform and checks
+  they spread and dry up, lines up all five creatures with the player at 6.5
+  hearts, flies over three parts of the new terrain, travels to all three
+  dimensions (arriving on open ground each time) and back, then quits and
+  reloads. An earlier run found an item-pickup edge case (a drop in a hole
+  under the player); the pickup box was widened and the re-run passed.
+* Measured (one thread): v2 overworld 7-9 ms per column, Emberdeep ~12 ms,
+  Skylands ~8 ms. Streaming render distance 6 headless: 6.2 s (v1: 2.0 s);
+  the extra time is meshing the richer terrain.
+
+Not tested: real GPU, Windows/Android builds, long play sessions with many
+creatures, physical gamepad.
+
+### Known bugs and limitations
+* Still no light propagation: caves are lit like the surface (Phase 5).
+* Creatures and dropped items are not saved; they vanish when chunks unload.
+* Pending liquid updates are not saved: water that was mid-flow when you quit
+  stays frozen until a nearby block changes.
+* Structures fit inside one chunk; no villages yet.
+* Grass block sides keep a fixed green; only the tops follow the biome colour.
+* Water flowing into a neighbour with a lower surface can show a slightly
+  darker overlap where two translucent faces meet.
+* First load on the software-rendered test machine is slow (~75 s at render
+  distance 8) because mesh upload is capped per frame; expected to be much
+  faster on a real GPU but not measured yet.
+* Hand damage only; weapons and armour come with tools in Phase 4.
+
+### Remaining tasks (next: Phase 4)
+Crafting and smelting, tools with tiers and durability, weapons and armour,
+hunger, more animals, farming, chests, portals to the dimensions, saving
+creatures. Full list in `docs/FEATURES.md`.
+
+### Run the latest build
+`git pull`, open `project.godot` in Godot 4.7.x and press F5. Create a new
+world to see the new terrain (older worlds keep the Phase 2 terrain). Use the
+pause menu (Esc) to change difficulty or travel to the other dimensions.
+
+
 ## Phases 1 and 2: architecture and playable foundation (2026-12-06)
 
 ### Files created

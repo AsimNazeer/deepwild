@@ -105,6 +105,15 @@ func _chunk_rng(cx: int, cz: int, salt: int) -> RandomNumberGenerator:
 	return rng
 
 
+## Common generator API: [blocks, biomes]. Legacy worlds have no biome map.
+func generate_column(cx: int, cz: int) -> Array:
+	return [generate(cx, cz), PackedByteArray()]
+
+
+func biome_map(_cx: int, _cz: int) -> PackedByteArray:
+	return PackedByteArray()
+
+
 func generate(cx: int, cz: int) -> PackedInt32Array:
 	var blocks := PackedInt32Array()
 	blocks.resize(VC.COLUMN_VOLUME)

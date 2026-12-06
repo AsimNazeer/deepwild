@@ -27,8 +27,9 @@ func _init(c: Vector2i) -> void:
 	sec_nodes.resize(VC.SECTION_COUNT)
 
 
-func set_data(p_blocks: PackedInt32Array, stats: PackedInt32Array) -> void:
+func set_data(p_blocks: PackedInt32Array, stats: PackedInt32Array, p_biomes: PackedByteArray = PackedByteArray()) -> void:
 	blocks = p_blocks
+	biomes = p_biomes
 	for s in VC.SECTION_COUNT:
 		sec_nonair[s] = stats[s]
 		sec_opaque[s] = stats[VC.SECTION_COUNT + s]

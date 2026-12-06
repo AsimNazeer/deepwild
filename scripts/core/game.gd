@@ -12,6 +12,8 @@ var player: Player
 var hud: Hud
 var drops: Node3D
 var mobs: MobSpawner
+var dimension := "overworld"
+var chunk_storage: WorldStorage
 var env: Environment
 var sun: DirectionalLight3D
 var sky_mat: ProceduralSkyMaterial
@@ -37,14 +39,8 @@ func _ready() -> void:
 	time_of_day = float(level.get("time_of_day", 0.3))
 	_setup_environment()
 
-	world = VoxelWorld.new()
-	world.name = "World"
-	add_child(world)
-	var wtype := TerrainGenerator.WorldType.DEFAULT
-	match String(level.get("world_type", "default")):
-		"flat": wtype = TerrainGenerator.WorldType.FLAT
-		"empty": wtype = TerrainGenerator.WorldType.EMPTY
-	world.setup(WorldStorage.seed_of(level), wtype, storage, int(GameState.settings.render_distance))
+	dimension = String(level.get("dimension", "overworld"))
+	_make_world()
 
 	drops = Node3D.new()
 	drops.name = "Drops"
@@ -56,14 +52,9 @@ func _ready() -> void:
 	player.mouse_sensitivity = float(GameState.settings.mouse_sensitivity)
 	add_child(player)
 	player.camera.fov = float(GameState.settings.fov)
-	var lsp: Array = level.get("spawn", [])
-	if lsp.size() == 3:
-		player.spawn_point = Vector3(lsp[0], lsp[1], lsp[2])
+	_load_spawn_point()
 	if not player.from_data(level.get("player", {})):
-		spawn_pending = true
-		player.spawn_at(Vector3(0.5, 120.0, 0.5))
-		player.input_enabled = false
-		player.frozen = true
+		_begin_spawn_search()
 		if player.is_creative():
 			_fill_creative_hotbar()
 	world.focus_position = player.body.position
@@ -73,12 +64,81 @@ func _ready() -> void:
 	add_child(mobs)
 	mobs.setup(world, player, drops, self)
 	mobs.peaceful = GameState.settings.get("difficulty", "normal") == "peaceful"
+	mobs.dimension = dimension
 
 	hud = Hud.new()
 	hud.name = "Hud"
 	add_child(hud)
 	hud.bind(player, world, self)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _load_spawn_point() -> void:
+	var spawns: Dictionary = level.get("spawns", {})
+	var lsp: Array = spawns.get(dimension, level.get("spawn", []) if dimension == "overworld" else [])
+	if lsp.size() == 3:
+		player.spawn_point = Vector3(lsp[0], lsp[1], lsp[2])
+
+
+func _world_type() -> int:
+	match String(level.get("world_type", "default")):
+		"flat": return TerrainGenerator.WorldType.FLAT
+		"empty": return TerrainGenerator.WorldType.EMPTY
+	return TerrainGenerator.WorldType.DEFAULT
+
+
+func _make_world() -> void:
+	chunk_storage = WorldStorage.new(storage.folder, dimension)
+	chunk_storage.prepare_palette(level)
+	world = VoxelWorld.new()
+	world.name = "World"
+	add_child(world)
+	world.setup(WorldStorage.seed_of(level), _world_type(), chunk_storage, int(GameState.settings.render_distance),
+			int(level.get("gen_version", 1)), dimension, GenSettings.from_dict(level.get("gen", {})))
+
+
+func _begin_spawn_search() -> void:
+	spawn_pending = true
+	player.spawn_at(Vector3(0.5, 120.0, 0.5))
+	player.input_enabled = false
+	player.frozen = true
+
+
+## Moves the player to another dimension (test travel until portals exist).
+func travel_to(dim: String) -> void:
+	if dim == dimension or not WorldGen.DIMENSIONS.has(dim) or spawn_pending:
+		return
+	var dims: Dictionary = level.get("dims", {})
+	dims[dimension] = [player.body.position.x, player.body.position.y, player.body.position.z]
+	level["dims"] = dims
+	save_game()
+	world.wait_all_tasks()
+	for m in mobs.get_children():
+		m.queue_free()
+	for d in drops.get_children():
+		d.queue_free()
+	remove_child(world)
+	world.queue_free()
+	dimension = dim
+	level["dimension"] = dim
+	_make_world()
+	move_child(world, 0)
+	player.world = world
+	player.body.world = world
+	player.flying = false
+	player.body.velocity = Vector3.ZERO
+	mobs.world = world
+	mobs.dimension = dim
+	hud.world = world
+	_load_spawn_point()
+	var back: Array = dims.get(dim, [])
+	if back.size() == 3:
+		player.spawn_at(Vector3(back[0], back[1], back[2]))
+	else:
+		_begin_spawn_search()
+	world.focus_position = player.body.position
+	_update_daylight()
+	hud.toast("Entered %s" % WorldGen.display_name(dim))
 
 
 func _fill_creative_hotbar() -> void:
@@ -126,9 +186,36 @@ func _update_daylight() -> void:
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.05, 0.05, 0.07).lerp(Color(0.32, 0.36, 0.42), day)
 	env.ambient_light_energy = lerpf(0.12, 0.5, day)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	var fog_near := 0.7
+	# Other dimensions have their own fixed skies.
+	if dimension == "emberdeep":
+		sun.light_energy = 0.0
+		sky_mat.sky_top_color = Color(0.16, 0.03, 0.02)
+		sky_mat.sky_horizon_color = Color(0.42, 0.12, 0.05)
+		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+		sky_mat.ground_bottom_color = Color(0.2, 0.04, 0.02)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(1.0, 0.62, 0.42)
+		env.ambient_light_energy = 0.95
+		fog_near = 0.25
+	elif dimension == "hollow_reach":
+		sun.light_energy = 0.15
+		sun.light_color = Color(0.7, 0.6, 0.95)
+		sky_mat.sky_top_color = Color(0.04, 0.02, 0.07)
+		sky_mat.sky_horizon_color = Color(0.13, 0.08, 0.2)
+		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+		sky_mat.ground_bottom_color = Color(0.02, 0.01, 0.04)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.78, 0.7, 0.95)
+		env.ambient_light_energy = 0.8
+	elif dimension == "skylands":
+		sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(Color(0.85, 0.9, 1.0), 0.4 * day)
+		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+		sky_mat.ground_bottom_color = sky_mat.sky_horizon_color
 	if world != null:
 		var rd := float(world.render_distance) * 16.0
-		world.set_fog(sky_mat.sky_horizon_color, rd * 0.7, rd * 1.0)
+		world.set_fog(sky_mat.sky_horizon_color, rd * fog_near, rd * 1.0)
 
 
 func _process(delta: float) -> void:
@@ -148,7 +235,7 @@ func _process(delta: float) -> void:
 
 func _try_spawn() -> void:
 	# Look for dry, low-lying land near the origin among loaded columns; fall
-	# back to any dry land, then to the origin.
+	# back to any standable spot, then to a small platform.
 	var fallback := Vector3.INF
 	for r in range(0, 48, 4):
 		for dz in range(-r, r + 1, 4):
@@ -157,21 +244,47 @@ func _try_spawn() -> void:
 					continue
 				if not world.is_loaded_at(dx, dz):
 					return  # wait for more terrain
-				var y := world.surface_y(dx, dz)
+				var y := _stand_y(dx, dz)
 				if y < 0:
 					continue
-				if world.get_block(dx, y + 1, dz) == BlockRegistry.AIR and y >= VC.SEA_LEVEL:
-					var p := Vector3(dx + 0.5, y + 1.01, dz + 0.5)
-					if y <= VC.SEA_LEVEL + 20:
-						_finish_spawn(p)
-						return
-					if fallback == Vector3.INF:
-						fallback = p
+				var p := Vector3(dx + 0.5, y + 1.01, dz + 0.5)
+				if dimension != "overworld" or y <= VC.SEA_LEVEL + 20:
+					_finish_spawn(p)
+					return
+				if fallback == Vector3.INF:
+					fallback = p
 	if fallback != Vector3.INF:
 		_finish_spawn(fallback)
 		return
-	var y0 := maxi(world.surface_y(0, 0), VC.SEA_LEVEL)
-	_finish_spawn(Vector3(0.5, y0 + 1.01, 0.5))
+	# Nothing standable nearby: build a small platform.
+	var py := maxi(world.surface_y(0, 0), VC.SEA_LEVEL) if dimension == "overworld" else 70
+	var floor_id := BlockRegistry.id_of({"emberdeep": "cinderstone", "skylands": "skystone", "hollow_reach": "pale_stone"}.get(dimension, "stone"))
+	for z in range(-2, 3):
+		for x in range(-2, 3):
+			world.set_block(x, py, z, floor_id)
+			for y in range(py + 1, py + 4):
+				world.set_block(x, y, z, 0)
+	_finish_spawn(Vector3(0.5, py + 1.01, 0.5))
+
+
+## Height of a safe floor (solid, not lava, two air blocks above) or -1.
+func _stand_y(x: int, z: int) -> int:
+	var start := 100 if dimension == "emberdeep" else VC.WORLD_HEIGHT - 3
+	var stop := DimensionGen.EMBER_LAVA_Y + 1 if dimension == "emberdeep" else 1
+	for y in range(start, stop, -1):
+		var id := world.get_block(x, y, z)
+		if id <= 0 or BlockRegistry.solid_tbl[id] == 0:
+			continue
+		var a1 := world.get_block(x, y + 1, z)
+		var a2 := world.get_block(x, y + 2, z)
+		if a1 != 0 or a2 != 0:
+			if dimension == "emberdeep":
+				continue
+			return -1
+		if dimension == "overworld" and y < VC.SEA_LEVEL:
+			return -1
+		return y
+	return -1
 
 
 func _finish_spawn(p: Vector3) -> void:
@@ -179,7 +292,11 @@ func _finish_spawn(p: Vector3) -> void:
 	player.input_enabled = true
 	player.frozen = false
 	spawn_pending = false
-	level["spawn"] = [p.x, p.y, p.z]
+	var spawns: Dictionary = level.get("spawns", {})
+	spawns[dimension] = [p.x, p.y, p.z]
+	level["spawns"] = spawns
+	if dimension == "overworld":
+		level["spawn"] = [p.x, p.y, p.z]
 	player.spawn_point = p
 
 
@@ -189,6 +306,7 @@ func save_game() -> bool:
 	level["player"] = player.to_data()
 	level["time_of_day"] = time_of_day
 	level["game_mode"] = player.game_mode
+	level["dimension"] = dimension
 	level["last_played"] = Time.get_unix_time_from_system()
 	var ok := storage.save_level(level)
 	world.save_modified()

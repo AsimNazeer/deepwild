@@ -20,6 +20,8 @@ var player: Player
 var drops_root: Node3D
 var game: Node
 var enabled := true
+## Emberdeep only spawns cave creatures; Hollow Reach spawns none yet.
+var dimension := "overworld"
 var peaceful := false
 var _timer := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -94,7 +96,7 @@ func try_spawn() -> Array:
 	var pp := player.body.position
 	var x := floori(pp.x + cos(a) * r)
 	var z := floori(pp.z + sin(a) * r)
-	if not world.is_meshed_at(x, z):
+	if not world.is_meshed_at(x, z) or dimension == "hollow_reach":
 		return []
 	var sy := world.surface_y(x, z)
 	if sy < 0:
@@ -104,6 +106,10 @@ func try_spawn() -> Array:
 	var y := -1
 	var roll := _rng.randf()
 	if not peaceful and count(true) < HOSTILE_CAP:
+		if dimension == "overworld" or dimension == "skylands":
+			pass
+		else:
+			night = false
 		if night and roll < 0.6 and _surface_ok(x, sy, z):
 			rule = "surface_night"
 			y = sy + 1
@@ -111,7 +117,7 @@ func try_spawn() -> Array:
 			y = _find_cave_spot(x, z, sy)
 			if y >= 0:
 				rule = "dark"
-	if rule == "" and not night and count(false) < PASSIVE_CAP and _rng.randf() < 0.25:
+	if rule == "" and not night and dimension == "overworld" and count(false) < PASSIVE_CAP and _rng.randf() < 0.25:
 		if world.get_block(x, sy, z) == BlockRegistry.id_of("grass") and _surface_ok(x, sy, z):
 			rule = "surface_day_grass"
 			y = sy + 1

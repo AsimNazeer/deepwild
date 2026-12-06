@@ -70,7 +70,7 @@ func _process(dt: float) -> void:
 	if player != null and age > PICKUP_DELAY:
 		var to_player: Vector3 = (player.body.position + Vector3(0, 0.8, 0)) - body.position
 		var dist := to_player.length()
-		var mn: Vector3 = player.body.aabb_min() - Vector3(1.0, 0.75, 1.0)
+		var mn: Vector3 = player.body.aabb_min() - Vector3(1.0, 1.0, 1.0)
 		var mx: Vector3 = player.body.aabb_max() + Vector3(1.0, 0.5, 1.0)
 		var c := body.position + Vector3(0, 0.125, 0)
 		var touching := c.x > mn.x and c.x < mx.x and c.y > mn.y and c.y < mx.y and c.z > mn.z and c.z < mx.z

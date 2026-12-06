@@ -20,9 +20,16 @@ var path: String
 var remap := PackedInt32Array()
 
 
-func _init(p_folder: String) -> void:
+## Sub-folder holding chunk files: "chunks" for the overworld,
+## "dim_<name>/chunks" for other dimensions.
+var chunk_dir := "chunks"
+
+
+func _init(p_folder: String, dimension: String = "overworld") -> void:
 	folder = p_folder
 	path = ROOT.path_join(folder)
+	if dimension != "overworld" and dimension != "":
+		chunk_dir = "dim_%s/chunks" % dimension
 
 
 # ------------------------------------------------------------------ world list
@@ -57,7 +64,7 @@ static func sanitize(name: String) -> String:
 
 
 ## Creates a new world folder and level.json. Returns the folder name.
-static func create_world(world_name: String, world_seed: int, game_mode: String, world_type: String = "default") -> String:
+static func create_world(world_name: String, world_seed: int, game_mode: String, world_type: String = "default", gen: Dictionary = {}) -> String:
 	DirAccess.make_dir_recursive_absolute(ROOT)
 	var base := sanitize(world_name)
 	var f := base
@@ -76,6 +83,9 @@ static func create_world(world_name: String, world_seed: int, game_mode: String,
 		"seed": str(world_seed),
 		"game_mode": game_mode,
 		"world_type": world_type,
+		"gen_version": WorldGen.CURRENT_VERSION,
+		"gen": GenSettings.from_dict(gen).to_dict(),
+		"dimension": "overworld",
 		"created": now,
 		"last_played": now,
 		"time_of_day": 0.3,
@@ -93,11 +103,14 @@ static func duplicate_world(src_folder: String, new_name: String) -> String:
 		return ""
 	var dst_folder := create_world(new_name, seed_of(lvl), String(lvl.get("game_mode", "survival")), String(lvl.get("world_type", "default")))
 	var dst := WorldStorage.new(dst_folder)
-	var d := DirAccess.open(src.path.path_join("chunks"))
-	if d != null:
+	for sub in ["chunks", "dim_emberdeep/chunks", "dim_skylands/chunks", "dim_hollow_reach/chunks"]:
+		var d := DirAccess.open(src.path.path_join(sub))
+		if d == null:
+			continue
+		DirAccess.make_dir_recursive_absolute(dst.path.path_join(sub))
 		for f in d.get_files():
 			if f.ends_with(".dwc"):
-				DirAccess.copy_absolute(src.path.path_join("chunks").path_join(f), dst.path.path_join("chunks").path_join(f))
+				DirAccess.copy_absolute(src.path.path_join(sub).path_join(f), dst.path.path_join(sub).path_join(f))
 	lvl["name"] = new_name
 	lvl["created"] = Time.get_unix_time_from_system()
 	dst.save_level(lvl)
@@ -165,7 +178,7 @@ func prepare_palette(level: Dictionary) -> void:
 # ------------------------------------------------------------------ chunks
 
 func _chunk_path(c: Vector2i) -> String:
-	return path.path_join("chunks/%d_%d.dwc" % [c.x, c.y])
+	return path.path_join("%s/%d_%d.dwc" % [chunk_dir, c.x, c.y])
 
 
 func has_column(c: Vector2i) -> bool:
@@ -202,7 +215,7 @@ func load_column(c: Vector2i) -> PackedInt32Array:
 
 ## Thread-safe for distinct chunks.
 func save_column(c: Vector2i, blocks: PackedInt32Array) -> bool:
-	DirAccess.make_dir_recursive_absolute(path.path_join("chunks"))
+	DirAccess.make_dir_recursive_absolute(path.path_join(chunk_dir))
 	var raw := blocks.to_byte_array()
 	var payload := raw.compress(FileAccess.COMPRESSION_ZSTD)
 	var out := PackedByteArray()

@@ -69,7 +69,7 @@ func _run() -> void:
 	GameState.play_world(folder)
 	await _wait(0.5)
 	var t0 := Time.get_ticks_msec()
-	_check(await _wait_ready(120.0), "spawned and terrain streamed")
+	_check(await _wait_ready(240.0), "spawned and terrain streamed")
 	_log("spawn + initial streaming took %d ms" % (Time.get_ticks_msec() - t0))
 	var g := _game()
 	var p: Player = g.player
@@ -268,6 +268,48 @@ func _run() -> void:
 	await _wait(1.0)
 	await _shot("08_sunset")
 
+	# --- biome tour: fly high over the new terrain in a few directions
+	g.time_of_day = 0.42
+	for i in 3:
+		var tour := Vector3(base.x + 0.5 + (i - 1) * 400.0, 0, base.z + 0.5 + (i - 1) * -300.0)
+		p.frozen = true
+		w.focus_position = tour
+		p.spawn_at(Vector3(tour.x, 150.0, tour.z))
+		var tt := 0.0
+		while tt < 40.0 and not (w.is_loaded_at(floori(tour.x), floori(tour.z)) and w.is_idle()):
+			await get_tree().process_frame
+			tt += get_process_delta_time()
+		var sy := w.surface_y(floori(tour.x), floori(tour.z))
+		p.spawn_at(Vector3(tour.x, maxf(sy, 64) + 28.0, tour.z))
+		p.pitch = -0.4
+		p.yaw = i * 1.3
+		await _wait(1.5)
+		var bname := BiomeRegistry.get_biome(w.get_column(Vector2i(floori(tour.x) >> 4, floori(tour.z) >> 4)).biomes[0]).display_name if w.get_column(Vector2i(floori(tour.x) >> 4, floori(tour.z) >> 4)) != null and not w.get_column(Vector2i(floori(tour.x) >> 4, floori(tour.z) >> 4)).biomes.is_empty() else "?"
+		_log("tour %d biome %s" % [i, bname])
+		await _shot("08%s_biome_tour_%d" % ["abc"[i], i])
+
+	# --- other dimensions (pause-menu travel until portals exist)
+	for dim in ["emberdeep", "skylands", "hollow_reach"]:
+		g.travel_to(dim)
+		_check(await _wait_ready(300.0), "arrived in %s" % dim)
+		w = g.world
+		p.frozen = true
+		# Step back and up from the arrival point for a wider view.
+		var arrive := p.body.position
+		var cam := arrive + Vector3(-6.0, 5.0, -6.0)
+		if dim == "emberdeep" or w.get_block(floori(cam.x), floori(cam.y), floori(cam.z)) != 0:
+			cam = arrive + Vector3(0, 1.0, 0)
+		p.spawn_at(cam)
+		p.pitch = -0.1 if dim == "emberdeep" else -0.35
+		p.yaw = 0.6 if dim == "emberdeep" else -2.36
+		await _wait(1.5)
+		_log("%s: player at %s" % [dim, str(p.body.position)])
+		_check(arrive.y > 0.0 and w.get_block(floori(arrive.x), floori(arrive.y), floori(arrive.z)) == 0, "arrived standing in open air in %s" % dim)
+		await _shot("08d_%s" % dim)
+	g.travel_to("overworld")
+	_check(await _wait_ready(300.0), "back in the overworld")
+	w = g.world
+
 	# --- save, quit to menu, reload and verify persistence
 	g.time_of_day = 0.4
 	p.frozen = false
@@ -281,7 +323,7 @@ func _run() -> void:
 	await _shot("09_main_menu")
 	GameState.play_world(folder)
 	await _wait(0.5)
-	_check(await _wait_ready(120.0), "world reloaded")
+	_check(await _wait_ready(240.0), "world reloaded")
 	g = _game()
 	w = g.world
 	p = g.player

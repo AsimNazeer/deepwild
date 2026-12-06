@@ -7,6 +7,10 @@ var _name: LineEdit
 var _seed: LineEdit
 var _mode: OptionButton
 var _type: OptionButton
+var _biome_size: OptionButton
+var _terrain: OptionButton
+var _caves: CheckBox
+var _structures: CheckBox
 var _play_btn: Button
 var _del_btn: Button
 var _dup_btn: Button
@@ -98,6 +102,30 @@ func _ready() -> void:
 	_type.add_item("Flat")
 	_type.add_item("Empty (void)")
 	rv.add_child(_type)
+	var opts := GridContainer.new()
+	opts.columns = 2
+	opts.add_theme_constant_override("h_separation", 10)
+	rv.add_child(opts)
+	opts.add_child(UiStyle.label("Biome size", 15, UiStyle.TEXT_DIM))
+	opts.add_child(UiStyle.label("Terrain", 15, UiStyle.TEXT_DIM))
+	_biome_size = OptionButton.new()
+	for t in ["Small", "Normal", "Large", "Huge"]:
+		_biome_size.add_item(t)
+	_biome_size.selected = 1
+	opts.add_child(_biome_size)
+	_terrain = OptionButton.new()
+	for t in ["Gentle", "Normal", "Amplified"]:
+		_terrain.add_item(t)
+	_terrain.selected = 1
+	opts.add_child(_terrain)
+	_caves = CheckBox.new()
+	_caves.text = "Caves"
+	_caves.button_pressed = true
+	opts.add_child(_caves)
+	_structures = CheckBox.new()
+	_structures.text = "Structures"
+	_structures.button_pressed = true
+	opts.add_child(_structures)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_child(spacer)
@@ -164,7 +192,13 @@ func _create_world() -> void:
 		n = "New World"
 	var mode := "creative" if _mode.selected == 1 else "survival"
 	var wtype: String = ["default", "flat", "empty"][_type.selected]
-	var folder := WorldStorage.create_world(n, GameState.seed_from_text(_seed.text), mode, wtype)
+	var gen := {
+		"biome_scale": [0.5, 1.0, 1.8, 3.0][_biome_size.selected],
+		"terrain_scale": [0.55, 1.0, 1.6][_terrain.selected],
+		"caves": _caves.button_pressed,
+		"structures": _structures.button_pressed,
+	}
+	var folder := WorldStorage.create_world(n, GameState.seed_from_text(_seed.text), mode, wtype, gen)
 	GameState.play_world(folder)
 
 

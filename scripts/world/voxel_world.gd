@@ -20,6 +20,9 @@ const UNLOAD_MARGIN := 2
 
 var world_seed := 0
 var world_type := TerrainGenerator.WorldType.DEFAULT
+var gen_version := 1
+var dimension := "overworld"
+var gen_settings := GenSettings.new()
 var storage: WorldStorage
 var render_distance := 6
 var columns: Dictionary = {}
@@ -48,7 +51,12 @@ var _below_id := 0
 var _shutting_down := false
 
 
-func setup(p_seed: int, p_type: int, p_storage: WorldStorage, p_render_distance: int) -> void:
+func setup(p_seed: int, p_type: int, p_storage: WorldStorage, p_render_distance: int,
+		p_gen_version: int = 1, p_dimension: String = "overworld", p_settings: GenSettings = null) -> void:
+	gen_version = p_gen_version
+	dimension = p_dimension
+	if p_settings != null:
+		gen_settings = p_settings
 	world_seed = p_seed
 	world_type = p_type
 	storage = p_storage
@@ -157,14 +165,19 @@ func _dispatch_gen() -> void:
 
 func _gen_task(cc: Vector2i) -> void:
 	var blocks := PackedInt32Array()
+	var bios := PackedByteArray()
+	var gen = WorldGen.make(world_seed, world_type, gen_version, dimension, gen_settings)
 	if storage != null:
 		blocks = storage.load_column(cc)
+		if not blocks.is_empty():
+			bios = gen.biome_map(cc.x, cc.y)
 	if blocks.is_empty():
-		var gen := TerrainGenerator.new(world_seed, world_type)
-		blocks = gen.generate(cc.x, cc.y)
+		var res: Array = gen.generate_column(cc.x, cc.y)
+		blocks = res[0]
+		bios = res[1]
 	var stats := ChunkColumn.compute_stats(blocks)
 	_mutex.lock()
-	_gen_results.append([cc, blocks, stats])
+	_gen_results.append([cc, blocks, stats, bios])
 	_mutex.unlock()
 
 
@@ -179,7 +192,7 @@ func _apply_gen_results() -> void:
 		var col: ChunkColumn = columns.get(cc)
 		if col == null:
 			continue
-		col.set_data(r[1], r[2])
+		col.set_data(r[1], r[2], r[3])
 		var unload_r := render_distance + 1 + UNLOAD_MARGIN + 0.5
 		if (cc - center).length_squared() > unload_r * unload_r:
 			columns.erase(cc)

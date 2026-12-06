@@ -2,21 +2,23 @@
 
 Status key: **Done** = built and verified by a test or the automated play-through ·
 **Partial** = some of it built, gaps listed · **Not started**.
-Last updated: Phase 2 (2026-12-06).
+Last updated: Phase 3 (2026-12-06).
 
 ## Phase 1: Architecture
 | Feature | Status | Notes |
 |---|---|---|
 | Engine choice + rationale | Done | Godot 4.7, see ARCHITECTURE.md |
 | Project structure, modular systems | Done | |
-| Block data structures (data-driven, palette-safe ids) | Done | 46 blocks in data/blocks.json |
+| Block data structures (data-driven, palette-safe ids) | Done | 116 blocks in data/blocks.json |
 | Chunk / section data structures | Done | 16x256x16 columns, 16^3 sections |
 
 ## Phase 2: Playable foundation
 | Feature | Status | Notes |
 |---|---|---|
 | First-person controller: walk, sprint, sneak, jump | Done | Sneak stops you walking off ledges |
-| Swimming | Done | Basic buoyancy; no water flow yet |
+| Swimming | Done | Basic buoyancy; also slow movement in lava |
+| Flowing water and lava | Done | Levels, falling columns, drying up, infinite water, lava+water -> obsidian/cobblestone/stone; tested |
+| Buckets (empty, water, lava) | Done | Scoop sources, pour sources; tested |
 | Creative flight (double-tap Space) | Done | |
 | Keyboard/mouse + gamepad bindings | Done | Gamepad mapped, not tested on a physical pad |
 | Touchscreen controls | Not started | Phase 7 |
@@ -39,27 +41,36 @@ Last updated: Phase 2 (2026-12-06).
 | Trees | Done | Oak, birch, spruce, across chunk borders |
 
 ## Phase 3: World generation
-| Feature | Status |
-|---|---|
-| Climate/biome system, 38 listed biomes with own terrain, vegetation, colours | Not started |
-| Mountains, oceans | Partial (noise mountains, oceans, beaches; no biome rules) |
-| Caves, caverns, underground lakes/rivers, lava caves | Not started |
-| Structures (mines, ruins, villages) | Not started |
-| Biome-dependent ores (emerald in mountains etc.) | Not started |
-| Dimensions: underworld, sky, end | Not started |
-| World creation options (biome size/frequency, toggles, templates) | Partial (seed, mode, default/flat/empty) |
-| World editor | Not started |
+| Feature | Status | Notes |
+|---|---|---|
+| Climate/biome system | Done | 6 climate noises; 37 surface biomes + 5 cave biomes in data/biomes.json; biome borders are smooth (no cliffs) |
+| Biome terrain, surface blocks, grass/foliage colours | Done | Per-biome tint baked into the mesh |
+| Mountains, peaks with snow, oceans, deep oceans, rivers, lakes, beaches, mushroom islands, mesas | Done | Height from continentalness/erosion/peaks splines |
+| Trees and plants per biome | Done | 17 tree/vegetation types incl. 2x2 dark oak, giant oak, giant mushrooms, cactus, bamboo, ice spikes, boulders; cross-shaped plants |
+| Caves | Done | Cheese caverns + spaghetti tunnels (3D noise, trilinear), lava below y 10, water-filled aquifer pockets |
+| Underground biomes | Done | Crystal caves, mossy caves, magma caves, cobwebbed tunnels |
+| Biome-dependent ores | Done | ore_bonus per biome (e.g. emerald in mountains, gold in badlands) |
+| Structures | Partial | Desert wells, ruins, mineshaft corridors, buried vaults. No villages yet (need NPCs, Phase 4) and structures stay inside one chunk |
+| Dimensions | Done | Emberdeep (lava sea, cinderstone caverns, ember ores), Skylands (floating islands, cloud sea), Hollow Reach (void, pale island, crystal pillars). Own chunk folders. Travel from the pause menu until portals arrive (Phase 4) |
+| World creation options | Done | Seed, mode, type, biome size (4), terrain (gentle/normal/amplified), caves on/off, structures on/off. Disabled-biome list supported in data, no UI yet |
+| Old worlds keep their terrain | Done | gen_version: Phase 2 worlds keep generator v1 |
+| World editor / templates | Not started | Later |
 
 ## Phase 4: Gameplay
-| Feature | Status |
-|---|---|
-| Crafting (table, recipes), furnace/smelting | Not started |
-| Tools wood to top tier, durability, tool-gated drops | Not started (tier data on blocks; `MiningRules.enforce_tool_tiers` off) |
-| Health, hunger, damage, death/respawn | Not started |
-| Creative mode | Partial (fly, instant break, infinite blocks, palette; no time/weather/teleport commands) |
-| Animals and hostile mobs, AI, combat | Not started |
-| Farming, fishing, breeding | Not started |
-| Armour, off-hand, chests and storage | Not started |
+| Feature | Status | Notes |
+|---|---|---|
+| Crafting (table, recipes), furnace/smelting | Not started | |
+| Tools wood to top tier, durability, tool-gated drops | Not started | Tier data on blocks; `MiningRules.enforce_tool_tiers` off |
+| Health: 10 hearts, fall/lava/fire/drowning/void damage, regen, death screen, respawn | Done (added early on request) | Tested; inventory drops on death |
+| Hunger | Not started | Regen is temporary until hunger exists |
+| Creative mode | Partial | Fly, instant break, infinite blocks, palette, invulnerable |
+| Hostile mobs: Rotwalker, Bonecaster (archer), Fusebloom (explodes), Skitterling (climber) | Done (added early on request) | Original designs; night/cave spawning, sun burning, AI, drops; tested |
+| Passive animals | Partial | Mossback grazer only; breeding/food later |
+| Melee combat, arrows, explosions | Done | Hand damage; weapons come with tools |
+| Mob saving with the world | Not started | Mobs despawn when chunks unload |
+| Difficulty (Normal/Peaceful) | Done | Pause menu |
+| Farming, fishing, breeding | Not started | |
+| Armour, off-hand, chests and storage | Not started | |
 
 ## Phase 5: Graphics
 | Feature | Status |

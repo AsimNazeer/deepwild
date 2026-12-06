@@ -37,11 +37,7 @@
    "ore_bonus": {},
    "ambience": "birds",
    "mobs": [
-    "cow",
-    "sheep",
-    "pig",
-    "horse",
-    "chicken"
+    "mossback"
    ]
   },
   {
@@ -84,9 +80,7 @@
    "ore_bonus": {},
    "ambience": "birds",
    "mobs": [
-    "wolf",
-    "pig",
-    "chicken"
+    "mossback"
    ]
   },
   {
@@ -125,8 +119,7 @@
    "ore_bonus": {},
    "ambience": "birds",
    "mobs": [
-    "wolf",
-    "fox"
+    "mossback"
    ]
   },
   {
@@ -169,8 +162,7 @@
    "ore_bonus": {},
    "ambience": "birds",
    "mobs": [
-    "rabbit",
-    "chicken"
+    "mossback"
    ]
   },
   {
@@ -225,8 +217,7 @@
    "ore_bonus": {},
    "ambience": "birds",
    "mobs": [
-    "bee",
-    "rabbit"
+    "mossback"
    ]
   },
   {
@@ -273,7 +264,7 @@
    "ore_bonus": {},
    "ambience": "forest_dark",
    "mobs": [
-    "zombie_extra"
+    "mossback"
    ]
   },
   {
@@ -316,8 +307,7 @@
    "ore_bonus": {},
    "ambience": "jungle",
    "mobs": [
-    "parrot",
-    "ocelot"
+    "mossback"
    ]
   },
   {
@@ -356,7 +346,7 @@
    "ore_bonus": {},
    "ambience": "jungle",
    "mobs": [
-    "panda"
+    "mossback"
    ]
   },
   {
@@ -397,8 +387,7 @@
    "ore_bonus": {},
    "ambience": "swamp",
    "mobs": [
-    "slime",
-    "frog"
+    "mossback"
    ]
   },
   {
@@ -433,8 +422,7 @@
    "ore_bonus": {},
    "ambience": "breeze",
    "mobs": [
-    "bee",
-    "rabbit"
+    "mossback"
    ]
   },
   {
@@ -462,8 +450,7 @@
    "ore_bonus": {},
    "ambience": "wind",
    "mobs": [
-    "polar_bear",
-    "rabbit"
+    "mossback"
    ]
   },
   {
@@ -493,8 +480,7 @@
    "ore_bonus": {},
    "ambience": "wind",
    "mobs": [
-    "wolf",
-    "fox"
+    "mossback"
    ]
   },
   {
@@ -520,7 +506,7 @@
    "ore_bonus": {},
    "ambience": "wind",
    "mobs": [
-    "polar_bear"
+    "mossback"
    ]
   },
   {
@@ -542,10 +528,7 @@
    ],
    "ore_bonus": {},
    "ambience": "ocean",
-   "mobs": [
-    "polar_bear",
-    "fish"
-   ]
+   "mobs": []
   },
   {
    "key": "snowy_mountains",
@@ -572,7 +555,7 @@
    },
    "ambience": "wind",
    "mobs": [
-    "goat"
+    "mossback"
    ]
   },
   {
@@ -614,9 +597,7 @@
    "ore_bonus": {},
    "ambience": "birds",
    "mobs": [
-    "wolf",
-    "fox",
-    "rabbit"
+    "mossback"
    ]
   },
   {
@@ -647,10 +628,7 @@
    ],
    "ore_bonus": {},
    "ambience": "desert_wind",
-   "mobs": [
-    "camel",
-    "husk"
-   ]
+   "mobs": []
   },
   {
    "key": "badlands",
@@ -717,9 +695,7 @@
    "ore_bonus": {},
    "ambience": "savanna",
    "mobs": [
-    "horse",
-    "llama",
-    "cow"
+    "mossback"
    ]
   },
   {
@@ -785,7 +761,9 @@
    ],
    "ore_bonus": {},
    "ambience": "desert_wind",
-   "mobs": []
+   "mobs": [
+    "mossback"
+   ]
   },
   {
    "key": "ocean",
@@ -806,11 +784,7 @@
    ],
    "ore_bonus": {},
    "ambience": "ocean",
-   "mobs": [
-    "fish",
-    "squid",
-    "dolphin"
-   ]
+   "mobs": []
   },
   {
    "key": "deep_ocean",
@@ -829,11 +803,7 @@
    "features": [],
    "ore_bonus": {},
    "ambience": "ocean_deep",
-   "mobs": [
-    "fish",
-    "squid",
-    "guardian_like"
-   ]
+   "mobs": []
   },
   {
    "key": "warm_ocean",
@@ -852,10 +822,7 @@
    "features": [],
    "ore_bonus": {},
    "ambience": "ocean",
-   "mobs": [
-    "tropical_fish",
-    "turtle"
-   ]
+   "mobs": []
   },
   {
    "key": "coral_reef",
@@ -876,11 +843,7 @@
    ],
    "ore_bonus": {},
    "ambience": "ocean",
-   "mobs": [
-    "tropical_fish",
-    "turtle",
-    "dolphin"
-   ]
+   "mobs": []
   },
   {
    "key": "river",
@@ -899,10 +862,7 @@
    "features": [],
    "ore_bonus": {},
    "ambience": "river",
-   "mobs": [
-    "fish",
-    "salmon"
-   ]
+   "mobs": []
   },
   {
    "key": "frozen_river",
@@ -923,9 +883,7 @@
    ],
    "ore_bonus": {},
    "ambience": "wind",
-   "mobs": [
-    "fish"
-   ]
+   "mobs": []
   },
   {
    "key": "lakes",
@@ -954,10 +912,7 @@
    "features": [],
    "ore_bonus": {},
    "ambience": "river",
-   "mobs": [
-    "fish",
-    "frog"
-   ]
+   "mobs": []
   },
   {
    "key": "beach",
@@ -976,9 +931,7 @@
    "features": [],
    "ore_bonus": {},
    "ambience": "ocean",
-   "mobs": [
-    "turtle"
-   ]
+   "mobs": []
   },
   {
    "key": "snowy_beach",
@@ -1033,8 +986,7 @@
    },
    "ambience": "wind",
    "mobs": [
-    "goat",
-    "llama"
+    "mossback"
    ]
   },
   {
@@ -1081,9 +1033,7 @@
    "ore_bonus": {},
    "ambience": "breeze",
    "mobs": [
-    "bee",
-    "rabbit",
-    "donkey"
+    "mossback"
    ]
   },
   {
@@ -1107,9 +1057,7 @@
     "emerald_ore": 4
    },
    "ambience": "wind",
-   "mobs": [
-    "goat"
-   ]
+   "mobs": []
   },
   {
    "key": "jagged_peaks",
@@ -1132,9 +1080,7 @@
     "emerald_ore": 5
    },
    "ambience": "wind",
-   "mobs": [
-    "goat"
-   ]
+   "mobs": []
   },
   {
    "key": "mushroom_island",
@@ -1172,7 +1118,7 @@
    "ore_bonus": {},
    "ambience": "calm",
    "mobs": [
-    "mooshroom_like"
+    "mossback"
    ]
   },
   {
@@ -1196,9 +1142,7 @@
    ],
    "ore_bonus": {},
    "ambience": "volcano",
-   "mobs": [
-    "magma_cube_like"
-   ]
+   "mobs": []
   },
   {
    "key": "ancient_forest",
@@ -1242,9 +1186,7 @@
    "ore_bonus": {},
    "ambience": "forest_ancient",
    "mobs": [
-    "wolf",
-    "fox",
-    "deer_like"
+    "mossback"
    ]
   },
   {
@@ -1265,10 +1207,10 @@
    "ore_bonus": {},
    "ambience": "cave",
    "mobs": [
-    "zombie",
-    "skeleton",
-    "spider",
-    "bat"
+    "rotwalker",
+    "bonecaster",
+    "skitterling",
+    "fusebloom"
    ]
   },
   {
@@ -1289,7 +1231,10 @@
    "ore_bonus": {},
    "ambience": "cave_crystal",
    "mobs": [
-    "bat"
+    "rotwalker",
+    "bonecaster",
+    "skitterling",
+    "fusebloom"
    ]
   },
   {
@@ -1310,7 +1255,10 @@
    "ore_bonus": {},
    "ambience": "cave_lava",
    "mobs": [
-    "magma_cube_like"
+    "rotwalker",
+    "bonecaster",
+    "skitterling",
+    "fusebloom"
    ]
   },
   {
@@ -1331,7 +1279,10 @@
    "ore_bonus": {},
    "ambience": "cave_deep",
    "mobs": [
-    "warden_like"
+    "rotwalker",
+    "bonecaster",
+    "skitterling",
+    "fusebloom"
    ]
   },
   {
@@ -1352,8 +1303,10 @@
    "ore_bonus": {},
    "ambience": "cave_lush",
    "mobs": [
-    "axolotl_like",
-    "bat"
+    "rotwalker",
+    "bonecaster",
+    "skitterling",
+    "fusebloom"
    ]
   }
  ]
