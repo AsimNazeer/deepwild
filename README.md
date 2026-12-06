@@ -46,7 +46,7 @@ pause menu if loading is slow.
 | Debug overlay | F3 | |
 | Fly (creative) | Double-tap Space | |
 
-Touch controls are scheduled for Phase 7.
+Touch controls are in (Android, or force_touch_controls in settings). Android debug APK: see tools/android/build_apk.sh.
 
 ## Tests
 

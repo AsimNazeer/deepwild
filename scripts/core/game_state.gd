@@ -13,6 +13,8 @@ var settings := {
 	"show_fps": false,
 	## "normal" or "peaceful" (no hostile creatures).
 	"difficulty": "normal",
+	## Show on-screen touch controls even on desktop (testing).
+	"force_touch_controls": false,
 }
 var current_world := ""
 
@@ -20,6 +22,11 @@ var current_world := ""
 func _ready() -> void:
 	InputSetup.ensure_actions()
 	ItemRegistry.init()
+	if OS.has_feature("mobile"):
+		# Phones: shorter view distance and no shadows by default.
+		settings["render_distance"] = 5
+		settings["shadows"] = false
+		settings["fov"] = 80.0
 	load_settings()
 	# Command-line shortcut used by automated tests: -- --dw-world=<folder>
 	for a in OS.get_cmdline_user_args():

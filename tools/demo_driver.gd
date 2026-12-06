@@ -62,7 +62,38 @@ func _place_camera(p: Player, w: VoxelWorld, at: Vector3) -> void:
 	p.spawn_at(Vector3(at.x, maxf(at.y + 1.0, sy + 1.01), at.z))
 
 
+## Short run for the phone layout: -- --dw-demo=<dir> --dw-touch
+func _run_touch() -> void:
+	GameState.settings["force_touch_controls"] = true
+	GameState.settings["render_distance"] = 5
+	WorldStorage.delete_world("Touch_World")
+	var folder := WorldStorage.create_world("Touch World", 20261206, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (touch layout)")
+	var g := _game()
+	var p: Player = g.player
+	_check(g.hud.touch != null, "touch controls created")
+	p.vitals.health = 15
+	# Simulate a thumb on the joystick and a finger on Mine for the screenshot.
+	g.hud.touch._touch_down(0, Vector2(220, 520))
+	g.hud.touch._touch_drag(0, Vector2(250, 470), Vector2(30, -50))
+	var t := 0.0
+	var start := p.body.position
+	while t < 1.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	_check(p.body.position.distance_to(start) > 0.2, "joystick walks the player (%.2f m)" % p.body.position.distance_to(start))
+	await _shot("touch_layout")
+	g.hud.touch._touch_up(0)
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 func _run() -> void:
+	if "--dw-touch" in OS.get_cmdline_user_args():
+		await _run_touch()
+		return
 	WorldStorage.delete_world("Demo_World")
 	var folder := WorldStorage.create_world("Demo World", 20261206, "survival")
 	_log("created world folder " + folder)

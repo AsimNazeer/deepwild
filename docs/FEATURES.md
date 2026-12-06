@@ -21,7 +21,7 @@ Last updated: Phase 3 (2026-12-06).
 | Buckets (empty, water, lava) | Done | Scoop sources, pour sources; tested |
 | Creative flight (double-tap Space) | Done | |
 | Keyboard/mouse + gamepad bindings | Done | Gamepad mapped, not tested on a physical pad |
-| Touchscreen controls | Not started | Phase 7 |
+| Touchscreen controls | Done (untested on a real phone) | Joystick, drag-to-look, Jump/Mine/Use/Sneak/Bag/Drop/Pause buttons, hotbar tap; tested by script and Xvfb touch demo |
 | Chunked voxel terrain, greedy meshing, AO | Done | |
 | Background chunk generation, meshing, loading/unloading | Done | WorkerThreadPool |
 | Configurable render distance | Done | Pause menu, 2-16 |
@@ -90,5 +90,5 @@ Architecture prepared (engine-independent physics, string item keys, data-only w
 | Audio (music, ambience, footsteps, mining) | Not started |
 | Settings screen (graphics, audio, controls, language) | Partial (render distance only) |
 | Region-file saves, rolling backups | Not started |
-| Android / Windows / iOS export presets, icons, store material | Not started |
+| Android / Windows / iOS export presets, icons, store material | Partial: Android debug APK (arm64, v2-signed) via tools/android/build_apk.sh; icons and store material not started |
 | Privacy policy, ToS, crash reporting, analytics | Not started |

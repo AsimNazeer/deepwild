@@ -2,3 +2,5 @@
 *.tmp
 /build/
 /export/
+*.p12
+*.keystore

@@ -36,7 +36,7 @@ func _run_all() -> void:
 		"test_fluid_in_world", "test_buckets",
 		"test_vitals_unit", "test_health_in_world", "test_mob_registry", "test_mob_combat",
 		"test_mob_ranged_and_fuse", "test_mob_spawner", "test_climate_biomes", "test_overworld_gen",
-		"test_dimension_gens", "test_dimension_world",
+		"test_dimension_gens", "test_dimension_world", "test_touch_controls",
 	]
 	for t in tests:
 		_current = t
@@ -1363,3 +1363,77 @@ func test_dimension_world() -> void:
 	root.remove_child(w2)
 	w2.free()
 	WorldStorage.delete_world(folder)
+
+
+class HudStub:
+	extends Node
+	var open := false
+	func is_overlay_open() -> bool:
+		return open
+
+
+func test_touch_controls() -> void:
+	var a := _mob_arena(9100)
+	var p: Player = a[1]
+	var stub := HudStub.new()
+	root.add_child(stub)
+	var slots := []
+	for i in 9:
+		var c := Control.new()
+		c.position = Vector2(400 + i * 50, 640)
+		c.size = Vector2(46, 46)
+		stub.add_child(c)
+		slots.append(c)
+	var t := TouchControls.new()
+	t.setup(p, stub, slots)
+	root.add_child(t)
+	t._layout()
+	var vs := t.get_viewport_rect().size
+	# Joystick: thumb down on the left, push up -> forward.
+	t._touch_down(0, Vector2(200, 500))
+	t._touch_drag(0, Vector2(200, 420), Vector2(0, -80))
+	check(Input.get_action_strength("move_forward") > 0.8, "stick pushes forward (%.2f)" % Input.get_action_strength("move_forward"))
+	t._touch_drag(0, Vector2(200, 380), Vector2(0, -40))
+	check(Input.is_action_pressed("sprint"), "stick at the edge sprints")
+	t._touch_up(0)
+	check(Input.get_action_strength("move_forward") == 0.0 and not Input.is_action_pressed("sprint"), "releasing the stick stops")
+	# Look: drag on the right half turns the camera.
+	var yaw0 := p.yaw
+	t._touch_down(1, Vector2(vs.x * 0.7, 300))
+	t._touch_drag(1, Vector2(vs.x * 0.7 + 100, 300), Vector2(100, 0))
+	check(absf(p.yaw - (yaw0 - 100 * TouchControls.LOOK_SENSITIVITY)) < 0.0001, "dragging turns the view")
+	t._touch_up(1)
+	# Buttons.
+	var jr: Rect2 = t._buttons["jump"].rect
+	t._touch_down(2, jr.get_center())
+	check(Input.is_action_pressed("jump"), "jump button presses jump")
+	t._touch_up(2)
+	check(not Input.is_action_pressed("jump"), "jump released")
+	var ar: Rect2 = t._buttons["attack"].rect
+	t._touch_down(3, ar.get_center())
+	check(Input.is_action_pressed("attack"), "mine button holds attack")
+	t._touch_up(3)
+	var sr: Rect2 = t._buttons["sneak"].rect
+	t._touch_down(4, sr.get_center())
+	t._touch_up(4)
+	check(Input.is_action_pressed("sneak"), "sneak toggles on")
+	t._touch_down(4, sr.get_center())
+	t._touch_up(4)
+	check(not Input.is_action_pressed("sneak"), "sneak toggles off")
+	# Hotbar tap.
+	t._touch_down(5, (slots[4] as Control).get_global_rect().get_center())
+	t._touch_up(5)
+	check(p.inventory.selected == 4, "tapping a hotbar slot selects it")
+	# Overlays turn mouse emulation back on and release held buttons.
+	t._touch_down(6, jr.get_center())
+	stub.open = true
+	t._process(0.016)
+	check(Input.emulate_mouse_from_touch and not Input.is_action_pressed("jump"), "overlay restores menu taps and releases buttons")
+	stub.open = false
+	t._process(0.016)
+	check(not Input.emulate_mouse_from_touch, "in game, touches are not mouse clicks")
+	root.remove_child(t)
+	t.free()
+	stub.free()
+	Input.emulate_mouse_from_touch = true
+	_free_arena(a)

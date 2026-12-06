@@ -28,6 +28,7 @@ var _hurt_overlay: ColorRect
 var _death: Control
 var _death_msg: Label
 var _diff_button: Button
+var touch: TouchControls
 
 
 func bind(p: Player, w: VoxelWorld, g: Node) -> void:
@@ -153,6 +154,13 @@ func _build() -> void:
 	_loading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_loading.position.y -= 60
 	root.add_child(_loading)
+
+	if TouchControls.wanted():
+		touch = TouchControls.new()
+		touch.name = "Touch"
+		touch.setup(player, self, _hot_slots)
+		add_child(touch)
+		_help.text = "Left side: move · Right side: drag to look · Mine / Use / Jump buttons · tap the hotbar to pick a block"
 
 	inventory_screen = InventoryScreen.new()
 	inventory_screen.name = "Inventory"
