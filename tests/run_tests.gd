@@ -614,6 +614,34 @@ func test_player_gameplay() -> void:
 	for i in 60:
 		p.simulate(1.0 / 60.0, {"move": Vector2.ZERO, "jump": true, "sneak": false, "sprint": false})
 	check(p.body.position.y > ys + 0.5, "swim up with jump")
+	# Climbing out: a pool whose bank is one block above the water surface.
+	for x in range(4, 8):
+		for z in range(4, 8):
+			w.set_block(x, sy, z, BlockRegistry.AIR)
+			for yy in range(sy - 4, sy):
+				w.set_block(x, yy, z, BlockRegistry.WATER)
+	for z in range(3, 9):
+		for yy in range(sy - 4, sy + 1):
+			w.set_block(8, yy, z, BlockRegistry.id_of("stone"))
+		for yy in range(sy + 1, sy + 4):
+			w.set_block(8, yy, z, BlockRegistry.AIR)
+			w.set_block(9, yy, z, BlockRegistry.AIR)
+	for mode in ["forward only", "forward + jump"]:
+		# Forward only: start at the surface right by the bank (without Jump
+		# you slowly sink, so you must already be near it). With Jump: start
+		# at the bottom of the pool and swim over.
+		p.spawn_at(Vector3(7.2, sy - 0.5, 5.5) if mode == "forward only" else Vector3(5.5, sy - 3.5, 5.5))
+		p.body.velocity = Vector3.ZERO
+		p.yaw = -PI / 2.0  # face +x, toward the bank
+		var jumping: bool = mode == "forward + jump"
+		var on_bank := false
+		for i in 240:
+			p.simulate(1.0 / 60.0, {"move": Vector2(0, 1), "jump": jumping, "sneak": false, "sprint": false})
+			if p.body.position.x > 8.0 and p.body.position.y > sy + 0.5 and p.body.on_ground:
+				on_bank = true
+				break
+		check(on_bank,
+				"climbs out of water onto a bank 1 above the surface (%s) at %s" % [mode, str(p.body.position)])
 	var pd := p.to_data()
 	var p2 := Player.new()
 	p2.setup(w, null, "survival")

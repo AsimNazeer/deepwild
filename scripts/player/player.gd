@@ -19,6 +19,11 @@ const WALK_SPEED := 4.3
 const SPRINT_SPEED := 5.6
 const SNEAK_SPEED := 1.4
 const SWIM_SPEED := 2.4
+const SWIM_UP_SPEED := 3.2
+## Upward speed while climbing out of water against a bank.
+const WATER_CLIMB_SPEED := 5.0
+## Seconds after leaving water during which the bank scramble still helps.
+const WATER_SCRAMBLE_TIME := 0.45
 const FLY_SPEED := 10.9
 const FLY_SPRINT_SPEED := 21.6
 const GRAVITY := 28.0
@@ -59,6 +64,7 @@ var hurt_tilt := 0.0
 var _place_timer := 0.0
 var _break_timer := 0.0
 var _last_jump_time := -10.0
+var _water_exit_timer := 0.0
 var _clock := 0.0
 var _attack_cd := 0.0
 var _eye := EYE_HEIGHT
@@ -211,20 +217,29 @@ func simulate(dt: float, inp: Dictionary) -> void:
 			flying = false
 		return
 	if body.in_water or body.in_lava:
+		_water_exit_timer = WATER_SCRAMBLE_TIME
 		var tv := wish * (SWIM_SPEED * 0.45 if body.in_lava else SWIM_SPEED)
 		v.x = lerpf(v.x, tv.x, clampf(dt * 6.0, 0.0, 1.0))
 		v.z = lerpf(v.z, tv.z, clampf(dt * 6.0, 0.0, 1.0))
-		v.y -= GRAVITY * 0.22 * dt
-		if jump:
-			v.y = minf(v.y + 22.0 * dt, 3.2)
+		if v.y > SWIM_UP_SPEED:
+			# Still carrying a jump or a climb boost: let it fade naturally.
+			v.y -= GRAVITY * dt
+		elif jump:
+			v.y = minf(v.y + 22.0 * dt, SWIM_UP_SPEED)
 		elif sneak:
 			v.y = maxf(v.y - 10.0 * dt, -3.2)
+		else:
+			v.y -= GRAVITY * 0.22 * dt
+		if jump and body.on_ground:
+			# Shallow water: you can still jump off the bottom.
+			v.y = JUMP_VELOCITY * 0.85
 		v.y = maxf(v.y, -4.0)
 		body.velocity = v
 		body.move(dt)
-		# Climb out over a ledge when swimming into a wall at the surface.
-		if jump and body.velocity.x == 0.0 and wish.x != 0.0 or jump and body.velocity.z == 0.0 and wish.z != 0.0:
-			body.velocity.y = maxf(body.velocity.y, 4.5)
+		# Climb out over the bank when swimming into it. Works with Jump held,
+		# or just by pushing forward while your head is above the surface.
+		if _pushing_into_wall(wish) and (jump or not body.eye_in_water(EYE_HEIGHT)):
+			body.velocity.y = maxf(body.velocity.y, WATER_CLIMB_SPEED)
 		return
 	var speed := WALK_SPEED
 	if sneak:
@@ -242,6 +257,12 @@ func simulate(dt: float, inp: Dictionary) -> void:
 	var was_ground := body.on_ground
 	var before := body.position
 	body.move(dt)
+	# Just left the water and still pressed against the bank: keep scrambling
+	# up so a block one higher than the water surface can be climbed.
+	if _water_exit_timer > 0.0:
+		_water_exit_timer -= dt
+		if _pushing_into_wall(wish) and not body.on_ground:
+			body.velocity.y = maxf(body.velocity.y, WATER_CLIMB_SPEED)
 	# Sneaking keeps you from walking off ledges.
 	if sneak and was_ground and not body.on_ground and v.y <= 0.0:
 		var probe := body.position - Vector3(0, 0.6, 0)
@@ -252,6 +273,11 @@ func simulate(dt: float, inp: Dictionary) -> void:
 			body.velocity.y = 0.0
 			body.position.y = before.y
 			body.on_ground = true
+
+
+## True when the last move was stopped by a wall in the direction you push.
+func _pushing_into_wall(wish: Vector3) -> bool:
+	return (body.velocity.x == 0.0 and absf(wish.x) > 0.2) or (body.velocity.z == 0.0 and absf(wish.z) > 0.2)
 
 
 func _has_ground_below(p: Vector3) -> bool:
