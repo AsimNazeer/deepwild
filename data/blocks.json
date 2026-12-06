@@ -1,103 +1,1698 @@
 {
-  "format": 1,
-  "textures": {
-    "stone":          {"pattern": "noise",   "base": "#7d7d80", "var": 0.10},
-    "deepstone":      {"pattern": "noise",   "base": "#4c4b53", "var": 0.12},
-    "dirt":           {"pattern": "speckle", "base": "#7a5638", "second": "#5e4029", "var": 0.10, "density": 0.18},
-    "grass_top":      {"pattern": "speckle", "base": "#62a344", "second": "#4f8a35", "var": 0.10, "density": 0.25},
-    "grass_side":     {"pattern": "grass_side", "base": "#7a5638", "second": "#62a344", "var": 0.10},
-    "cobblestone":    {"pattern": "cobble",  "base": "#8a8a8c", "second": "#4e4e52", "var": 0.06},
-    "sand":           {"pattern": "speckle", "base": "#dccf98", "second": "#c9b97f", "var": 0.05, "density": 0.2},
-    "red_sand":       {"pattern": "speckle", "base": "#c2662f", "second": "#a85424", "var": 0.06, "density": 0.2},
-    "gravel":         {"pattern": "speckle", "base": "#8b8580", "second": "#5f5955", "var": 0.15, "density": 0.35},
-    "clay":           {"pattern": "noise",   "base": "#9fa6b4", "var": 0.05},
-    "mud":            {"pattern": "speckle", "base": "#3f3730", "second": "#332c26", "var": 0.08, "density": 0.3},
-    "snow":           {"pattern": "noise",   "base": "#f1f6f8", "var": 0.03},
-    "ice":            {"pattern": "speckle", "base": "#93b9f0", "second": "#b3d0f7", "var": 0.04, "density": 0.1},
-    "packed_ice":     {"pattern": "speckle", "base": "#7fa3dc", "second": "#9cbbe9", "var": 0.04, "density": 0.15},
-    "bedrock":        {"pattern": "cobble",  "base": "#3a3a3a", "second": "#151515", "var": 0.25},
-    "water":          {"pattern": "water",   "base": "#2f63c9b8", "var": 0.06},
-    "oak_log":        {"pattern": "log_side", "base": "#6b5134", "second": "#4a3622"},
-    "oak_log_top":    {"pattern": "log_top",  "base": "#b48d57", "second": "#6b5134"},
-    "oak_planks":     {"pattern": "planks",   "base": "#b08a55", "var": 0.06},
-    "oak_leaves":     {"pattern": "leaves",   "base": "#3f7f2f", "var": 0.18, "density": 0.22},
-    "birch_log":      {"pattern": "log_side", "base": "#e3dfd2", "second": "#3a3632"},
-    "birch_log_top":  {"pattern": "log_top",  "base": "#d2bd85", "second": "#e3dfd2"},
-    "birch_planks":   {"pattern": "planks",   "base": "#d1bd83", "var": 0.05},
-    "birch_leaves":   {"pattern": "leaves",   "base": "#6a9a44", "var": 0.16, "density": 0.22},
-    "spruce_log":     {"pattern": "log_side", "base": "#4a3420", "second": "#2f2114"},
-    "spruce_log_top": {"pattern": "log_top",  "base": "#7a5a38", "second": "#4a3420"},
-    "spruce_planks":  {"pattern": "planks",   "base": "#7a5a38", "var": 0.06},
-    "spruce_leaves":  {"pattern": "leaves",   "base": "#2f5a3a", "var": 0.14, "density": 0.18},
-    "coal_ore":       {"pattern": "ore", "base": "#7d7d80", "var": 0.10, "second": "#26262a", "third": "#45454b"},
-    "copper_ore":     {"pattern": "ore", "base": "#7d7d80", "var": 0.10, "second": "#c27a4a", "third": "#5fbf9a"},
-    "iron_ore":       {"pattern": "ore", "base": "#7d7d80", "var": 0.10, "second": "#d4a888", "third": "#f0d6c0"},
-    "gold_ore":       {"pattern": "ore", "base": "#7d7d80", "var": 0.10, "second": "#e8c341", "third": "#fff3a0"},
-    "glowdust_ore":   {"pattern": "ore", "base": "#7d7d80", "var": 0.10, "second": "#d93a2e", "third": "#ff9a6a"},
-    "lapis_ore":      {"pattern": "ore", "base": "#7d7d80", "var": 0.10, "second": "#2747a8", "third": "#5b7fe0"},
-    "diamond_ore":    {"pattern": "ore", "base": "#7d7d80", "var": 0.10, "second": "#4fd8d0", "third": "#d0fffb"},
-    "emerald_ore":    {"pattern": "ore", "base": "#7d7d80", "var": 0.10, "second": "#2fbf5a", "third": "#a0ffbe"},
-    "deep_diamond_ore": {"pattern": "ore", "base": "#4c4b53", "var": 0.12, "second": "#4fd8d0", "third": "#d0fffb"},
-    "deep_iron_ore":  {"pattern": "ore", "base": "#4c4b53", "var": 0.12, "second": "#d4a888", "third": "#f0d6c0"},
-    "deep_gold_ore":  {"pattern": "ore", "base": "#4c4b53", "var": 0.12, "second": "#e8c341", "third": "#fff3a0"},
-    "bricks":         {"pattern": "bricks", "base": "#9a4a3a", "second": "#b8ada0"},
-    "stone_bricks":   {"pattern": "stone_bricks", "base": "#7a7a7d", "second": "#4f4f53"},
-    "glass":          {"pattern": "glass", "base": "#c8e4ec"},
-    "workbench_top":  {"pattern": "table_top", "base": "#a3784a", "second": "#4a3622", "var": 0.06},
-    "workbench_side": {"pattern": "table_side", "base": "#8f6a40", "second": "#4a3622", "var": 0.06},
-    "white_wool":     {"pattern": "noise", "base": "#e8e8e4", "var": 0.05},
-    "red_wool":       {"pattern": "noise", "base": "#a8302b", "var": 0.06},
-    "blue_wool":      {"pattern": "noise", "base": "#34449c", "var": 0.06},
-    "yellow_wool":    {"pattern": "noise", "base": "#e6c22e", "var": 0.06},
-    "terracotta":     {"pattern": "noise", "base": "#965a43", "var": 0.04},
-    "glowstone_lamp": {"pattern": "cobble", "base": "#f2d27a", "second": "#b0863a", "var": 0.08}
+ "format": 1,
+ "textures": {
+  "stone": {
+   "pattern": "noise",
+   "base": "#7d7d80",
+   "var": 0.1
   },
-  "blocks": [
-    {"key": "air", "render": "none", "item": false},
-    {"key": "stone", "name": "Stone", "hardness": 1.5, "tool": "pickaxe", "min_tier": 1, "drop": "cobblestone"},
-    {"key": "deepstone", "name": "Deepstone", "hardness": 3.0, "tool": "pickaxe", "min_tier": 1},
-    {"key": "dirt", "name": "Dirt", "hardness": 0.5, "tool": "shovel", "sound": "gravel"},
-    {"key": "grass", "name": "Grass Block", "tex_top": "grass_top", "tex_side": "grass_side", "tex_bottom": "dirt", "hardness": 0.6, "tool": "shovel", "drop": "dirt", "sound": "grass"},
-    {"key": "cobblestone", "name": "Cobblestone", "hardness": 2.0, "tool": "pickaxe", "min_tier": 1},
-    {"key": "sand", "name": "Sand", "hardness": 0.5, "tool": "shovel", "sound": "sand"},
-    {"key": "red_sand", "name": "Red Sand", "hardness": 0.5, "tool": "shovel", "sound": "sand"},
-    {"key": "gravel", "name": "Gravel", "hardness": 0.6, "tool": "shovel", "sound": "gravel"},
-    {"key": "clay", "name": "Clay", "hardness": 0.6, "tool": "shovel", "sound": "gravel"},
-    {"key": "mud", "name": "Mud", "hardness": 0.5, "tool": "shovel", "sound": "gravel"},
-    {"key": "snow", "name": "Snow Block", "hardness": 0.2, "tool": "shovel", "sound": "snow"},
-    {"key": "ice", "name": "Ice", "hardness": 0.5, "tool": "pickaxe", "sound": "glass"},
-    {"key": "packed_ice", "name": "Packed Ice", "hardness": 0.5, "tool": "pickaxe", "sound": "glass"},
-    {"key": "bedrock", "name": "Bedrock", "hardness": -1.0, "drop": "none"},
-    {"key": "water", "name": "Water", "render": "liquid", "solid": false, "opaque": false, "item": false},
-    {"key": "oak_log", "name": "Oak Log", "tex_side": "oak_log", "tex_top": "oak_log_top", "tex_bottom": "oak_log_top", "hardness": 2.0, "tool": "axe", "sound": "wood"},
-    {"key": "oak_planks", "name": "Oak Planks", "hardness": 2.0, "tool": "axe", "sound": "wood"},
-    {"key": "oak_leaves", "name": "Oak Leaves", "render": "cutout", "hardness": 0.2, "tool": "hoe", "sound": "grass"},
-    {"key": "birch_log", "name": "Birch Log", "tex_side": "birch_log", "tex_top": "birch_log_top", "tex_bottom": "birch_log_top", "hardness": 2.0, "tool": "axe", "sound": "wood"},
-    {"key": "birch_planks", "name": "Birch Planks", "hardness": 2.0, "tool": "axe", "sound": "wood"},
-    {"key": "birch_leaves", "name": "Birch Leaves", "render": "cutout", "hardness": 0.2, "tool": "hoe", "sound": "grass"},
-    {"key": "spruce_log", "name": "Spruce Log", "tex_side": "spruce_log", "tex_top": "spruce_log_top", "tex_bottom": "spruce_log_top", "hardness": 2.0, "tool": "axe", "sound": "wood"},
-    {"key": "spruce_planks", "name": "Spruce Planks", "hardness": 2.0, "tool": "axe", "sound": "wood"},
-    {"key": "spruce_leaves", "name": "Spruce Leaves", "render": "cutout", "hardness": 0.2, "tool": "hoe", "sound": "grass"},
-    {"key": "coal_ore", "name": "Coal Ore", "hardness": 3.0, "tool": "pickaxe", "min_tier": 1},
-    {"key": "copper_ore", "name": "Copper Ore", "hardness": 3.0, "tool": "pickaxe", "min_tier": 2},
-    {"key": "iron_ore", "name": "Iron Ore", "hardness": 3.0, "tool": "pickaxe", "min_tier": 2},
-    {"key": "gold_ore", "name": "Gold Ore", "hardness": 3.0, "tool": "pickaxe", "min_tier": 3},
-    {"key": "glowdust_ore", "name": "Glowdust Ore", "hardness": 3.0, "tool": "pickaxe", "min_tier": 3, "light": 7},
-    {"key": "lapis_ore", "name": "Lapis Ore", "hardness": 3.0, "tool": "pickaxe", "min_tier": 2},
-    {"key": "diamond_ore", "name": "Diamond Ore", "hardness": 3.0, "tool": "pickaxe", "min_tier": 3},
-    {"key": "emerald_ore", "name": "Emerald Ore", "hardness": 3.0, "tool": "pickaxe", "min_tier": 3},
-    {"key": "deep_iron_ore", "name": "Deep Iron Ore", "hardness": 4.5, "tool": "pickaxe", "min_tier": 2},
-    {"key": "deep_gold_ore", "name": "Deep Gold Ore", "hardness": 4.5, "tool": "pickaxe", "min_tier": 3},
-    {"key": "deep_diamond_ore", "name": "Deep Diamond Ore", "hardness": 4.5, "tool": "pickaxe", "min_tier": 3},
-    {"key": "bricks", "name": "Bricks", "hardness": 2.0, "tool": "pickaxe", "min_tier": 1},
-    {"key": "stone_bricks", "name": "Stone Bricks", "hardness": 1.5, "tool": "pickaxe", "min_tier": 1},
-    {"key": "glass", "name": "Glass", "render": "cutout", "hardness": 0.3, "drop": "none", "sound": "glass"},
-    {"key": "workbench", "name": "Workbench", "tex_top": "workbench_top", "tex_side": "workbench_side", "tex_bottom": "oak_planks", "hardness": 2.5, "tool": "axe", "sound": "wood"},
-    {"key": "white_wool", "name": "White Wool", "hardness": 0.8, "sound": "cloth"},
-    {"key": "red_wool", "name": "Red Wool", "hardness": 0.8, "sound": "cloth"},
-    {"key": "blue_wool", "name": "Blue Wool", "hardness": 0.8, "sound": "cloth"},
-    {"key": "yellow_wool", "name": "Yellow Wool", "hardness": 0.8, "sound": "cloth"},
-    {"key": "terracotta", "name": "Terracotta", "hardness": 1.25, "tool": "pickaxe", "min_tier": 1},
-    {"key": "glowstone_lamp", "name": "Glow Lamp", "hardness": 0.3, "light": 15, "sound": "glass"}
-  ]
+  "deepstone": {
+   "pattern": "noise",
+   "base": "#4c4b53",
+   "var": 0.12
+  },
+  "dirt": {
+   "pattern": "speckle",
+   "base": "#7a5638",
+   "second": "#5e4029",
+   "var": 0.1,
+   "density": 0.18
+  },
+  "grass_top": {
+   "pattern": "speckle",
+   "base": "#c4c4c4",
+   "second": "#a8a8a8",
+   "var": 0.08,
+   "density": 0.25
+  },
+  "grass_side": {
+   "pattern": "grass_side",
+   "base": "#7a5638",
+   "second": "#62a344",
+   "var": 0.1
+  },
+  "cobblestone": {
+   "pattern": "cobble",
+   "base": "#8a8a8c",
+   "second": "#4e4e52",
+   "var": 0.06
+  },
+  "sand": {
+   "pattern": "speckle",
+   "base": "#dccf98",
+   "second": "#c9b97f",
+   "var": 0.05,
+   "density": 0.2
+  },
+  "red_sand": {
+   "pattern": "speckle",
+   "base": "#c2662f",
+   "second": "#a85424",
+   "var": 0.06,
+   "density": 0.2
+  },
+  "gravel": {
+   "pattern": "speckle",
+   "base": "#8b8580",
+   "second": "#5f5955",
+   "var": 0.15,
+   "density": 0.35
+  },
+  "clay": {
+   "pattern": "noise",
+   "base": "#9fa6b4",
+   "var": 0.05
+  },
+  "mud": {
+   "pattern": "speckle",
+   "base": "#3f3730",
+   "second": "#332c26",
+   "var": 0.08,
+   "density": 0.3
+  },
+  "snow": {
+   "pattern": "noise",
+   "base": "#f1f6f8",
+   "var": 0.03
+  },
+  "ice": {
+   "pattern": "speckle",
+   "base": "#93b9f0",
+   "second": "#b3d0f7",
+   "var": 0.04,
+   "density": 0.1
+  },
+  "packed_ice": {
+   "pattern": "speckle",
+   "base": "#7fa3dc",
+   "second": "#9cbbe9",
+   "var": 0.04,
+   "density": 0.15
+  },
+  "bedrock": {
+   "pattern": "cobble",
+   "base": "#3a3a3a",
+   "second": "#151515",
+   "var": 0.25
+  },
+  "water": {
+   "pattern": "water",
+   "base": "#2f63c9b8",
+   "var": 0.06
+  },
+  "oak_log": {
+   "pattern": "log_side",
+   "base": "#6b5134",
+   "second": "#4a3622"
+  },
+  "oak_log_top": {
+   "pattern": "log_top",
+   "base": "#b48d57",
+   "second": "#6b5134"
+  },
+  "oak_planks": {
+   "pattern": "planks",
+   "base": "#b08a55",
+   "var": 0.06
+  },
+  "oak_leaves": {
+   "pattern": "leaves",
+   "base": "#b8b8b8",
+   "var": 0.18,
+   "density": 0.22
+  },
+  "birch_log": {
+   "pattern": "log_side",
+   "base": "#e3dfd2",
+   "second": "#3a3632"
+  },
+  "birch_log_top": {
+   "pattern": "log_top",
+   "base": "#d2bd85",
+   "second": "#e3dfd2"
+  },
+  "birch_planks": {
+   "pattern": "planks",
+   "base": "#d1bd83",
+   "var": 0.05
+  },
+  "birch_leaves": {
+   "pattern": "leaves",
+   "base": "#6a9a44",
+   "var": 0.16,
+   "density": 0.22
+  },
+  "spruce_log": {
+   "pattern": "log_side",
+   "base": "#4a3420",
+   "second": "#2f2114"
+  },
+  "spruce_log_top": {
+   "pattern": "log_top",
+   "base": "#7a5a38",
+   "second": "#4a3420"
+  },
+  "spruce_planks": {
+   "pattern": "planks",
+   "base": "#7a5a38",
+   "var": 0.06
+  },
+  "spruce_leaves": {
+   "pattern": "leaves",
+   "base": "#2f5a3a",
+   "var": 0.14,
+   "density": 0.18
+  },
+  "coal_ore": {
+   "pattern": "ore",
+   "base": "#7d7d80",
+   "var": 0.1,
+   "second": "#26262a",
+   "third": "#45454b"
+  },
+  "copper_ore": {
+   "pattern": "ore",
+   "base": "#7d7d80",
+   "var": 0.1,
+   "second": "#c27a4a",
+   "third": "#5fbf9a"
+  },
+  "iron_ore": {
+   "pattern": "ore",
+   "base": "#7d7d80",
+   "var": 0.1,
+   "second": "#d4a888",
+   "third": "#f0d6c0"
+  },
+  "gold_ore": {
+   "pattern": "ore",
+   "base": "#7d7d80",
+   "var": 0.1,
+   "second": "#e8c341",
+   "third": "#fff3a0"
+  },
+  "glowdust_ore": {
+   "pattern": "ore",
+   "base": "#7d7d80",
+   "var": 0.1,
+   "second": "#d93a2e",
+   "third": "#ff9a6a"
+  },
+  "lapis_ore": {
+   "pattern": "ore",
+   "base": "#7d7d80",
+   "var": 0.1,
+   "second": "#2747a8",
+   "third": "#5b7fe0"
+  },
+  "diamond_ore": {
+   "pattern": "ore",
+   "base": "#7d7d80",
+   "var": 0.1,
+   "second": "#4fd8d0",
+   "third": "#d0fffb"
+  },
+  "emerald_ore": {
+   "pattern": "ore",
+   "base": "#7d7d80",
+   "var": 0.1,
+   "second": "#2fbf5a",
+   "third": "#a0ffbe"
+  },
+  "deep_diamond_ore": {
+   "pattern": "ore",
+   "base": "#4c4b53",
+   "var": 0.12,
+   "second": "#4fd8d0",
+   "third": "#d0fffb"
+  },
+  "deep_iron_ore": {
+   "pattern": "ore",
+   "base": "#4c4b53",
+   "var": 0.12,
+   "second": "#d4a888",
+   "third": "#f0d6c0"
+  },
+  "deep_gold_ore": {
+   "pattern": "ore",
+   "base": "#4c4b53",
+   "var": 0.12,
+   "second": "#e8c341",
+   "third": "#fff3a0"
+  },
+  "bricks": {
+   "pattern": "bricks",
+   "base": "#9a4a3a",
+   "second": "#b8ada0"
+  },
+  "stone_bricks": {
+   "pattern": "stone_bricks",
+   "base": "#7a7a7d",
+   "second": "#4f4f53"
+  },
+  "glass": {
+   "pattern": "glass",
+   "base": "#c8e4ec"
+  },
+  "workbench_top": {
+   "pattern": "table_top",
+   "base": "#a3784a",
+   "second": "#4a3622",
+   "var": 0.06
+  },
+  "workbench_side": {
+   "pattern": "table_side",
+   "base": "#8f6a40",
+   "second": "#4a3622",
+   "var": 0.06
+  },
+  "white_wool": {
+   "pattern": "noise",
+   "base": "#e8e8e4",
+   "var": 0.05
+  },
+  "red_wool": {
+   "pattern": "noise",
+   "base": "#a8302b",
+   "var": 0.06
+  },
+  "blue_wool": {
+   "pattern": "noise",
+   "base": "#34449c",
+   "var": 0.06
+  },
+  "yellow_wool": {
+   "pattern": "noise",
+   "base": "#e6c22e",
+   "var": 0.06
+  },
+  "terracotta": {
+   "pattern": "noise",
+   "base": "#965a43",
+   "var": 0.04
+  },
+  "glowstone_lamp": {
+   "pattern": "cobble",
+   "base": "#f2d27a",
+   "second": "#b0863a",
+   "var": 0.08
+  },
+  "tall_grass": {
+   "pattern": "tuft",
+   "base": "#bdbdbd",
+   "var": 0.1
+  },
+  "fern": {
+   "pattern": "tuft",
+   "base": "#a9a9a9",
+   "var": 0.12
+  },
+  "dead_bush": {
+   "pattern": "tuft",
+   "base": "#8a6a3c",
+   "var": 0.1
+  },
+  "red_flower": {
+   "pattern": "flower",
+   "base": "#d23a2e",
+   "second": "#3f8a2c"
+  },
+  "yellow_flower": {
+   "pattern": "flower",
+   "base": "#f0d23a",
+   "second": "#3f8a2c"
+  },
+  "blue_flower": {
+   "pattern": "flower",
+   "base": "#4a7ee0",
+   "second": "#3f8a2c"
+  },
+  "pink_flower": {
+   "pattern": "flower",
+   "base": "#f08cc8",
+   "second": "#3f8a2c"
+  },
+  "white_flower": {
+   "pattern": "flower",
+   "base": "#f2f2f2",
+   "second": "#3f8a2c"
+  },
+  "red_mushroom": {
+   "pattern": "mushroom_plant",
+   "base": "#c8302a",
+   "second": "#e8dcc8"
+  },
+  "brown_mushroom": {
+   "pattern": "mushroom_plant",
+   "base": "#8a6444",
+   "second": "#e8dcc8"
+  },
+  "bamboo": {
+   "pattern": "bamboo",
+   "base": "#6aa83c",
+   "second": "#3f6a22"
+  },
+  "snowy_grass_top": {
+   "pattern": "noise",
+   "base": "#f1f6f8",
+   "var": 0.03
+  },
+  "snowy_grass_side": {
+   "pattern": "snowy_side",
+   "base": "#7a5638",
+   "second": "#f1f6f8",
+   "var": 0.1
+  },
+  "podzol_top": {
+   "pattern": "speckle",
+   "base": "#6a4a28",
+   "second": "#4e3418",
+   "var": 0.1,
+   "density": 0.3
+  },
+  "coarse_dirt": {
+   "pattern": "speckle",
+   "base": "#77553a",
+   "second": "#55402c",
+   "var": 0.12,
+   "density": 0.4
+  },
+  "sandstone": {
+   "pattern": "bands",
+   "base": "#d8c88e",
+   "second": "#bfae72",
+   "var": 0.04
+  },
+  "red_sandstone": {
+   "pattern": "bands",
+   "base": "#b85a2a",
+   "second": "#9a4a20",
+   "var": 0.04
+  },
+  "orange_terracotta": {
+   "pattern": "noise",
+   "base": "#a5552a",
+   "var": 0.04
+  },
+  "yellow_terracotta": {
+   "pattern": "noise",
+   "base": "#ba8524",
+   "var": 0.04
+  },
+  "white_terracotta": {
+   "pattern": "noise",
+   "base": "#d2b2a0",
+   "var": 0.04
+  },
+  "brown_terracotta": {
+   "pattern": "noise",
+   "base": "#4e3324",
+   "var": 0.04
+  },
+  "red_terracotta": {
+   "pattern": "noise",
+   "base": "#8f3d2e",
+   "var": 0.04
+  },
+  "cactus_side": {
+   "pattern": "cactus_side",
+   "base": "#4a8a32",
+   "second": "#d8d8a0",
+   "var": 0.06
+  },
+  "cactus_top": {
+   "pattern": "noise",
+   "base": "#5a9a3a",
+   "var": 0.06
+  },
+  "jungle_log": {
+   "pattern": "log_side",
+   "base": "#584420",
+   "second": "#3c2e14"
+  },
+  "jungle_log_top": {
+   "pattern": "log_top",
+   "base": "#a8784a",
+   "second": "#584420"
+  },
+  "jungle_planks": {
+   "pattern": "planks",
+   "base": "#a8724a",
+   "var": 0.06
+  },
+  "jungle_leaves": {
+   "pattern": "leaves",
+   "base": "#b0b0b0",
+   "var": 0.2,
+   "density": 0.18
+  },
+  "acacia_log": {
+   "pattern": "log_side",
+   "base": "#6a645c",
+   "second": "#4c4640"
+  },
+  "acacia_log_top": {
+   "pattern": "log_top",
+   "base": "#b0603a",
+   "second": "#6a645c"
+  },
+  "acacia_planks": {
+   "pattern": "planks",
+   "base": "#b0603a",
+   "var": 0.06
+  },
+  "acacia_leaves": {
+   "pattern": "leaves",
+   "base": "#b4b4b4",
+   "var": 0.16,
+   "density": 0.25
+  },
+  "dark_oak_log": {
+   "pattern": "log_side",
+   "base": "#3c2a18",
+   "second": "#24180c"
+  },
+  "dark_oak_log_top": {
+   "pattern": "log_top",
+   "base": "#5a4024",
+   "second": "#3c2a18"
+  },
+  "dark_oak_planks": {
+   "pattern": "planks",
+   "base": "#4a3420",
+   "var": 0.06
+  },
+  "dark_oak_leaves": {
+   "pattern": "leaves",
+   "base": "#a4a4a4",
+   "var": 0.16,
+   "density": 0.15
+  },
+  "cherry_log": {
+   "pattern": "log_side",
+   "base": "#3a2028",
+   "second": "#24121a"
+  },
+  "cherry_log_top": {
+   "pattern": "log_top",
+   "base": "#e0b0a8",
+   "second": "#3a2028"
+  },
+  "cherry_planks": {
+   "pattern": "planks",
+   "base": "#e2b6ac",
+   "var": 0.05
+  },
+  "cherry_leaves": {
+   "pattern": "leaves",
+   "base": "#f0a8c8",
+   "var": 0.12,
+   "density": 0.2
+  },
+  "mangrove_log": {
+   "pattern": "log_side",
+   "base": "#5a2a24",
+   "second": "#3a1a16"
+  },
+  "mangrove_log_top": {
+   "pattern": "log_top",
+   "base": "#8a3a30",
+   "second": "#5a2a24"
+  },
+  "mangrove_planks": {
+   "pattern": "planks",
+   "base": "#7a302a",
+   "var": 0.06
+  },
+  "mangrove_leaves": {
+   "pattern": "leaves",
+   "base": "#acacac",
+   "var": 0.18,
+   "density": 0.2
+  },
+  "mycelium_top": {
+   "pattern": "speckle",
+   "base": "#7a6a78",
+   "second": "#9a8aa0",
+   "var": 0.1,
+   "density": 0.3
+  },
+  "mycelium_side": {
+   "pattern": "snowy_side",
+   "base": "#7a5638",
+   "second": "#7a6a78",
+   "var": 0.1
+  },
+  "red_mushroom_block": {
+   "pattern": "spots",
+   "base": "#c02a24",
+   "second": "#f0e8e0",
+   "var": 0.06
+  },
+  "brown_mushroom_block": {
+   "pattern": "noise",
+   "base": "#956a4c",
+   "var": 0.06
+  },
+  "mushroom_stem": {
+   "pattern": "speckle",
+   "base": "#d8d0c0",
+   "second": "#c4bcac",
+   "var": 0.04,
+   "density": 0.2
+  },
+  "moss_block": {
+   "pattern": "speckle",
+   "base": "#5a7a2e",
+   "second": "#4a6a24",
+   "var": 0.1,
+   "density": 0.3
+  },
+  "mossy_cobblestone": {
+   "pattern": "cobble",
+   "base": "#6a7a5a",
+   "second": "#3e4a36",
+   "var": 0.08
+  },
+  "basalt": {
+   "pattern": "log_side",
+   "base": "#4a4a50",
+   "second": "#2e2e34"
+  },
+  "basalt_top": {
+   "pattern": "cobble",
+   "base": "#505056",
+   "second": "#2e2e34",
+   "var": 0.06
+  },
+  "obsidian": {
+   "pattern": "speckle",
+   "base": "#160e22",
+   "second": "#3a2458",
+   "var": 0.12,
+   "density": 0.15
+  },
+  "magma": {
+   "pattern": "cobble",
+   "base": "#9a3a12",
+   "second": "#ffb030",
+   "var": 0.1
+  },
+  "lava": {
+   "pattern": "speckle",
+   "base": "#e05a10",
+   "second": "#ffc040",
+   "var": 0.15,
+   "density": 0.3
+  },
+  "calcite": {
+   "pattern": "noise",
+   "base": "#e0e0da",
+   "var": 0.04
+  },
+  "tube_coral_block": {
+   "pattern": "spots",
+   "base": "#3050c8",
+   "second": "#6080f0",
+   "var": 0.08
+  },
+  "brain_coral_block": {
+   "pattern": "spots",
+   "base": "#d05aa0",
+   "second": "#f08ac8",
+   "var": 0.08
+  },
+  "fire_coral_block": {
+   "pattern": "spots",
+   "base": "#c83028",
+   "second": "#f06048",
+   "var": 0.08
+  },
+  "horn_coral_block": {
+   "pattern": "spots",
+   "base": "#d8c030",
+   "second": "#f0e060",
+   "var": 0.08
+  },
+  "glimmer_crystal": {
+   "pattern": "crystal",
+   "base": "#9a62d8",
+   "second": "#e8c8ff"
+  },
+  "gloom_moss": {
+   "pattern": "speckle",
+   "base": "#0e2a30",
+   "second": "#1fa8a0",
+   "var": 0.1,
+   "density": 0.08
+  },
+  "emerald_ore_mtn": {
+   "pattern": "ore",
+   "base": "#7d7d80",
+   "var": 0.1,
+   "second": "#2fbf5a",
+   "third": "#a0ffbe"
+  },
+  "cinderstone": {
+   "pattern": "speckle",
+   "base": "#6a2a2a",
+   "second": "#4a1a1c",
+   "var": 0.12,
+   "density": 0.3
+  },
+  "ashsand": {
+   "pattern": "speckle",
+   "base": "#4a3a30",
+   "second": "#33281f",
+   "var": 0.1,
+   "density": 0.35
+  },
+  "ember_quartz_ore": {
+   "pattern": "ore",
+   "base": "#6a2a2a",
+   "var": 0.12,
+   "second": "#f0e8dc",
+   "third": "#ffffff"
+  },
+  "glowdust_ember_ore": {
+   "pattern": "ore",
+   "base": "#6a2a2a",
+   "var": 0.12,
+   "second": "#ffd040",
+   "third": "#fff0a0"
+  },
+  "abyssal_debris": {
+   "pattern": "log_top",
+   "base": "#5a4038",
+   "second": "#3a2a26"
+  },
+  "ember_lantern": {
+   "pattern": "cobble",
+   "base": "#ffb040",
+   "second": "#a85a10",
+   "var": 0.1
+  },
+  "dark_bricks": {
+   "pattern": "bricks",
+   "base": "#3a1c20",
+   "second": "#1c0c10"
+  },
+  "sky_grass_top": {
+   "pattern": "speckle",
+   "base": "#9ae0b8",
+   "second": "#7ac8a0",
+   "var": 0.08,
+   "density": 0.3
+  },
+  "sky_grass_side": {
+   "pattern": "grass_side",
+   "base": "#b8b0c8",
+   "second": "#9ae0b8",
+   "var": 0.08
+  },
+  "skystone": {
+   "pattern": "noise",
+   "base": "#b8b0c8",
+   "var": 0.07
+  },
+  "skywood_log": {
+   "pattern": "log_side",
+   "base": "#e8e0f0",
+   "second": "#a8a0c0"
+  },
+  "skywood_log_top": {
+   "pattern": "log_top",
+   "base": "#c8c0e0",
+   "second": "#e8e0f0"
+  },
+  "skywood_leaves": {
+   "pattern": "leaves",
+   "base": "#7ad8e8",
+   "var": 0.14,
+   "density": 0.2
+  },
+  "cloud": {
+   "pattern": "noise",
+   "base": "#f4f8ff",
+   "var": 0.03
+  },
+  "skyshard_ore": {
+   "pattern": "ore",
+   "base": "#b8b0c8",
+   "var": 0.07,
+   "second": "#40c8ff",
+   "third": "#d0f4ff"
+  },
+  "pale_stone": {
+   "pattern": "speckle",
+   "base": "#dcdca0",
+   "second": "#c8c890",
+   "var": 0.05,
+   "density": 0.25
+  },
+  "void_crystal": {
+   "pattern": "crystal",
+   "base": "#d060f0",
+   "second": "#ffffff"
+  },
+  "cobweb": {
+   "pattern": "vines",
+   "base": "#e8e8e8",
+   "var": 0.05,
+   "density": 0.6
+  }
+ },
+ "blocks": [
+  {
+   "key": "air",
+   "render": "none",
+   "item": false
+  },
+  {
+   "key": "stone",
+   "name": "Stone",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "drop": "cobblestone"
+  },
+  {
+   "key": "deepstone",
+   "name": "Deepstone",
+   "hardness": 3.0,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "dirt",
+   "name": "Dirt",
+   "hardness": 0.5,
+   "tool": "shovel",
+   "sound": "gravel"
+  },
+  {
+   "key": "grass",
+   "name": "Grass Block",
+   "tex_top": "grass_top",
+   "tex_side": "grass_side",
+   "tex_bottom": "dirt",
+   "hardness": 0.6,
+   "tool": "shovel",
+   "drop": "dirt",
+   "sound": "grass",
+   "tint": "grass"
+  },
+  {
+   "key": "cobblestone",
+   "name": "Cobblestone",
+   "hardness": 2.0,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "sand",
+   "name": "Sand",
+   "hardness": 0.5,
+   "tool": "shovel",
+   "sound": "sand"
+  },
+  {
+   "key": "red_sand",
+   "name": "Red Sand",
+   "hardness": 0.5,
+   "tool": "shovel",
+   "sound": "sand"
+  },
+  {
+   "key": "gravel",
+   "name": "Gravel",
+   "hardness": 0.6,
+   "tool": "shovel",
+   "sound": "gravel"
+  },
+  {
+   "key": "clay",
+   "name": "Clay",
+   "hardness": 0.6,
+   "tool": "shovel",
+   "sound": "gravel"
+  },
+  {
+   "key": "mud",
+   "name": "Mud",
+   "hardness": 0.5,
+   "tool": "shovel",
+   "sound": "gravel"
+  },
+  {
+   "key": "snow",
+   "name": "Snow Block",
+   "hardness": 0.2,
+   "tool": "shovel",
+   "sound": "snow"
+  },
+  {
+   "key": "ice",
+   "name": "Ice",
+   "hardness": 0.5,
+   "tool": "pickaxe",
+   "sound": "glass"
+  },
+  {
+   "key": "packed_ice",
+   "name": "Packed Ice",
+   "hardness": 0.5,
+   "tool": "pickaxe",
+   "sound": "glass"
+  },
+  {
+   "key": "bedrock",
+   "name": "Bedrock",
+   "hardness": -1.0,
+   "drop": "none"
+  },
+  {
+   "key": "water",
+   "name": "Water",
+   "render": "liquid",
+   "solid": false,
+   "opaque": false,
+   "item": false
+  },
+  {
+   "key": "oak_log",
+   "name": "Oak Log",
+   "tex_side": "oak_log",
+   "tex_top": "oak_log_top",
+   "tex_bottom": "oak_log_top",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "oak_planks",
+   "name": "Oak Planks",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "oak_leaves",
+   "name": "Oak Leaves",
+   "render": "cutout",
+   "hardness": 0.2,
+   "tool": "hoe",
+   "sound": "grass",
+   "tint": "foliage"
+  },
+  {
+   "key": "birch_log",
+   "name": "Birch Log",
+   "tex_side": "birch_log",
+   "tex_top": "birch_log_top",
+   "tex_bottom": "birch_log_top",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "birch_planks",
+   "name": "Birch Planks",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "birch_leaves",
+   "name": "Birch Leaves",
+   "render": "cutout",
+   "hardness": 0.2,
+   "tool": "hoe",
+   "sound": "grass"
+  },
+  {
+   "key": "spruce_log",
+   "name": "Spruce Log",
+   "tex_side": "spruce_log",
+   "tex_top": "spruce_log_top",
+   "tex_bottom": "spruce_log_top",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "spruce_planks",
+   "name": "Spruce Planks",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "spruce_leaves",
+   "name": "Spruce Leaves",
+   "render": "cutout",
+   "hardness": 0.2,
+   "tool": "hoe",
+   "sound": "grass"
+  },
+  {
+   "key": "coal_ore",
+   "name": "Coal Ore",
+   "hardness": 3.0,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "copper_ore",
+   "name": "Copper Ore",
+   "hardness": 3.0,
+   "tool": "pickaxe",
+   "min_tier": 2
+  },
+  {
+   "key": "iron_ore",
+   "name": "Iron Ore",
+   "hardness": 3.0,
+   "tool": "pickaxe",
+   "min_tier": 2
+  },
+  {
+   "key": "gold_ore",
+   "name": "Gold Ore",
+   "hardness": 3.0,
+   "tool": "pickaxe",
+   "min_tier": 3
+  },
+  {
+   "key": "glowdust_ore",
+   "name": "Glowdust Ore",
+   "hardness": 3.0,
+   "tool": "pickaxe",
+   "min_tier": 3,
+   "light": 7
+  },
+  {
+   "key": "lapis_ore",
+   "name": "Lapis Ore",
+   "hardness": 3.0,
+   "tool": "pickaxe",
+   "min_tier": 2
+  },
+  {
+   "key": "diamond_ore",
+   "name": "Diamond Ore",
+   "hardness": 3.0,
+   "tool": "pickaxe",
+   "min_tier": 3
+  },
+  {
+   "key": "emerald_ore",
+   "name": "Emerald Ore",
+   "hardness": 3.0,
+   "tool": "pickaxe",
+   "min_tier": 3
+  },
+  {
+   "key": "deep_iron_ore",
+   "name": "Deep Iron Ore",
+   "hardness": 4.5,
+   "tool": "pickaxe",
+   "min_tier": 2
+  },
+  {
+   "key": "deep_gold_ore",
+   "name": "Deep Gold Ore",
+   "hardness": 4.5,
+   "tool": "pickaxe",
+   "min_tier": 3
+  },
+  {
+   "key": "deep_diamond_ore",
+   "name": "Deep Diamond Ore",
+   "hardness": 4.5,
+   "tool": "pickaxe",
+   "min_tier": 3
+  },
+  {
+   "key": "bricks",
+   "name": "Bricks",
+   "hardness": 2.0,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "stone_bricks",
+   "name": "Stone Bricks",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "glass",
+   "name": "Glass",
+   "render": "cutout",
+   "hardness": 0.3,
+   "drop": "none",
+   "sound": "glass"
+  },
+  {
+   "key": "workbench",
+   "name": "Workbench",
+   "tex_top": "workbench_top",
+   "tex_side": "workbench_side",
+   "tex_bottom": "oak_planks",
+   "hardness": 2.5,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "white_wool",
+   "name": "White Wool",
+   "hardness": 0.8,
+   "sound": "cloth"
+  },
+  {
+   "key": "red_wool",
+   "name": "Red Wool",
+   "hardness": 0.8,
+   "sound": "cloth"
+  },
+  {
+   "key": "blue_wool",
+   "name": "Blue Wool",
+   "hardness": 0.8,
+   "sound": "cloth"
+  },
+  {
+   "key": "yellow_wool",
+   "name": "Yellow Wool",
+   "hardness": 0.8,
+   "sound": "cloth"
+  },
+  {
+   "key": "terracotta",
+   "name": "Terracotta",
+   "hardness": 1.25,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "glowstone_lamp",
+   "name": "Glow Lamp",
+   "hardness": 0.3,
+   "light": 15,
+   "sound": "glass"
+  },
+  {
+   "key": "tall_grass",
+   "name": "Tall Grass",
+   "tint": "grass",
+   "drop": "none",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "replaceable": true,
+   "sound": "grass"
+  },
+  {
+   "key": "fern",
+   "name": "Fern",
+   "tint": "grass",
+   "drop": "none",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "replaceable": true,
+   "sound": "grass"
+  },
+  {
+   "key": "dead_bush",
+   "name": "Dead Bush",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "replaceable": true,
+   "sound": "grass"
+  },
+  {
+   "key": "red_flower",
+   "name": "Red Flower",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "sound": "grass",
+   "replaceable": false
+  },
+  {
+   "key": "yellow_flower",
+   "name": "Yellow Flower",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "sound": "grass",
+   "replaceable": false
+  },
+  {
+   "key": "blue_flower",
+   "name": "Blue Flower",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "sound": "grass",
+   "replaceable": false
+  },
+  {
+   "key": "pink_flower",
+   "name": "Pink Flower",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "sound": "grass",
+   "replaceable": false
+  },
+  {
+   "key": "white_flower",
+   "name": "White Flower",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "sound": "grass",
+   "replaceable": false
+  },
+  {
+   "key": "red_mushroom",
+   "name": "Red Mushroom",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "sound": "grass"
+  },
+  {
+   "key": "brown_mushroom",
+   "name": "Brown Mushroom",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "sound": "grass"
+  },
+  {
+   "key": "bamboo",
+   "name": "Bamboo",
+   "render": "cross",
+   "hardness": 0.5,
+   "solid": false,
+   "opaque": false,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "snowy_grass",
+   "name": "Snowy Grass Block",
+   "tex_top": "snowy_grass_top",
+   "tex_side": "snowy_grass_side",
+   "tex_bottom": "dirt",
+   "hardness": 0.6,
+   "tool": "shovel",
+   "drop": "dirt",
+   "sound": "snow"
+  },
+  {
+   "key": "podzol",
+   "name": "Podzol",
+   "tex_top": "podzol_top",
+   "tex_side": "coarse_dirt",
+   "tex_bottom": "dirt",
+   "hardness": 0.5,
+   "tool": "shovel",
+   "drop": "dirt",
+   "sound": "gravel"
+  },
+  {
+   "key": "coarse_dirt",
+   "name": "Coarse Dirt",
+   "hardness": 0.5,
+   "tool": "shovel",
+   "sound": "gravel"
+  },
+  {
+   "key": "sandstone",
+   "name": "Sandstone",
+   "hardness": 0.8,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "red_sandstone",
+   "name": "Red Sandstone",
+   "hardness": 0.8,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "orange_terracotta",
+   "name": "Orange Terracotta",
+   "hardness": 1.25,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "yellow_terracotta",
+   "name": "Yellow Terracotta",
+   "hardness": 1.25,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "white_terracotta",
+   "name": "White Terracotta",
+   "hardness": 1.25,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "brown_terracotta",
+   "name": "Brown Terracotta",
+   "hardness": 1.25,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "red_terracotta",
+   "name": "Red Terracotta",
+   "hardness": 1.25,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "cactus",
+   "name": "Cactus",
+   "render": "cutout",
+   "tex_side": "cactus_side",
+   "tex_top": "cactus_top",
+   "tex_bottom": "cactus_top",
+   "hardness": 0.4,
+   "cull_self": false,
+   "sound": "cloth"
+  },
+  {
+   "key": "jungle_log",
+   "name": "Jungle Log",
+   "tex_side": "jungle_log",
+   "tex_top": "jungle_log_top",
+   "tex_bottom": "jungle_log_top",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "jungle_planks",
+   "name": "Jungle Planks",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "jungle_leaves",
+   "name": "Jungle Leaves",
+   "render": "cutout",
+   "hardness": 0.2,
+   "tool": "hoe",
+   "sound": "grass",
+   "tint": "foliage"
+  },
+  {
+   "key": "acacia_log",
+   "name": "Acacia Log",
+   "tex_side": "acacia_log",
+   "tex_top": "acacia_log_top",
+   "tex_bottom": "acacia_log_top",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "acacia_planks",
+   "name": "Acacia Planks",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "acacia_leaves",
+   "name": "Acacia Leaves",
+   "render": "cutout",
+   "hardness": 0.2,
+   "tool": "hoe",
+   "sound": "grass",
+   "tint": "foliage"
+  },
+  {
+   "key": "dark_oak_log",
+   "name": "Dark Oak Log",
+   "tex_side": "dark_oak_log",
+   "tex_top": "dark_oak_log_top",
+   "tex_bottom": "dark_oak_log_top",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "dark_oak_planks",
+   "name": "Dark Oak Planks",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "dark_oak_leaves",
+   "name": "Dark Oak Leaves",
+   "render": "cutout",
+   "hardness": 0.2,
+   "tool": "hoe",
+   "sound": "grass",
+   "tint": "foliage"
+  },
+  {
+   "key": "cherry_log",
+   "name": "Cherry Log",
+   "tex_side": "cherry_log",
+   "tex_top": "cherry_log_top",
+   "tex_bottom": "cherry_log_top",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "cherry_planks",
+   "name": "Cherry Planks",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "cherry_leaves",
+   "name": "Cherry Leaves",
+   "render": "cutout",
+   "hardness": 0.2,
+   "tool": "hoe",
+   "sound": "grass"
+  },
+  {
+   "key": "mangrove_log",
+   "name": "Mangrove Log",
+   "tex_side": "mangrove_log",
+   "tex_top": "mangrove_log_top",
+   "tex_bottom": "mangrove_log_top",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "mangrove_planks",
+   "name": "Mangrove Planks",
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "mangrove_leaves",
+   "name": "Mangrove Leaves",
+   "render": "cutout",
+   "hardness": 0.2,
+   "tool": "hoe",
+   "sound": "grass",
+   "tint": "foliage"
+  },
+  {
+   "key": "mycelium",
+   "name": "Fungal Turf",
+   "tex_top": "mycelium_top",
+   "tex_side": "mycelium_side",
+   "tex_bottom": "dirt",
+   "hardness": 0.6,
+   "tool": "shovel",
+   "drop": "dirt",
+   "sound": "grass"
+  },
+  {
+   "key": "red_mushroom_block",
+   "name": "Red Mushroom Cap",
+   "hardness": 0.2,
+   "tool": "axe",
+   "sound": "wood",
+   "drop": "none"
+  },
+  {
+   "key": "brown_mushroom_block",
+   "name": "Brown Mushroom Cap",
+   "hardness": 0.2,
+   "tool": "axe",
+   "sound": "wood",
+   "drop": "none"
+  },
+  {
+   "key": "mushroom_stem",
+   "name": "Mushroom Stem",
+   "hardness": 0.2,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "moss_block",
+   "name": "Moss Block",
+   "hardness": 0.1,
+   "tool": "hoe",
+   "sound": "grass"
+  },
+  {
+   "key": "mossy_cobblestone",
+   "name": "Mossy Cobblestone",
+   "hardness": 2.0,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "basalt",
+   "name": "Basalt",
+   "tex_side": "basalt",
+   "tex_top": "basalt_top",
+   "tex_bottom": "basalt_top",
+   "hardness": 1.25,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "obsidian",
+   "name": "Obsidian",
+   "hardness": 50,
+   "tool": "pickaxe",
+   "min_tier": 4
+  },
+  {
+   "key": "magma",
+   "name": "Magma Block",
+   "hardness": 0.5,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "light": 3
+  },
+  {
+   "key": "lava",
+   "name": "Lava",
+   "render": "liquid",
+   "solid": false,
+   "opaque": false,
+   "item": false,
+   "light": 15,
+   "surface": "lava"
+  },
+  {
+   "key": "calcite",
+   "name": "Calcite",
+   "hardness": 0.75,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "tube_coral_block",
+   "name": "Tube Coral Block",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "brain_coral_block",
+   "name": "Brain Coral Block",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "fire_coral_block",
+   "name": "Fire Coral Block",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "horn_coral_block",
+   "name": "Horn Coral Block",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "glimmer_crystal",
+   "name": "Glimmer Crystal",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "light": 6,
+   "sound": "glass"
+  },
+  {
+   "key": "gloom_moss",
+   "name": "Gloom Moss",
+   "hardness": 0.3,
+   "tool": "hoe",
+   "light": 1,
+   "sound": "grass"
+  },
+  {
+   "key": "cinderstone",
+   "name": "Cinderstone",
+   "hardness": 0.4,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "ashsand",
+   "name": "Ashsand",
+   "hardness": 0.5,
+   "tool": "shovel",
+   "sound": "sand"
+  },
+  {
+   "key": "ember_quartz_ore",
+   "name": "Ember Quartz Ore",
+   "hardness": 3,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "glowdust_ember_ore",
+   "name": "Ember Glowdust Ore",
+   "hardness": 3,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "light": 6
+  },
+  {
+   "key": "abyssal_debris",
+   "name": "Abyssal Debris",
+   "hardness": 30,
+   "tool": "pickaxe",
+   "min_tier": 4
+  },
+  {
+   "key": "ember_lantern",
+   "name": "Ember Lantern",
+   "hardness": 0.3,
+   "light": 15,
+   "sound": "glass"
+  },
+  {
+   "key": "dark_bricks",
+   "name": "Dark Bricks",
+   "hardness": 2,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "sky_grass",
+   "name": "Sky Grass",
+   "tex_top": "sky_grass_top",
+   "tex_side": "sky_grass_side",
+   "tex_bottom": "skystone",
+   "hardness": 0.6,
+   "tool": "shovel",
+   "sound": "grass"
+  },
+  {
+   "key": "skystone",
+   "name": "Skystone",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "skywood_log",
+   "name": "Skywood Log",
+   "tex_side": "skywood_log",
+   "tex_top": "skywood_log_top",
+   "tex_bottom": "skywood_log_top",
+   "hardness": 2,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "skywood_leaves",
+   "name": "Skywood Leaves",
+   "render": "cutout",
+   "hardness": 0.2,
+   "tool": "hoe",
+   "sound": "grass"
+  },
+  {
+   "key": "cloud",
+   "name": "Cloud",
+   "hardness": 0.2,
+   "sound": "cloth"
+  },
+  {
+   "key": "skyshard_ore",
+   "name": "Skyshard Ore",
+   "hardness": 3,
+   "tool": "pickaxe",
+   "min_tier": 3,
+   "light": 4
+  },
+  {
+   "key": "pale_stone",
+   "name": "Pale Stone",
+   "hardness": 3,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "void_crystal",
+   "name": "Void Crystal",
+   "hardness": 5,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "light": 15,
+   "sound": "glass"
+  },
+  {
+   "key": "cobweb",
+   "name": "Cobweb",
+   "render": "cross",
+   "hardness": 4,
+   "solid": false,
+   "opaque": false,
+   "tool": "sword",
+   "drop": "none",
+   "sound": "cloth"
+  }
+ ]
 }

@@ -4,17 +4,19 @@ extends RefCounted
 ## reads packed arrays and returns plain mesh arrays (no Objects/Nodes).
 ##
 ## * Faces between two opaque blocks are culled.
-## * Coplanar faces with the same texture and uniform ambient occlusion are
-##   merged into larger quads (greedy meshing). Faces with non-uniform AO are
-##   emitted 1x1 so the AO gradient stays correct.
+## * Coplanar faces with the same texture, uniform ambient occlusion and the
+##   same biome tint are merged into larger quads (greedy meshing). Faces with
+##   non-uniform AO are emitted 1x1 so the AO gradient stays correct.
 ## * Textures come from a Texture2DArray; UVs are in block units and the shader
 ##   wraps them, so a merged 5x3 quad shows the texture tiled 5x3 times.
-## * Three surfaces: 0 opaque, 1 cutout (leaves/glass), 2 liquid (water).
+## * Liquids: the top layer is lowered according to its flow level.
+## * Plants (CROSS render) are two diagonal quads.
+## * Four surfaces: 0 opaque, 1 cutout (leaves/glass/plants), 2 water, 3 lava.
 
 const P := 18      # padded edge (16 + 1 on each side)
 const P2 := 324    # P * P
+const SURFACES := 4
 const AO_CURVE: Array[float] = [0.45, 0.64, 0.82, 1.0]
-const LIQUID_DROP := 0.125
 const IDX_CW: Array[int] = [0, 1, 2, 0, 2, 3]
 const IDX_CW_FLIP: Array[int] = [0, 1, 3, 1, 2, 3]
 const IDX_CCW: Array[int] = [0, 2, 1, 0, 3, 2]
@@ -43,11 +45,20 @@ class Buf:
 		return a
 
 
-## Copies the section plus a 1-voxel border from the 3x3 column neighbourhood
-## into an 18^3 array of block ids. `cols[(dz + 1) * 3 + (dx + 1)]`.
-static func build_padded(cols: Array, section: int, below_id: int) -> PackedInt32Array:
+## Liquid surface drop below the full block for a flow level (0 = source).
+static func liquid_drop(level: int) -> float:
+	return 0.125 + level * 0.1
+
+
+## Copies the section plus a 1-voxel border from the 3x3 column neighbourhood.
+## Returns [ids: PackedInt32Array 18^3, liquid_levels: PackedByteArray 18^3].
+## `cols[(dz + 1) * 3 + (dx + 1)]`.
+static func build_padded(cols: Array, section: int, below_id: int) -> Array:
 	var pd := PackedInt32Array()
 	pd.resize(P * P2)
+	var pl := PackedByteArray()
+	pl.resize(P * P2)
+	var render := BlockRegistry.render_tbl
 	var y0 := section * 16 - 1
 	for py in P:
 		var wy := y0 + py
@@ -67,21 +78,57 @@ static func build_padded(cols: Array, section: int, below_id: int) -> PackedInt3
 			var c_r: PackedInt32Array = cols[row_c * 3 + 2]
 			var zoff := yoff | (lz << 4)
 			var row := base + pz * P
-			pd[row] = c_l[zoff | 15] & 0xFFFF
-			for lx in 16:
-				pd[row + 1 + lx] = c_c[zoff | lx] & 0xFFFF
-			pd[row + 17] = c_r[zoff] & 0xFFFF
-	return pd
+			for px in P:
+				var v: int
+				if px == 0:
+					v = c_l[zoff | 15]
+				elif px == 17:
+					v = c_r[zoff]
+				else:
+					v = c_c[zoff | (px - 1)]
+				var id := v & 0xFFFF
+				pd[row + px] = id
+				if v > 0xFFFF and render[id] == BlockDef.Render.LIQUID:
+					pl[row + px] = FluidSim.level_of(v)
+	return [pd, pl]
 
 
-## Returns [opaque_arrays, cutout_arrays, liquid_arrays]; an entry is [] when
-## that surface is empty.
-static func build(pd: PackedInt32Array) -> Array:
-	var bufs: Array[Buf] = [Buf.new(), Buf.new(), Buf.new()]
+## Biome ids for the 18x18 padded column area. `bios` mirrors `cols`.
+static func build_padded_biomes(bios: Array) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(P * P)
+	for pz in P:
+		var row_c := 0 if pz == 0 else (2 if pz == 17 else 1)
+		var lz := (pz - 1) & 15
+		for px in P:
+			var col_c := 0 if px == 0 else (2 if px == 17 else 1)
+			var bm: PackedByteArray = bios[row_c * 3 + col_c]
+			if bm.size() == 256:
+				out[pz * P + px] = bm[((px - 1) & 15) | (lz << 4)]
+	return out
+
+
+static func _tint(tint: int, biome: int) -> Color:
+	if tint == BlockDef.Tint.NONE:
+		return Color(1, 1, 1)
+	var arr := BiomeRegistry.grass_colors if tint == BlockDef.Tint.GRASS else BiomeRegistry.foliage_colors
+	if biome < arr.size():
+		return arr[biome]
+	return BlockRegistry.ICON_TINT[tint]
+
+
+## Returns one array-of-arrays per surface ([] when that surface is empty).
+## `pl` (liquid levels) and `pbio` (padded biomes) may be empty.
+static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(), pbio: PackedByteArray = PackedByteArray()) -> Array:
+	var bufs: Array[Buf] = [Buf.new(), Buf.new(), Buf.new(), Buf.new()]
 	var render := BlockRegistry.render_tbl
 	var opaque := BlockRegistry.opaque_tbl
 	var cull_self := BlockRegistry.cull_self_tbl
 	var ftex := BlockRegistry.face_tex
+	var tint_tbl := BlockRegistry.tint_tbl
+	var surf_tbl := BlockRegistry.surface_tbl
+	var has_pl := pl.size() == pd.size()
+	var has_bio := pbio.size() == P * P
 	var mask := PackedInt32Array()
 	mask.resize(256)
 	var strides := [1, P2, P]
@@ -115,9 +162,18 @@ static func build(pd: PackedInt32Array) -> Array:
 						var r := render[b]
 						var nb := pd[pi + nofs]
 						if r == BlockDef.Render.LIQUID:
-							if nb != b and opaque[nb] == 0:
-								key = (ftex[b * 6 + face] + 1) | (0xFF << 16) | (2 << 24)
-						elif opaque[nb] == 0 and not (cull_self[b] == 1 and nb == b):
+							var top := 1 if pd[pi + P2] != b else 0
+							var lvl := pl[pi] & 7 if (has_pl and top == 1 and (pl[pi] & 8) == 0) else 0
+							var show := nb != b and opaque[nb] == 0
+							if not show and nb == b and axis != 1 and top == 1 and has_pl:
+								# Step down to a thinner neighbouring flow: draw the side.
+								var q := pi + nofs
+								if pd[q + P2] != b:
+									var nl := pl[q] & 7 if (pl[q] & 8) == 0 else 0
+									show = nl > lvl
+							if show:
+								key = (ftex[b * 6 + face] + 1) | (0xFF << 16) | (surf_tbl[b] << 24) | (top << 26) | (lvl << 27)
+						elif r != BlockDef.Render.CROSS and opaque[nb] == 0 and not (cull_self[b] == 1 and nb == b):
 							var q := pi + nofs
 							var s_um := opaque[pd[q - su]]
 							var s_up := opaque[pd[q + su]]
@@ -127,8 +183,12 @@ static func build(pd: PackedInt32Array) -> Array:
 							var a1 := 0 if (s_up == 1 and s_vm == 1) else 3 - s_up - s_vm - opaque[pd[q + su - sv]]
 							var a2 := 0 if (s_up == 1 and s_vp == 1) else 3 - s_up - s_vp - opaque[pd[q + su + sv]]
 							var a3 := 0 if (s_um == 1 and s_vp == 1) else 3 - s_um - s_vp - opaque[pd[q - su + sv]]
-							var surf := 1 if r == BlockDef.Render.CUTOUT else 0
-							key = (ftex[b * 6 + face] + 1) | (a0 << 16) | (a1 << 18) | (a2 << 20) | (a3 << 22) | (surf << 24)
+							key = (ftex[b * 6 + face] + 1) | (a0 << 16) | (a1 << 18) | (a2 << 20) | (a3 << 22) | (surf_tbl[b] << 24)
+							if tint_tbl[b] == BlockDef.Tint.FOLIAGE or (tint_tbl[b] == BlockDef.Tint.GRASS and face == VC.Face.POS_Y):
+								var bio := 0
+								if has_bio:
+									bio = pbio[(pi % P2)]
+								key |= (tint_tbl[b] << 30) | ((bio + 1) << 32)
 						if key != 0:
 							any = true
 					mask[n] = key
@@ -164,12 +224,61 @@ static func build(pd: PackedInt32Array) -> Array:
 							mask[row2 + du] = 0
 					var surf_i := (key >> 24) & 3
 					var p := float(plane)
-					if surf_i == 2 and face == VC.Face.POS_Y:
-						p -= LIQUID_DROP
+					var top_drop := 0.0
+					if surf_i >= 2 and ((key >> 26) & 1) == 1:
+						var drop := liquid_drop((key >> 27) & 7)
+						if face == VC.Face.POS_Y:
+							p -= drop
+						elif axis != 1:
+							top_drop = drop
+					var tint := Color(1, 1, 1)
+					var tt := (key >> 30) & 3
+					if tt != 0:
+						tint = _tint(tt, ((key >> 32) & 0xFF) - 1) if has_bio else BlockRegistry.ICON_TINT[tt]
 					_emit(bufs[surf_i], axis, ua, va, sg, p, u, v, w, h,
-							(key & 0xFFFF) - 1, aob, normal)
+							(key & 0xFFFF) - 1, aob, normal, tint, top_drop)
 					u += w
-	return [bufs[0].to_arrays(), bufs[1].to_arrays(), bufs[2].to_arrays()]
+	_emit_plants(pd, pbio, has_bio, bufs[1])
+	var out := []
+	for b in bufs:
+		out.append(b.to_arrays())
+	return out
+
+
+static func _emit_plants(pd: PackedInt32Array, pbio: PackedByteArray, has_bio: bool, buf: Buf) -> void:
+	var render := BlockRegistry.render_tbl
+	for y in 16:
+		for z in 16:
+			var row := (y + 1) * P2 + (z + 1) * P + 1
+			for x in 16:
+				var b := pd[row + x]
+				if b == 0 or render[b] != BlockDef.Render.CROSS:
+					continue
+				var tint := Color(1, 1, 1)
+				var tt := BlockRegistry.tint_tbl[b]
+				if tt != 0:
+					tint = _tint(tt, pbio[(z + 1) * P + x + 1]) if has_bio else BlockRegistry.ICON_TINT[tt]
+				var layer := float(BlockRegistry.face_tex[b * 6])
+				var i := 0.12
+				var j := 0.88
+				for diag in 2:
+					var a := Vector3(x + i, y, z + i) if diag == 0 else Vector3(x + i, y, z + j)
+					var c := Vector3(x + j, y, z + j) if diag == 0 else Vector3(x + j, y, z + i)
+					var base := buf.verts.size()
+					buf.verts.append(a)
+					buf.verts.append(c)
+					buf.verts.append(c + Vector3.UP)
+					buf.verts.append(a + Vector3.UP)
+					buf.uvs.append(Vector2(0.001, 0.999))
+					buf.uvs.append(Vector2(0.999, 0.999))
+					buf.uvs.append(Vector2(0.999, 0.001))
+					buf.uvs.append(Vector2(0.001, 0.001))
+					for k in 4:
+						buf.normals.append(Vector3.UP)
+						buf.colors.append(tint)
+						buf.uv2s.append(Vector2(layer, 0.0))
+					for k in IDX_CW:
+						buf.indices.append(base + k)
 
 
 static func _uv(axis: int, sg: int, u: float, v: float) -> Vector2:
@@ -181,7 +290,8 @@ static func _uv(axis: int, sg: int, u: float, v: float) -> Vector2:
 
 
 static func _emit(buf: Buf, axis: int, ua: int, va: int, sg: int, plane: float,
-		u0: int, v0: int, w: int, h: int, layer: int, aob: int, normal: Vector3) -> void:
+		u0: int, v0: int, w: int, h: int, layer: int, aob: int, normal: Vector3,
+		tint: Color, top_drop: float) -> void:
 	var p0 := Vector3()
 	p0[axis] = plane
 	p0[ua] = u0
@@ -189,9 +299,9 @@ static func _emit(buf: Buf, axis: int, ua: int, va: int, sg: int, plane: float,
 	var p1 := p0
 	p1[ua] = u0 + w
 	var p2 := p1
-	p2[va] = v0 + h
+	p2[va] = v0 + h - top_drop
 	var p3 := p0
-	p3[va] = v0 + h
+	p3[va] = v0 + h - top_drop
 	var base := buf.verts.size()
 	buf.verts.append(p0)
 	buf.verts.append(p1)
@@ -207,7 +317,7 @@ static func _emit(buf: Buf, axis: int, ua: int, va: int, sg: int, plane: float,
 	var a3 := (aob >> 6) & 3
 	for a in [a0, a1, a2, a3]:
 		var c: float = AO_CURVE[a]
-		buf.colors.append(Color(c, c, c, 1.0))
+		buf.colors.append(Color(tint.r * c, tint.g * c, tint.b * c, 1.0))
 		buf.normals.append(normal)
 		buf.uv2s.append(Vector2(layer, 0.0))
 	# Godot treats clockwise triangles as front faces. For corner order

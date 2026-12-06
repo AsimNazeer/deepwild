@@ -16,7 +16,8 @@ func _initialize() -> void:
 		"test_mesher_winding", "test_raycast", "test_body_physics", "test_inventory",
 		"test_storage_roundtrip", "test_palette_remap", "test_corrupt_chunk", "test_level_backup",
 		"test_world_streaming_and_edits", "test_player_gameplay", "test_world_reload",
-		"test_performance",
+		"test_performance", "test_fluid_flow", "test_fluid_lava", "test_mesher_liquid_levels",
+		"test_fluid_in_world", "test_buckets",
 	]
 	for t in tests:
 		_current = t
@@ -51,6 +52,45 @@ class FakeWorld:
 
 	func is_solid(x: int, y: int, z: int) -> bool:
 		return BlockRegistry.solid_tbl[get_block(x, y, z)] == 1
+
+
+class FluidWorld:
+	## Raw-voxel dictionary with a stone floor at y <= floor_y.
+	var raws := {}
+	var floor_y := 10
+	var sim: FluidSim
+
+	func get_raw(x: int, y: int, z: int) -> int:
+		if y < 0:
+			return -1
+		var p := Vector3i(x, y, z)
+		if raws.has(p):
+			return raws[p]
+		return BlockRegistry.id_of("stone") if y <= floor_y else 0
+
+	func set_raw(x: int, y: int, z: int, raw: int) -> bool:
+		var p := Vector3i(x, y, z)
+		if get_raw(x, y, z) == raw:
+			return false
+		raws[p] = raw
+		sim.notify_changed(p)
+		return true
+
+	func id_at(x: int, y: int, z: int) -> int:
+		return get_raw(x, y, z) & 0xFFFF
+
+	func count(id: int) -> int:
+		var n := 0
+		for v in raws.values():
+			if (v & 0xFFFF) == id:
+				n += 1
+		return n
+
+
+func _fluid_world() -> FluidWorld:
+	var fw := FluidWorld.new()
+	fw.sim = FluidSim.new(fw)
+	return fw
 
 
 func _empty_pd() -> PackedInt32Array:
@@ -610,8 +650,8 @@ func test_performance() -> void:
 	var quads := 0
 	var meshed := 0
 	for s in range(maxi(0, surface_s - 2), mini(16, surface_s + 2)):
-		var pd := ChunkMesher.build_padded(cols, s, 1)
-		var res := ChunkMesher.build(pd)
+		var padded := ChunkMesher.build_padded(cols, s, 1)
+		var res := ChunkMesher.build(padded[0], padded[1])
 		quads += _quads(res[0]) + _quads(res[1]) + _quads(res[2])
 		meshed += 1
 	var mesh_ms := (Time.get_ticks_usec() - t0) / 1000.0 / meshed
@@ -620,3 +660,172 @@ func test_performance() -> void:
 	check(gen_ms < 400.0, "generation under 400 ms/column")
 	check(mesh_ms < 200.0, "meshing under 200 ms/section")
 	check(stats[0] == VC.SECTION_VOLUME, "bottom section full")
+
+
+func test_fluid_flow() -> void:
+	var fw := _fluid_world()
+	var W := BlockRegistry.WATER
+	# Source on flat ground spreads 7 blocks in each direction, then stops.
+	fw.set_raw(0, 11, 0, W)
+	var ticks := fw.sim.settle()
+	check(fw.sim.pending_count() == 0, "water settles (ticks %d)" % ticks)
+	check(fw.id_at(7, 11, 0) == W, "water reaches 7 blocks away")
+	check(FluidSim.level_of(fw.get_raw(7, 11, 0)) == 7, "level 7 at distance 7")
+	check(fw.id_at(8, 11, 0) == 0, "water stops after 7 blocks")
+	check(FluidSim.level_of(fw.get_raw(3, 11, 0)) == 3, "level 3 at distance 3")
+	check(fw.id_at(3, 11, 3) == W, "diagonal spread (manhattan 6)")
+	check(fw.id_at(4, 11, 4) == 0, "no water beyond manhattan 7")
+	# Removing the source dries the whole flow up.
+	fw.set_raw(0, 11, 0, 0)
+	fw.sim.settle()
+	check(fw.count(W) == 0, "flow dries up when the source is removed")
+	# Water pours down off a ledge as a falling column.
+	var stone := BlockRegistry.id_of("stone")
+	for y in range(11, 16):
+		fw.set_raw(20, y, 0, stone)
+	fw.set_raw(20, 16, 0, W)
+	fw.sim.settle()
+	check(fw.id_at(21, 13, 0) == W, "water falls beside the pillar")
+	check((FluidSim.level_of(fw.get_raw(21, 13, 0)) & FluidSim.FALLING) != 0, "falling flag set in the column")
+	check(fw.id_at(24, 11, 0) == W, "waterfall spreads at the bottom")
+	# Infinite source: a flow between two sources becomes a source.
+	var fw2 := _fluid_world()
+	for x in range(0, 3):
+		fw2.set_raw(x, 11, -1, stone)
+		fw2.set_raw(x, 11, 1, stone)
+	fw2.set_raw(0, 11, 0, W)
+	fw2.set_raw(2, 11, 0, W)
+	fw2.sim.settle()
+	check(FluidSim.is_source(fw2.get_raw(1, 11, 0)) and fw2.id_at(1, 11, 0) == W, "infinite water source forms")
+	# Plants are washed away.
+	var fw3 := _fluid_world()
+	fw3.set_raw(1, 11, 0, BlockRegistry.id_of("tall_grass"))
+	fw3.set_raw(0, 11, 0, W)
+	fw3.sim.settle()
+	check(fw3.id_at(1, 11, 0) == W, "water replaces tall grass")
+
+
+func test_fluid_lava() -> void:
+	var fw := _fluid_world()
+	var L := BlockRegistry.LAVA
+	fw.set_raw(0, 11, 0, L)
+	fw.sim.settle()
+	check(fw.id_at(3, 11, 0) == L, "lava spreads 3 blocks")
+	check(fw.id_at(4, 11, 0) == 0, "lava stops after 3 blocks")
+	# Water poured on lava: source -> obsidian, flow -> cobblestone.
+	fw.set_raw(0, 12, 0, BlockRegistry.WATER)
+	fw.sim.settle()
+	check(fw.id_at(0, 11, 0) == BlockRegistry.id_of("obsidian"), "lava source + water = obsidian")
+	var cobble := 0
+	for x in range(-3, 4):
+		if fw.id_at(x, 11, 0) == BlockRegistry.id_of("cobblestone"):
+			cobble += 1
+	check(cobble >= 1 or fw.count(L) == 0, "flowing lava hardens or dries (cobble %d)" % cobble)
+	# Lava pouring onto water makes stone.
+	var fw2 := _fluid_world()
+	fw2.set_raw(0, 11, 0, BlockRegistry.WATER)
+	fw2.set_raw(0, 13, 0, L)
+	fw2.sim.settle()
+	check(fw2.id_at(0, 11, 0) == BlockRegistry.id_of("stone") or fw2.id_at(0, 12, 0) == BlockRegistry.id_of("cobblestone") \
+			or fw2.id_at(0, 12, 0) == BlockRegistry.id_of("stone"), "lava falling on water hardens")
+
+
+func test_mesher_liquid_levels() -> void:
+	var pd := _empty_pd()
+	var pl := PackedByteArray()
+	pl.resize(pd.size())
+	var W := BlockRegistry.WATER
+	pd[_pidx(4, 4, 4)] = W
+	pd[_pidx(5, 4, 4)] = W
+	pl[_pidx(5, 4, 4)] = 4
+	var res := ChunkMesher.build(pd, pl)
+	check(res.size() == 4, "mesher returns 4 surfaces")
+	var verts: PackedVector3Array = res[2][Mesh.ARRAY_VERTEX]
+	var top_src := -1.0
+	var top_flow := -1.0
+	var nrm: PackedVector3Array = res[2][Mesh.ARRAY_NORMAL]
+	for i in verts.size():
+		if nrm[i] == Vector3.UP:
+			if verts[i].x <= 5.0 and verts[i].x >= 4.0 and verts[i].x < 5.0 + 0.001 and int(floor(verts[i].x + 0.001)) == 4:
+				top_src = maxf(top_src, verts[i].y)
+			if verts[i].x > 5.5:
+				top_flow = maxf(top_flow, verts[i].y)
+	check(absf(top_src - (5.0 - ChunkMesher.liquid_drop(0))) < 0.01, "source surface height (%.3f)" % top_src)
+	check(absf(top_flow - (5.0 - ChunkMesher.liquid_drop(4))) < 0.01, "flowing surface lower (%.3f)" % top_flow)
+	# Lava goes to surface 3.
+	var pd2 := _empty_pd()
+	pd2[_pidx(2, 2, 2)] = BlockRegistry.LAVA
+	var res2 := ChunkMesher.build(pd2)
+	check(_quads(res2[3]) == 6 and _quads(res2[2]) == 0, "lava meshed on the lava surface")
+	# Plants are crossed quads in the cutout surface.
+	var pd3 := _empty_pd()
+	pd3[_pidx(1, 1, 1)] = BlockRegistry.id_of("tall_grass")
+	var res3 := ChunkMesher.build(pd3)
+	check(_quads(res3[1]) == 2 and _quads(res3[0]) == 0, "plant = 2 cross quads")
+
+
+func test_fluid_in_world() -> void:
+	var w := _make_world(777, 2)
+	check(_pump(w), "world loads")
+	var sy := w.surface_y(8, 8)
+	# Build a sealed basin on top of the terrain and pour water into it.
+	var stone := BlockRegistry.id_of("stone")
+	var base := sy + 20
+	for x in range(0, 12):
+		for z in range(0, 12):
+			w.set_block(x, base, z, stone)
+	w.set_block(5, base + 1, 5, BlockRegistry.WATER)
+	var n := w.fluids.settle()
+	check(w.get_block(10, base + 1, 5) == BlockRegistry.WATER, "water spreads across the platform (%d ticks)" % n)
+	check(w.get_block(5, base, 5) == stone, "platform intact")
+	check(w.get_block(12, base + 1, 5) == BlockRegistry.WATER or w.get_block(12, base, 5) == BlockRegistry.WATER \
+			or w.get_block(12, base - 1, 5) == BlockRegistry.WATER, "water pours off the edge")
+	w.set_block(5, base + 1, 5, 0)
+	w.fluids.settle()
+	var left := 0
+	for x in range(0, 12):
+		for z in range(0, 12):
+			if w.get_block(x, base + 1, z) == BlockRegistry.WATER:
+				left += 1
+	check(left == 0, "platform drains after removing the source (%d left)" % left)
+	w.queue_free()
+	w.wait_all_tasks()
+
+
+func test_buckets() -> void:
+	var w := _make_world(31337, 2)
+	w.focus_position = Vector3(8, 80, 8)
+	_pump(w)
+	var p := Player.new()
+	p.setup(w, null, "survival")
+	root.add_child(p)
+	var sy := w.surface_y(8, 8)
+	var stone := BlockRegistry.id_of("stone")
+	for x in range(2, 15):
+		for z in range(2, 15):
+			for yy in range(sy + 1, sy + 8):
+				w.set_block(x, yy, z, 0)
+			w.set_block(x, sy, z, stone)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	p.inventory.clear()
+	p.inventory.set_slot(0, ItemStack.new("water_bucket", 1))
+	p.inventory.selected = 0
+	p.yaw = 0.0
+	p.pitch = -0.7
+	p.target = VoxelRaycast.cast(w, p.eye_position(), p.look_direction(), 5.0)
+	check(p.target != null, "bucket test target found")
+	check(p.use_bucket(), "water bucket pours")
+	check(p.inventory.get_slot(0).key == "bucket", "bucket emptied")
+	var src := p.target.block + p.target.normal
+	check(w.get_block(src.x, src.y, src.z) == BlockRegistry.WATER, "water source placed")
+	w.fluids.settle()
+	check(w.get_block(src.x + 3, src.y, src.z) == BlockRegistry.WATER, "poured water flows")
+	check(p.use_bucket(), "empty bucket scoops the source")
+	check(p.inventory.get_slot(0).key == "water_bucket", "bucket filled")
+	check(w.get_block(src.x, src.y, src.z) != BlockRegistry.WATER or not FluidSim.is_source(w.get_raw(src.x, src.y, src.z)), "source removed")
+	w.fluids.settle()
+	check(w.get_block(src.x + 3, src.y, src.z) == 0, "flow dries after scooping")
+	check(ItemRegistry.get_icon("lava_bucket") != null, "bucket icon renders")
+	p.queue_free()
+	w.queue_free()
+	w.wait_all_tasks()

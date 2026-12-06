@@ -29,6 +29,8 @@ var focus_position := Vector3.ZERO
 var mat_opaque: ShaderMaterial
 var mat_cutout: ShaderMaterial
 var mat_water: ShaderMaterial
+var mat_lava: ShaderMaterial
+var fluids: FluidSim
 
 var _mutex := Mutex.new()
 var _gen_results: Array = []
@@ -55,6 +57,8 @@ func setup(p_seed: int, p_type: int, p_storage: WorldStorage, p_render_distance:
 	mat_opaque = _make_material("res://shaders/voxel_opaque.gdshader")
 	mat_cutout = _make_material("res://shaders/voxel_cutout.gdshader")
 	mat_water = _make_material("res://shaders/voxel_water.gdshader")
+	mat_lava = _make_material("res://shaders/voxel_lava.gdshader")
+	fluids = FluidSim.new(self)
 
 
 func _make_material(shader_path: String) -> ShaderMaterial:
@@ -66,7 +70,7 @@ func _make_material(shader_path: String) -> ShaderMaterial:
 
 ## Pushes fog settings to every terrain material.
 func set_fog(color: Color, begin: float, end: float) -> void:
-	for m in [mat_opaque, mat_cutout, mat_water]:
+	for m in [mat_opaque, mat_cutout, mat_water, mat_lava]:
 		m.set_shader_parameter("fog_color", color)
 		m.set_shader_parameter("fog_begin", begin)
 		m.set_shader_parameter("fog_end", end)
@@ -77,7 +81,9 @@ func set_render_distance(rd: int) -> void:
 	center = Vector2i(1 << 30, 1 << 30)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if fluids != null and not _shutting_down:
+		fluids.update(delta)
 	tick()
 
 
@@ -263,6 +269,7 @@ func _start_mesh(key: Vector3i) -> void:
 		_clear_section(col, s)
 		return
 	var cols := []
+	var bios := []
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
 			var n: ChunkColumn = columns.get(cc + Vector2i(dx, dz))
@@ -271,14 +278,20 @@ func _start_mesh(key: Vector3i) -> void:
 				col.mesh_requested = false
 				return
 			cols.append(n.blocks)
+			bios.append(n.biomes)
+	if col.biomes.is_empty():
+		bios = []
 	col.sec_version[s] += 1
 	_mesh_inflight += 1
-	_tasks.append(WorkerThreadPool.add_task(_mesh_task.bind(key, col.sec_version[s], cols), false, "chunk mesh"))
+	_tasks.append(WorkerThreadPool.add_task(_mesh_task.bind(key, col.sec_version[s], cols, bios), false, "chunk mesh"))
 
 
-func _mesh_task(key: Vector3i, version: int, cols: Array) -> void:
-	var pd := ChunkMesher.build_padded(cols, key.y, _below_id)
-	var arrays := ChunkMesher.build(pd)
+func _mesh_task(key: Vector3i, version: int, cols: Array, bios: Array) -> void:
+	var padded := ChunkMesher.build_padded(cols, key.y, _below_id)
+	var pbio := PackedByteArray()
+	if bios.size() == 9:
+		pbio = ChunkMesher.build_padded_biomes(bios)
+	var arrays := ChunkMesher.build(padded[0], padded[1], pbio)
 	_mutex.lock()
 	_mesh_results.append([key, version, arrays])
 	_mutex.unlock()
@@ -303,9 +316,9 @@ func _apply_mesh(key: Vector3i, version: int, arrays: Array) -> void:
 	var s := key.y
 	if col == null or col.sec_version[s] != version:
 		return
-	var mats := [mat_opaque, mat_cutout, mat_water]
+	var mats := [mat_opaque, mat_cutout, mat_water, mat_lava]
 	var mesh := ArrayMesh.new()
-	for i in 3:
+	for i in arrays.size():
 		var a: Array = arrays[i]
 		if a.is_empty():
 			continue
@@ -389,17 +402,40 @@ func is_solid(x: int, y: int, z: int) -> bool:
 	return BlockRegistry.solid_tbl[id] == 1
 
 
+## Raw voxel value (id | state << 16); -1 if unloaded or below the world.
+func get_raw(x: int, y: int, z: int) -> int:
+	if y < 0:
+		return -1
+	if y >= VC.WORLD_HEIGHT:
+		return 0
+	var col: ChunkColumn = columns.get(Vector2i(x >> 4, z >> 4))
+	if col == null or col.state != ChunkColumn.State.READY:
+		return -1
+	return col.blocks[(x & 15) | ((z & 15) << 4) | (y << 8)]
+
+
 func set_block(x: int, y: int, z: int, id: int) -> bool:
+	return set_raw(x, y, z, id)
+
+
+## Sets a voxel including its state bits; wakes nearby liquids and remeshes.
+func set_raw(x: int, y: int, z: int, raw: int) -> bool:
 	if y < 0 or y >= VC.WORLD_HEIGHT:
 		return false
 	var col := get_column(Vector2i(x >> 4, z >> 4))
 	if col == null:
 		return false
-	var old := col.set_local(x & 15, y, z & 15, id)
-	if old == id:
+	var old_raw := col.set_raw_local(x & 15, y, z & 15, raw)
+	if old_raw == raw:
 		return false
 	_mark_dirty_around(x, y, z)
-	block_changed.emit(Vector3i(x, y, z), old, id)
+	var p := Vector3i(x, y, z)
+	if fluids != null:
+		fluids.notify_changed(p)
+	var old := old_raw & 0xFFFF
+	var id := raw & 0xFFFF
+	if old != id:
+		block_changed.emit(p, old, id)
 	return true
 
 

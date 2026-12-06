@@ -2,7 +2,8 @@ class_name BlockDef
 extends RefCounted
 ## Immutable description of one block type. Loaded from data/blocks.json.
 
-enum Render { NONE, CUBE, CUTOUT, LIQUID }
+enum Render { NONE, CUBE, CUTOUT, LIQUID, CROSS }
+enum Tint { NONE, GRASS, FOLIAGE }
 
 var id: int = 0
 var key: String = ""
@@ -31,6 +32,10 @@ var drop_count: int = 1
 var light: int = 0
 ## Sound group for footsteps/breaking (Phase 7).
 var sound: String = "stone"
+## Biome colour applied to the texture (grass tops, leaves, tall grass).
+var tint: int = Tint.NONE
+## Mesh surface: 0 opaque, 1 cutout, 2 water, 3 lava.
+var surface: int = 0
 ## Whether an inventory item is registered for this block.
 var has_item: bool = true
 ## Texture names per face, resolved to texture-array layers by the registry.

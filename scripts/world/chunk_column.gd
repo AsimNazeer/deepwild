@@ -15,6 +15,8 @@ var sec_version := PackedInt32Array()
 var sec_nodes: Array = []
 var mesh_requested := false
 var modified := false
+## Biome id per (x, z): index x | z << 4. Empty for pre-biome worlds.
+var biomes := PackedByteArray()
 
 
 func _init(c: Vector2i) -> void:
@@ -60,7 +62,7 @@ func get_local(x: int, y: int, z: int) -> int:
 func set_local(x: int, y: int, z: int, id: int) -> int:
 	var i := x | (z << 4) | (y << 8)
 	var old := blocks[i] & 0xFFFF
-	if old == id:
+	if blocks[i] == id:
 		return old
 	blocks[i] = id
 	var s := y >> 4
@@ -69,6 +71,27 @@ func set_local(x: int, y: int, z: int, id: int) -> int:
 	sec_opaque[s] += opaque[id] - opaque[old]
 	modified = true
 	return old
+
+
+func get_raw_local(x: int, y: int, z: int) -> int:
+	return blocks[x | (z << 4) | (y << 8)]
+
+
+## Sets a full raw value (id + state bits). Returns the old raw value.
+func set_raw_local(x: int, y: int, z: int, raw: int) -> int:
+	var i := x | (z << 4) | (y << 8)
+	var old_raw := blocks[i]
+	if old_raw == raw:
+		return old_raw
+	var old := old_raw & 0xFFFF
+	var id := raw & 0xFFFF
+	blocks[i] = raw
+	var s := y >> 4
+	var opaque := BlockRegistry.opaque_tbl
+	sec_nonair[s] += (1 if id != 0 else 0) - (1 if old != 0 else 0)
+	sec_opaque[s] += opaque[id] - opaque[old]
+	modified = true
+	return old_raw
 
 
 func free_nodes() -> void:

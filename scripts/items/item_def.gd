@@ -16,3 +16,7 @@ var tool_type: String = ""
 var tool_tier: int = 0
 var tool_speed: float = 1.0
 var durability: int = 0
+## Buckets: "empty", or the liquid block key they carry ("water", "lava").
+var bucket: String = ""
+## Flat icon colours for generated non-block item icons.
+var icon_color := Color(0.7, 0.7, 0.7)

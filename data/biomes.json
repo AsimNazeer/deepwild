@@ -1,0 +1,1360 @@
+{
+ "format": 1,
+ "biomes": [
+  {
+   "key": "plains",
+   "name": "Plains",
+   "category": "temperate",
+   "grass_color": "#79c05a",
+   "foliage_color": "#59ae30",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [
+    [
+     "oak",
+     1
+    ]
+   ],
+   "tree_density": 0.15,
+   "plants": [
+    [
+     "tall_grass",
+     0.18
+    ],
+    [
+     "red_flower",
+     0.01
+    ],
+    [
+     "yellow_flower",
+     0.012
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "birds",
+   "mobs": [
+    "cow",
+    "sheep",
+    "pig",
+    "horse",
+    "chicken"
+   ]
+  },
+  {
+   "key": "forest",
+   "name": "Forest",
+   "category": "temperate",
+   "grass_color": "#6fb352",
+   "foliage_color": "#4e9c2a",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [
+    [
+     "oak",
+     4
+    ],
+    [
+     "birch",
+     1
+    ]
+   ],
+   "tree_density": 6,
+   "plants": [
+    [
+     "tall_grass",
+     0.08
+    ],
+    [
+     "red_flower",
+     0.01
+    ],
+    [
+     "yellow_flower",
+     0.012
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "birds",
+   "mobs": [
+    "wolf",
+    "pig",
+    "chicken"
+   ]
+  },
+  {
+   "key": "dense_forest",
+   "name": "Dense Forest",
+   "category": "temperate",
+   "grass_color": "#5ea445",
+   "foliage_color": "#3f8a22",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [
+    [
+     "oak",
+     3
+    ],
+    [
+     "birch",
+     1
+    ]
+   ],
+   "tree_density": 11,
+   "plants": [
+    [
+     "tall_grass",
+     0.06
+    ],
+    [
+     "fern",
+     0.04
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "birds",
+   "mobs": [
+    "wolf",
+    "fox"
+   ]
+  },
+  {
+   "key": "birch_forest",
+   "name": "Birch Forest",
+   "category": "temperate",
+   "grass_color": "#88bb67",
+   "foliage_color": "#6ba941",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [
+    [
+     "birch",
+     1
+    ]
+   ],
+   "tree_density": 7,
+   "plants": [
+    [
+     "tall_grass",
+     0.08
+    ],
+    [
+     "white_flower",
+     0.01
+    ],
+    [
+     "red_flower",
+     0.01
+    ],
+    [
+     "yellow_flower",
+     0.012
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "birds",
+   "mobs": [
+    "rabbit",
+    "chicken"
+   ]
+  },
+  {
+   "key": "flower_forest",
+   "name": "Flower Forest",
+   "category": "temperate",
+   "grass_color": "#79c05a",
+   "foliage_color": "#59ae30",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [
+    [
+     "oak",
+     2
+    ],
+    [
+     "birch",
+     1
+    ]
+   ],
+   "tree_density": 3,
+   "plants": [
+    [
+     "red_flower",
+     0.06
+    ],
+    [
+     "yellow_flower",
+     0.06
+    ],
+    [
+     "blue_flower",
+     0.05
+    ],
+    [
+     "pink_flower",
+     0.05
+    ],
+    [
+     "white_flower",
+     0.05
+    ],
+    [
+     "tall_grass",
+     0.06
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "birds",
+   "mobs": [
+    "bee",
+    "rabbit"
+   ]
+  },
+  {
+   "key": "dark_forest",
+   "name": "Dark Forest",
+   "category": "temperate",
+   "grass_color": "#507a32",
+   "foliage_color": "#3a6a1c",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [
+    [
+     "dark_oak",
+     5
+    ],
+    [
+     "red_mushroom_giant",
+     0.15
+    ],
+    [
+     "brown_mushroom_giant",
+     0.15
+    ]
+   ],
+   "tree_density": 10,
+   "plants": [
+    [
+     "tall_grass",
+     0.05
+    ],
+    [
+     "red_mushroom",
+     0.015
+    ],
+    [
+     "brown_mushroom",
+     0.02
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "forest_dark",
+   "mobs": [
+    "zombie_extra"
+   ]
+  },
+  {
+   "key": "jungle",
+   "name": "Jungle",
+   "category": "temperate",
+   "grass_color": "#59c93c",
+   "foliage_color": "#30bb0b",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.95,
+   "weather": "rain",
+   "trees": [
+    [
+     "jungle",
+     4
+    ],
+    [
+     "jungle_bush",
+     3
+    ],
+    [
+     "oak",
+     0.5
+    ]
+   ],
+   "tree_density": 12,
+   "plants": [
+    [
+     "tall_grass",
+     0.15
+    ],
+    [
+     "fern",
+     0.1
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "jungle",
+   "mobs": [
+    "parrot",
+    "ocelot"
+   ]
+  },
+  {
+   "key": "bamboo_jungle",
+   "name": "Bamboo Jungle",
+   "category": "temperate",
+   "grass_color": "#59c93c",
+   "foliage_color": "#30bb0b",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.95,
+   "weather": "rain",
+   "trees": [
+    [
+     "jungle",
+     1
+    ],
+    [
+     "bamboo",
+     6
+    ]
+   ],
+   "tree_density": 14,
+   "plants": [
+    [
+     "tall_grass",
+     0.12
+    ],
+    [
+     "fern",
+     0.06
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "jungle",
+   "mobs": [
+    "panda"
+   ]
+  },
+  {
+   "key": "swamp",
+   "name": "Swamp",
+   "category": "temperate",
+   "grass_color": "#6a7039",
+   "foliage_color": "#6a7039",
+   "surface": "grass",
+   "filler": "mud",
+   "underwater": "mud",
+   "temperature": 0.8,
+   "weather": "rain",
+   "trees": [
+    [
+     "swamp_oak",
+     1
+    ]
+   ],
+   "tree_density": 2,
+   "plants": [
+    [
+     "tall_grass",
+     0.08
+    ],
+    [
+     "brown_mushroom",
+     0.01
+    ],
+    [
+     "blue_flower",
+     0.01
+    ]
+   ],
+   "features": [
+    "swamp_puddles"
+   ],
+   "ore_bonus": {},
+   "ambience": "swamp",
+   "mobs": [
+    "slime",
+    "frog"
+   ]
+  },
+  {
+   "key": "cherry_blossom",
+   "name": "Cherry Blossom Forest",
+   "category": "temperate",
+   "grass_color": "#b6db61",
+   "foliage_color": "#b6db61",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [
+    [
+     "cherry",
+     1
+    ]
+   ],
+   "tree_density": 3,
+   "plants": [
+    [
+     "pink_flower",
+     0.08
+    ],
+    [
+     "tall_grass",
+     0.1
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "breeze",
+   "mobs": [
+    "bee",
+    "rabbit"
+   ]
+  },
+  {
+   "key": "snowy_plains",
+   "name": "Snowy Plains",
+   "category": "cold",
+   "grass_color": "#80b497",
+   "foliage_color": "#60a17b",
+   "surface": "snowy_grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.0,
+   "weather": "snow",
+   "trees": [
+    [
+     "spruce",
+     1
+    ]
+   ],
+   "tree_density": 0.2,
+   "plants": [],
+   "features": [
+    "ice_lakes"
+   ],
+   "ore_bonus": {},
+   "ambience": "wind",
+   "mobs": [
+    "polar_bear",
+    "rabbit"
+   ]
+  },
+  {
+   "key": "snowy_forest",
+   "name": "Snowy Forest",
+   "category": "cold",
+   "grass_color": "#80b497",
+   "foliage_color": "#60a17b",
+   "surface": "snowy_grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": -0.3,
+   "weather": "snow",
+   "trees": [
+    [
+     "spruce",
+     3
+    ],
+    [
+     "birch",
+     1
+    ]
+   ],
+   "tree_density": 7,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "wind",
+   "mobs": [
+    "wolf",
+    "fox"
+   ]
+  },
+  {
+   "key": "ice_spikes",
+   "name": "Ice Spikes",
+   "category": "cold",
+   "grass_color": "#80b497",
+   "foliage_color": "#60a17b",
+   "surface": "snow",
+   "filler": "snow",
+   "underwater": "sand",
+   "temperature": 0.0,
+   "weather": "snow",
+   "trees": [
+    [
+     "ice_spike",
+     1
+    ]
+   ],
+   "tree_density": 1.2,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "wind",
+   "mobs": [
+    "polar_bear"
+   ]
+  },
+  {
+   "key": "frozen_ocean",
+   "name": "Frozen Ocean",
+   "category": "water",
+   "grass_color": "#80b497",
+   "foliage_color": "#60a17b",
+   "surface": "gravel",
+   "filler": "gravel",
+   "underwater": "gravel",
+   "temperature": 0.0,
+   "weather": "snow",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [
+    "ice_surface"
+   ],
+   "ore_bonus": {},
+   "ambience": "ocean",
+   "mobs": [
+    "polar_bear",
+    "fish"
+   ]
+  },
+  {
+   "key": "snowy_mountains",
+   "name": "Snowy Mountains",
+   "category": "cold",
+   "grass_color": "#80b497",
+   "foliage_color": "#60a17b",
+   "surface": "snow",
+   "filler": "stone",
+   "underwater": "sand",
+   "temperature": -0.5,
+   "weather": "snow",
+   "trees": [
+    [
+     "spruce",
+     1
+    ]
+   ],
+   "tree_density": 0.6,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {
+    "emerald_ore": 3
+   },
+   "ambience": "wind",
+   "mobs": [
+    "goat"
+   ]
+  },
+  {
+   "key": "taiga",
+   "name": "Taiga",
+   "category": "cold",
+   "grass_color": "#86b783",
+   "foliage_color": "#68a464",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.25,
+   "weather": "rain",
+   "trees": [
+    [
+     "spruce",
+     1
+    ]
+   ],
+   "tree_density": 8,
+   "plants": [
+    [
+     "fern",
+     0.1
+    ],
+    [
+     "tall_grass",
+     0.05
+    ],
+    [
+     "brown_mushroom",
+     0.004
+    ]
+   ],
+   "features": [
+    "podzol_patches",
+    "boulders"
+   ],
+   "ore_bonus": {},
+   "ambience": "birds",
+   "mobs": [
+    "wolf",
+    "fox",
+    "rabbit"
+   ]
+  },
+  {
+   "key": "desert",
+   "name": "Desert",
+   "category": "hot",
+   "grass_color": "#bfb755",
+   "foliage_color": "#aea42a",
+   "surface": "sand",
+   "filler": "sandstone",
+   "underwater": "sand",
+   "temperature": 2.0,
+   "weather": "none",
+   "trees": [
+    [
+     "cactus",
+     3
+    ],
+    [
+     "dead_bush_tree",
+     2
+    ]
+   ],
+   "tree_density": 1.5,
+   "plants": [],
+   "features": [
+    "desert_wells"
+   ],
+   "ore_bonus": {},
+   "ambience": "desert_wind",
+   "mobs": [
+    "camel",
+    "husk"
+   ]
+  },
+  {
+   "key": "badlands",
+   "name": "Badlands",
+   "category": "hot",
+   "grass_color": "#90814d",
+   "foliage_color": "#9e814d",
+   "surface": "red_sand",
+   "filler": "orange_terracotta",
+   "underwater": "red_sand",
+   "temperature": 2.0,
+   "weather": "none",
+   "trees": [
+    [
+     "dead_bush_tree",
+     1
+    ],
+    [
+     "cactus",
+     0.3
+    ]
+   ],
+   "tree_density": 0.8,
+   "plants": [],
+   "features": [
+    "terracotta_bands",
+    "terraces"
+   ],
+   "ore_bonus": {
+    "gold_ore": 10
+   },
+   "ambience": "desert_wind",
+   "mobs": []
+  },
+  {
+   "key": "savanna",
+   "name": "Savanna",
+   "category": "hot",
+   "grass_color": "#bfb755",
+   "foliage_color": "#aea42a",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 1.2,
+   "weather": "none",
+   "trees": [
+    [
+     "acacia",
+     1
+    ],
+    [
+     "oak",
+     0.2
+    ]
+   ],
+   "tree_density": 1.2,
+   "plants": [
+    [
+     "tall_grass",
+     0.25
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "savanna",
+   "mobs": [
+    "horse",
+    "llama",
+    "cow"
+   ]
+  },
+  {
+   "key": "desert_mountains",
+   "name": "Desert Mountains",
+   "category": "hot",
+   "grass_color": "#bfb755",
+   "foliage_color": "#aea42a",
+   "surface": "sand",
+   "filler": "sandstone",
+   "underwater": "sand",
+   "temperature": 2.0,
+   "weather": "none",
+   "trees": [
+    [
+     "cactus",
+     1
+    ]
+   ],
+   "tree_density": 0.3,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {
+    "gold_ore": 3
+   },
+   "ambience": "desert_wind",
+   "mobs": []
+  },
+  {
+   "key": "dry_plateaus",
+   "name": "Dry Plateaus",
+   "category": "hot",
+   "grass_color": "#b5a454",
+   "foliage_color": "#a89a3a",
+   "surface": "coarse_dirt",
+   "filler": "red_sandstone",
+   "underwater": "sand",
+   "temperature": 1.6,
+   "weather": "none",
+   "trees": [
+    [
+     "acacia",
+     1
+    ],
+    [
+     "dead_bush_tree",
+     1
+    ]
+   ],
+   "tree_density": 0.4,
+   "plants": [
+    [
+     "tall_grass",
+     0.08
+    ],
+    [
+     "dead_bush",
+     0.03
+    ]
+   ],
+   "features": [
+    "terraces"
+   ],
+   "ore_bonus": {},
+   "ambience": "desert_wind",
+   "mobs": []
+  },
+  {
+   "key": "ocean",
+   "name": "Ocean",
+   "category": "water",
+   "grass_color": "#8eb971",
+   "foliage_color": "#71a74d",
+   "surface": "sand",
+   "filler": "sand",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [
+    "kelp_later"
+   ],
+   "ore_bonus": {},
+   "ambience": "ocean",
+   "mobs": [
+    "fish",
+    "squid",
+    "dolphin"
+   ]
+  },
+  {
+   "key": "deep_ocean",
+   "name": "Deep Ocean",
+   "category": "water",
+   "grass_color": "#8eb971",
+   "foliage_color": "#71a74d",
+   "surface": "gravel",
+   "filler": "gravel",
+   "underwater": "gravel",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "ocean_deep",
+   "mobs": [
+    "fish",
+    "squid",
+    "guardian_like"
+   ]
+  },
+  {
+   "key": "warm_ocean",
+   "name": "Warm Ocean",
+   "category": "water",
+   "grass_color": "#8eb971",
+   "foliage_color": "#71a74d",
+   "surface": "sand",
+   "filler": "sand",
+   "underwater": "sand",
+   "temperature": 1.0,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "ocean",
+   "mobs": [
+    "tropical_fish",
+    "turtle"
+   ]
+  },
+  {
+   "key": "coral_reef",
+   "name": "Coral Reef",
+   "category": "water",
+   "grass_color": "#8eb971",
+   "foliage_color": "#71a74d",
+   "surface": "sand",
+   "filler": "sand",
+   "underwater": "sand",
+   "temperature": 1.0,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [
+    "coral"
+   ],
+   "ore_bonus": {},
+   "ambience": "ocean",
+   "mobs": [
+    "tropical_fish",
+    "turtle",
+    "dolphin"
+   ]
+  },
+  {
+   "key": "river",
+   "name": "River",
+   "category": "water",
+   "grass_color": "#79c05a",
+   "foliage_color": "#59ae30",
+   "surface": "sand",
+   "filler": "sand",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "river",
+   "mobs": [
+    "fish",
+    "salmon"
+   ]
+  },
+  {
+   "key": "frozen_river",
+   "name": "Frozen River",
+   "category": "water",
+   "grass_color": "#80b497",
+   "foliage_color": "#60a17b",
+   "surface": "gravel",
+   "filler": "gravel",
+   "underwater": "gravel",
+   "temperature": 0.0,
+   "weather": "snow",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [
+    "ice_surface"
+   ],
+   "ore_bonus": {},
+   "ambience": "wind",
+   "mobs": [
+    "fish"
+   ]
+  },
+  {
+   "key": "lakes",
+   "name": "Lakes",
+   "category": "water",
+   "grass_color": "#79c05a",
+   "foliage_color": "#59ae30",
+   "surface": "sand",
+   "filler": "dirt",
+   "underwater": "clay",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [
+    [
+     "oak",
+     1
+    ]
+   ],
+   "tree_density": 0.5,
+   "plants": [
+    [
+     "tall_grass",
+     0.1
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "river",
+   "mobs": [
+    "fish",
+    "frog"
+   ]
+  },
+  {
+   "key": "beach",
+   "name": "Beach",
+   "category": "temperate",
+   "grass_color": "#79c05a",
+   "foliage_color": "#59ae30",
+   "surface": "sand",
+   "filler": "sand",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "ocean",
+   "mobs": [
+    "turtle"
+   ]
+  },
+  {
+   "key": "snowy_beach",
+   "name": "Snowy Beach",
+   "category": "cold",
+   "grass_color": "#80b497",
+   "foliage_color": "#60a17b",
+   "surface": "snow",
+   "filler": "sand",
+   "underwater": "sand",
+   "temperature": 0.0,
+   "weather": "snow",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "wind",
+   "mobs": []
+  },
+  {
+   "key": "mountains",
+   "name": "Mountains",
+   "category": "mountain",
+   "grass_color": "#8ab689",
+   "foliage_color": "#6da36b",
+   "surface": "grass",
+   "filler": "stone",
+   "underwater": "sand",
+   "temperature": 0.2,
+   "weather": "rain",
+   "trees": [
+    [
+     "spruce",
+     2
+    ],
+    [
+     "oak",
+     1
+    ]
+   ],
+   "tree_density": 0.8,
+   "plants": [
+    [
+     "tall_grass",
+     0.05
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {
+    "emerald_ore": 4
+   },
+   "ambience": "wind",
+   "mobs": [
+    "goat",
+    "llama"
+   ]
+  },
+  {
+   "key": "meadow",
+   "name": "Meadow",
+   "category": "mountain",
+   "grass_color": "#83bb6d",
+   "foliage_color": "#63a948",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [
+    [
+     "birch",
+     1
+    ],
+    [
+     "oak",
+     1
+    ]
+   ],
+   "tree_density": 0.12,
+   "plants": [
+    [
+     "tall_grass",
+     0.3
+    ],
+    [
+     "blue_flower",
+     0.04
+    ],
+    [
+     "white_flower",
+     0.04
+    ],
+    [
+     "yellow_flower",
+     0.04
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "breeze",
+   "mobs": [
+    "bee",
+    "rabbit",
+    "donkey"
+   ]
+  },
+  {
+   "key": "stony_peaks",
+   "name": "Stony Peaks",
+   "category": "mountain",
+   "grass_color": "#9abe4b",
+   "foliage_color": "#82ac1e",
+   "surface": "stone",
+   "filler": "stone",
+   "underwater": "sand",
+   "temperature": 1.0,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [
+    "calcite_streaks"
+   ],
+   "ore_bonus": {
+    "emerald_ore": 4
+   },
+   "ambience": "wind",
+   "mobs": [
+    "goat"
+   ]
+  },
+  {
+   "key": "jagged_peaks",
+   "name": "Jagged Peaks",
+   "category": "mountain",
+   "grass_color": "#80b497",
+   "foliage_color": "#60a17b",
+   "surface": "snow",
+   "filler": "stone",
+   "underwater": "sand",
+   "temperature": -0.7,
+   "weather": "snow",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [
+    "packed_ice_caps"
+   ],
+   "ore_bonus": {
+    "emerald_ore": 5
+   },
+   "ambience": "wind",
+   "mobs": [
+    "goat"
+   ]
+  },
+  {
+   "key": "mushroom_island",
+   "name": "Mushroom Island",
+   "category": "special",
+   "grass_color": "#55c93f",
+   "foliage_color": "#2bbb0f",
+   "surface": "mycelium",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.9,
+   "weather": "rain",
+   "trees": [
+    [
+     "red_mushroom_giant",
+     1
+    ],
+    [
+     "brown_mushroom_giant",
+     1
+    ]
+   ],
+   "tree_density": 1.5,
+   "plants": [
+    [
+     "red_mushroom",
+     0.03
+    ],
+    [
+     "brown_mushroom",
+     0.03
+    ]
+   ],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "calm",
+   "mobs": [
+    "mooshroom_like"
+   ]
+  },
+  {
+   "key": "volcanic",
+   "name": "Volcanic",
+   "category": "special",
+   "grass_color": "#7a7a5a",
+   "foliage_color": "#6a6a4a",
+   "surface": "basalt",
+   "filler": "basalt",
+   "underwater": "basalt",
+   "temperature": 2.0,
+   "weather": "ash",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [
+    "lava_pools",
+    "magma_vents",
+    "obsidian_patches"
+   ],
+   "ore_bonus": {},
+   "ambience": "volcano",
+   "mobs": [
+    "magma_cube_like"
+   ]
+  },
+  {
+   "key": "ancient_forest",
+   "name": "Ancient Forest",
+   "category": "special",
+   "grass_color": "#4f8a3a",
+   "foliage_color": "#357a22",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.6,
+   "weather": "rain",
+   "trees": [
+    [
+     "giant_oak",
+     3
+    ],
+    [
+     "oak",
+     1
+    ],
+    [
+     "boulder",
+     0.6
+    ]
+   ],
+   "tree_density": 4,
+   "plants": [
+    [
+     "fern",
+     0.12
+    ],
+    [
+     "tall_grass",
+     0.08
+    ]
+   ],
+   "features": [
+    "moss_patches"
+   ],
+   "ore_bonus": {},
+   "ambience": "forest_ancient",
+   "mobs": [
+    "wolf",
+    "fox",
+    "deer_like"
+   ]
+  },
+  {
+   "key": "caves",
+   "name": "Caves",
+   "category": "underground",
+   "grass_color": "#79c05a",
+   "foliage_color": "#59ae30",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "cave",
+   "mobs": [
+    "zombie",
+    "skeleton",
+    "spider",
+    "bat"
+   ]
+  },
+  {
+   "key": "crystal_caves",
+   "name": "Crystal Caves",
+   "category": "underground",
+   "grass_color": "#79c05a",
+   "foliage_color": "#59ae30",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "cave_crystal",
+   "mobs": [
+    "bat"
+   ]
+  },
+  {
+   "key": "lava_caves",
+   "name": "Lava Caves",
+   "category": "underground",
+   "grass_color": "#79c05a",
+   "foliage_color": "#59ae30",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "cave_lava",
+   "mobs": [
+    "magma_cube_like"
+   ]
+  },
+  {
+   "key": "deep_dark",
+   "name": "Deep Dark",
+   "category": "underground",
+   "grass_color": "#79c05a",
+   "foliage_color": "#59ae30",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "cave_deep",
+   "mobs": [
+    "warden_like"
+   ]
+  },
+  {
+   "key": "mossy_caves",
+   "name": "Mossy Caves",
+   "category": "underground",
+   "grass_color": "#79c05a",
+   "foliage_color": "#59ae30",
+   "surface": "grass",
+   "filler": "dirt",
+   "underwater": "sand",
+   "temperature": 0.5,
+   "weather": "rain",
+   "trees": [],
+   "tree_density": 0,
+   "plants": [],
+   "features": [],
+   "ore_bonus": {},
+   "ambience": "cave_lush",
+   "mobs": [
+    "axolotl_like",
+    "bat"
+   ]
+  }
+ ]
+}

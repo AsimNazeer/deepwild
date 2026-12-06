@@ -69,9 +69,125 @@ static func make(tex_name: String, spec: Dictionary) -> Image:
 			_frame(img, second)
 			for x in range(3, 13):
 				img.set_pixel(x, 5, second)
+		"tuft":
+			_clear(img)
+			_tuft(img, rng, base, v)
+		"flower":
+			_clear(img)
+			_flower(img, rng, base, second)
+		"mushroom_plant":
+			_clear(img)
+			_mushroom_plant(img, base, second)
+		"bamboo":
+			_clear(img)
+			_bamboo(img, rng, base, second)
+		"spots":
+			_noise(img, rng, base, v)
+			_spots(img, rng, second)
+		"bands":
+			_bands(img, rng, base, second, v)
+		"crystal":
+			_crystal(img, rng, base, second)
+		"snowy_side":
+			_noise(img, rng, base, v)
+			_grass_top_band(img, rng, second)
+		"cactus_side":
+			_noise(img, rng, base, v)
+			for y in SIZE:
+				for x in [1, 5, 10, 14]:
+					img.set_pixel(x, y, _shade(base, 0.7))
+				if y % 4 == 1:
+					img.set_pixel(3 + (y % 8), y, second)
+		"vines":
+			_noise(img, rng, base, v)
+			_holes(img, rng, float(spec.get("density", 0.55)))
 		_:
 			_noise(img, rng, base, v)
 	return img
+
+
+static func _clear(img: Image) -> void:
+	img.fill(Color(0, 0, 0, 0))
+
+
+static func _tuft(img: Image, rng: RandomNumberGenerator, base: Color, v: float) -> void:
+	for blade in 9:
+		var x := rng.randi_range(1, 14)
+		var h := rng.randi_range(5, 13)
+		var lean := rng.randf_range(-0.25, 0.25)
+		for i in h:
+			var px := clampi(int(x + lean * i), 0, SIZE - 1)
+			var c := _shade(base, 0.75 + 0.4 * float(i) / h + rng.randf_range(-v, v))
+			c.a = 1.0
+			img.set_pixel(px, SIZE - 1 - i, c)
+
+
+static func _flower(img: Image, rng: RandomNumberGenerator, petal: Color, stem: Color) -> void:
+	for y in range(7, SIZE):
+		img.set_pixel(7, y, stem)
+	img.set_pixel(6, 11, stem)
+	img.set_pixel(8, 12, stem)
+	img.set_pixel(5, 10, stem)
+	var center := Vector2i(7, 5)
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			if absi(dx) + absi(dy) <= 3 and not (absi(dx) == 2 and absi(dy) == 2):
+				img.set_pixel(center.x + dx, center.y + dy, _shade(petal, rng.randf_range(0.85, 1.1)))
+	img.set_pixel(center.x, center.y, Color(0.95, 0.85, 0.3))
+
+
+static func _mushroom_plant(img: Image, cap: Color, stem: Color) -> void:
+	for y in range(9, 15):
+		img.set_pixel(7, y, stem)
+		img.set_pixel(8, y, stem)
+	for y in range(5, 9):
+		var w := 2 + (y - 5)
+		for x in range(8 - w, 8 + w):
+			img.set_pixel(x, y, _shade(cap, 1.0 - (y - 5) * 0.06))
+
+
+static func _bamboo(img: Image, rng: RandomNumberGenerator, base: Color, node: Color) -> void:
+	for y in SIZE:
+		for x in range(6, 10):
+			var c := _shade(base, (1.1 if x == 6 else 0.9) + rng.randf_range(-0.05, 0.05))
+			if y % 8 == 0:
+				c = node
+			c.a = 1.0
+			img.set_pixel(x, y, c)
+	for i in 3:
+		img.set_pixel(10 + i, 3 + i, base)
+		img.set_pixel(5 - i, 11 - i, base)
+
+
+static func _spots(img: Image, rng: RandomNumberGenerator, col: Color) -> void:
+	for i in 5:
+		var cx := rng.randi_range(1, 13)
+		var cy := rng.randi_range(1, 13)
+		for dy in 2:
+			for dx in 2:
+				img.set_pixel(cx + dx, cy + dy, col)
+
+
+static func _bands(img: Image, rng: RandomNumberGenerator, base: Color, second: Color, v: float) -> void:
+	for y in SIZE:
+		var f := 1.0 + (0.08 if (y / 3) % 2 == 0 else -0.05)
+		for x in SIZE:
+			var c := _shade(base, f + rng.randf_range(-v, v))
+			if y == 0 or y == SIZE - 1:
+				c = second
+			c.a = 1.0
+			img.set_pixel(x, y, c)
+
+
+static func _crystal(img: Image, rng: RandomNumberGenerator, base: Color, light: Color) -> void:
+	for y in SIZE:
+		for x in SIZE:
+			var d := absf(x - 7.5) + absf(y - 7.5)
+			var c := _shade(base, 0.7 + 0.5 * (1.0 - d / 15.0) + rng.randf_range(-0.08, 0.08))
+			if (x + y) % 7 == 0 or (x - y + 16) % 9 == 0:
+				c = light
+			c.a = 1.0
+			img.set_pixel(x, y, c)
 
 
 static func _shade(c: Color, f: float) -> Color:

@@ -26,10 +26,16 @@ static var solid_tbl := PackedByteArray()
 static var cull_self_tbl := PackedByteArray()
 ## face_tex[id * 6 + face] = texture array layer
 static var face_tex := PackedInt32Array()
+static var tint_tbl := PackedByteArray()
+static var surface_tbl := PackedByteArray()
+static var replace_tbl := PackedByteArray()
 
 # Frequently used ids (filled after load).
 static var AIR := 0
 static var WATER := 0
+static var LAVA := 0
+## Default tints used for item icons and dropped items (plains colours).
+const ICON_TINT := [Color(1, 1, 1), Color("79c05a"), Color("59ae30")]
 
 
 static func init(path: String = DEFAULT_PATH) -> void:
@@ -50,6 +56,7 @@ static func init(path: String = DEFAULT_PATH) -> void:
 	_build_tables()
 	AIR = id_of("air")
 	WATER = id_of("water")
+	LAVA = id_of("lava")
 	initialized = true
 
 
@@ -62,9 +69,10 @@ static func _register(b: Dictionary) -> void:
 		"none": d.render = BlockDef.Render.NONE
 		"cutout": d.render = BlockDef.Render.CUTOUT
 		"liquid": d.render = BlockDef.Render.LIQUID
+		"cross": d.render = BlockDef.Render.CROSS
 		_: d.render = BlockDef.Render.CUBE
 	var is_cube := d.render == BlockDef.Render.CUBE
-	d.solid = bool(b.get("solid", d.render == BlockDef.Render.CUBE or d.render == BlockDef.Render.CUTOUT))
+	d.solid = bool(b.get("solid", is_cube or d.render == BlockDef.Render.CUTOUT))
 	d.opaque = bool(b.get("opaque", is_cube))
 	d.cull_self = bool(b.get("cull_self", not is_cube))
 	d.targetable = bool(b.get("targetable", d.render != BlockDef.Render.NONE and d.render != BlockDef.Render.LIQUID))
@@ -76,7 +84,13 @@ static func _register(b: Dictionary) -> void:
 	d.drop_count = int(b.get("drop_count", 1))
 	d.light = int(b.get("light", 0))
 	d.sound = String(b.get("sound", "stone"))
-	d.has_item = bool(b.get("item", d.render == BlockDef.Render.CUBE or d.render == BlockDef.Render.CUTOUT))
+	d.has_item = bool(b.get("item", d.render != BlockDef.Render.NONE and d.render != BlockDef.Render.LIQUID))
+	match String(b.get("tint", "")):
+		"grass": d.tint = BlockDef.Tint.GRASS
+		"foliage": d.tint = BlockDef.Tint.FOLIAGE
+	match d.render:
+		BlockDef.Render.CUTOUT, BlockDef.Render.CROSS: d.surface = 1
+		BlockDef.Render.LIQUID: d.surface = 3 if String(b.get("surface", "")) == "lava" else 2
 	var all_tex := String(b.get("tex", d.key))
 	var side := String(b.get("tex_side", all_tex))
 	var top := String(b.get("tex_top", all_tex))
@@ -125,13 +139,23 @@ static func _build_tables() -> void:
 	solid_tbl.resize(n)
 	cull_self_tbl.resize(n)
 	face_tex.resize(n * 6)
+	tint_tbl.resize(n)
+	surface_tbl.resize(n)
+	replace_tbl.resize(n)
 	for d in defs:
 		render_tbl[d.id] = d.render
 		opaque_tbl[d.id] = 1 if d.opaque else 0
 		solid_tbl[d.id] = 1 if d.solid else 0
 		cull_self_tbl[d.id] = 1 if d.cull_self else 0
+		tint_tbl[d.id] = d.tint
+		surface_tbl[d.id] = d.surface
+		replace_tbl[d.id] = 1 if d.replaceable else 0
 		for face in 6:
 			face_tex[d.id * 6 + face] = d.tex_layers[face]
+
+
+static func is_liquid(id: int) -> bool:
+	return render_tbl[id] == BlockDef.Render.LIQUID
 
 
 static func id_of(key: String) -> int:

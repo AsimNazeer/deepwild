@@ -181,6 +181,32 @@ func _run() -> void:
 	await _wait(1.5)
 	await _shot("06_aerial")
 
+	# --- flowing liquids: a stepped stone fountain with water and lava
+	var fz := Vector3i(base.x + 24, base.y + 14, base.z)
+	var stone_id := BlockRegistry.id_of("stone")
+	for x in range(-9, 10):
+		for z in range(-9, 10):
+			for y in range(0, 12):
+				w.set_block(fz.x + x, fz.y + y, fz.z + z, 0)
+			w.set_block(fz.x + x, fz.y - 1, fz.z + z, stone_id)
+	for y in range(0, 4):
+		w.set_block(fz.x, fz.y + y, fz.z, stone_id)
+	w.set_block(fz.x, fz.y + 4, fz.z, BlockRegistry.WATER)
+	w.set_block(fz.x + 6, fz.y, fz.z - 6, BlockRegistry.LAVA)
+	await _wait(6.0)
+	var wet := 0
+	for x in range(-9, 10):
+		for z in range(-9, 10):
+			if w.get_block(fz.x + x, fz.y, fz.z + z) == BlockRegistry.WATER:
+				wet += 1
+	_check(wet > 40, "water flowed across the platform (%d wet cells)" % wet)
+	_check(w.get_block(fz.x + 8, fz.y, fz.z - 6) == BlockRegistry.LAVA or w.get_block(fz.x + 7, fz.y, fz.z - 6) != 0, "lava spread")
+	_place_camera(p, w, Vector3(fz.x + 0.5, fz.y + 6.0, fz.z + 14.5))
+	p.yaw = 0.0
+	p.pitch = -0.45
+	await _wait(1.0)
+	await _shot("06b_flowing_water")
+
 	# --- underground: carve a cavity and look at the exposed rock and ores
 	var c := Vector3i(feet.x, 24, feet.z)
 	for x in range(-6, 7):

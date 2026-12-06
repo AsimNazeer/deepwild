@@ -33,10 +33,20 @@ func _ready() -> void:
 	var it := ItemRegistry.get_item(stack.key)
 	var mat := StandardMaterial3D.new()
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	if it != null and it.block_id >= 0:
+	if it != null and it.block_id >= 0 and BlockRegistry.render_tbl[it.block_id] != BlockDef.Render.CROSS:
 		mat.albedo_texture = MeshUtil.block_side_texture(it.block_id)
 		mat.alpha_scissor_threshold = 0.5
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	elif it != null:
+		# Flat items (plants, buckets, tools) are shown as a thin icon card.
+		var q := QuadMesh.new()
+		q.size = Vector2(1.6, 1.6)
+		_mesh.mesh = q
+		_mesh.position = Vector3(0.0, 0.2, 0.0)
+		mat.albedo_texture = ItemRegistry.get_icon(stack.key)
+		mat.alpha_scissor_threshold = 0.5
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mesh.material_override = mat
 	var pivot := Node3D.new()
 	pivot.name = "Pivot"

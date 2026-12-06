@@ -270,7 +270,11 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 	else:
 		mine_progress = 0.0
 		mine_block = Vector3i(0, -999, 0)
-	if inp.get("use", false) and target != null:
+	var held := _selected_item_def()
+	if held != null and held.bucket != "":
+		if inp.get("use_pressed", false):
+			use_bucket()
+	elif inp.get("use", false) and target != null:
 		if inp.get("use_pressed", false) or _place_timer <= 0.0:
 			if place_block_at_target():
 				_place_timer = PLACE_REPEAT
@@ -350,6 +354,58 @@ func place_block_at_target() -> bool:
 	if not is_creative():
 		inventory.remove_from_slot(inventory.selected, 1)
 	return true
+
+
+## Empty bucket: scoops a liquid source. Filled bucket: pours a source.
+func use_bucket() -> bool:
+	var it := _selected_item_def()
+	if it == null or it.bucket == "":
+		return false
+	var reach := REACH_CREATIVE if is_creative() else REACH_SURVIVAL
+	if it.bucket == "empty":
+		var hit := VoxelRaycast.cast(world, eye_position(), look_direction(), reach, true)
+		if hit == null or not BlockRegistry.is_liquid(hit.id):
+			return false
+		var raw := world.get_raw(hit.block.x, hit.block.y, hit.block.z)
+		if raw < 0 or not FluidSim.is_source(raw):
+			return false
+		var filled := "lava_bucket" if hit.id == BlockRegistry.LAVA else "water_bucket"
+		world.set_block(hit.block.x, hit.block.y, hit.block.z, BlockRegistry.AIR)
+		if not is_creative():
+			_swap_selected(filled)
+		return true
+	if target == null:
+		return false
+	var liquid := BlockRegistry.id_of(it.bucket)
+	var p := target.block
+	if not BlockRegistry.get_def(target.id).replaceable:
+		p = target.block + target.normal
+	var existing := world.get_raw(p.x, p.y, p.z)
+	if existing < 0 or p.y < 0 or p.y >= VC.WORLD_HEIGHT:
+		return false
+	var eid := existing & 0xFFFF
+	if eid == liquid and FluidSim.is_source(existing):
+		return false
+	if not BlockRegistry.get_def(eid).replaceable:
+		return false
+	if not world.set_block(p.x, p.y, p.z, liquid):
+		return false
+	blocks_placed += 1
+	if not is_creative():
+		_swap_selected("bucket")
+	return true
+
+
+## Replaces one item of the selected stack with `key` (bucket fill/empty).
+func _swap_selected(key: String) -> void:
+	var s := inventory.get_selected()
+	if s != null and s.count == 1:
+		inventory.set_slot(inventory.selected, ItemStack.new(key, 1))
+		return
+	inventory.remove_from_slot(inventory.selected, 1)
+	var left := inventory.add_item(key, 1)
+	if left > 0 and drops_root != null:
+		DroppedItem.spawn(drops_root, world, eye_position(), ItemStack.new(key, 1), look_direction() * 3.0)
 
 
 func _pick_block() -> void:

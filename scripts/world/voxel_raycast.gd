@@ -10,7 +10,9 @@ class Hit:
 	var distance := 0.0
 
 
-static func cast(world, origin: Vector3, dir: Vector3, max_dist: float) -> Hit:
+## With `hit_liquids`, liquid source blocks are returned too (bucket filling);
+## flowing liquid is passed through. Needs world.get_raw().
+static func cast(world, origin: Vector3, dir: Vector3, max_dist: float, hit_liquids: bool = false) -> Hit:
 	dir = dir.normalized()
 	if dir == Vector3.ZERO:
 		return null
@@ -30,7 +32,8 @@ static func cast(world, origin: Vector3, dir: Vector3, max_dist: float) -> Hit:
 		var id: int = world.get_block(pos.x, pos.y, pos.z)
 		if id > 0:
 			var d := BlockRegistry.get_def(id)
-			if d.targetable:
+			if d.targetable or (hit_liquids and d.render == BlockDef.Render.LIQUID \
+					and FluidSim.is_source(world.get_raw(pos.x, pos.y, pos.z))):
 				var h := Hit.new()
 				h.block = pos
 				h.normal = normal
