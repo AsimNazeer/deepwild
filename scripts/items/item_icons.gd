@@ -66,6 +66,17 @@ static func draw(img: Image, shape: String, c: Color, c2: Color) -> bool:
 			_line(img, Vector2(13, 19), Vector2(25, 7), 0, hi, hi)
 			_line(img, Vector2(7, 19), Vector2(13, 25), 1, Color("4a3622"), Color("2a1e12"))
 			_line(img, Vector2(5, 27), Vector2(10, 22), 1, c2, c2.darkened(0.4))
+		"striker":
+			# Iron ring with a coal spark stone.
+			for i in 40:
+				var a := lerpf(PI * 0.3, PI * 1.9, float(i) / 39.0)
+				var p := Vector2(13, 17) + Vector2(cos(a), sin(a)) * 8.0
+				_put(img, int(p.x), int(p.y), c)
+				_put(img, int(p.x) + 1, int(p.y), dark)
+			_blob(img, Vector2(23, 10), 4.5, Color("2c2c30"), Color("5a5a60"), 3)
+			_put(img, 18, 13, Color("ffd27a"))
+			_put(img, 19, 12, Color("ffb040"))
+			_put(img, 17, 12, Color("ffe8a0"))
 		"helmet":
 			for y in range(7, 22):
 				for x in range(6, 26):

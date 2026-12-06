@@ -24,6 +24,9 @@ var _rd_label: Label
 var _last_selected := -1
 var _hotbar: PanelContainer
 var status: StatusBars
+var _travel_label: Label
+var _travel_row: HBoxContainer
+var _rift_overlay: ColorRect
 var _hurt_overlay: ColorRect
 var _death: Control
 var _death_msg: Label
@@ -256,8 +259,10 @@ func _build_pause() -> void:
 		if spec[0] == "":
 			_diff_button = b
 	_update_diff_button()
-	v.add_child(UiStyle.label("Travel (testing, until portals arrive)", 14, UiStyle.TEXT_DIM))
+	_travel_label = UiStyle.label("Travel (creative only; in survival build a rift)", 14, UiStyle.TEXT_DIM)
+	v.add_child(_travel_label)
 	var trow := HBoxContainer.new()
+	_travel_row = trow
 	trow.add_theme_constant_override("separation", 6)
 	v.add_child(trow)
 	for dname in WorldGen.DIMENSIONS:
@@ -329,6 +334,8 @@ func _on_station_opened(kind: String, pos: Vector3i) -> void:
 	_open_overlay(inventory_screen)
 	if kind == "furnace":
 		inventory_screen.open(InventoryScreen.Station.FURNACE, game.furnaces.get_furnace(pos))
+	elif kind == "chest":
+		inventory_screen.open(InventoryScreen.Station.CHEST, null, game.chests.get_chest(pos))
 	else:
 		inventory_screen.open(InventoryScreen.Station.TABLE)
 
@@ -420,6 +427,17 @@ func _process(dt: float) -> void:
 	status.visible = not player.is_creative()
 	var hr := _hotbar.get_rect()
 	status.position = Vector2(hr.position.x + 4.0, hr.position.y - 44.0)
+	_travel_label.visible = player.is_creative()
+	_travel_row.visible = player.is_creative()
+	if _rift_overlay == null:
+		_rift_overlay = ColorRect.new()
+		_rift_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_rift_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_rift_overlay.color = Color(0.55, 0.25, 0.85, 0.0)
+		add_child(_rift_overlay)
+		move_child(_rift_overlay, 0)
+	var rt: float = game.get("rift_timer") if game.get("rift_timer") != null else 0.0
+	_rift_overlay.color.a = clampf(rt / Rifts.TRAVEL_TIME, 0.0, 1.0) * 0.6
 	status.span = hr.size.x - 8.0
 	_hurt_overlay.color.a = maxf(0.0, _hurt_overlay.color.a - dt * 0.8)
 	_mine_bar.visible = player.mine_progress > 0.0 or player.eat_progress > 0.0

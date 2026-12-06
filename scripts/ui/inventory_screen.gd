@@ -12,7 +12,7 @@ extends Control
 
 signal closed
 
-enum Station { CRAFT, TABLE, FURNACE }
+enum Station { CRAFT, TABLE, FURNACE, CHEST }
 
 const ARMOR_NAMES := ["Head", "Body", "Legs", "Feet"]
 
@@ -21,6 +21,9 @@ var inv: Inventory
 var held: ItemStack
 var station := Station.CRAFT
 var furnace: Furnace
+var chest: Chest
+var _chest_box: VBoxContainer
+var _chest_slots: Array[ItemSlot] = []
 ## Crafting grid contents (ItemStack or null), size*size cells.
 var grid: Array = []
 var grid_size := 2
@@ -200,6 +203,18 @@ func _build_station(row: HBoxContainer) -> void:
 	_f_slots[2] = _new_slot("furnace", Furnace.OUTPUT)
 	_f_slots[2].size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fr.add_child(_f_slots[2])
+	_chest_box = VBoxContainer.new()
+	v.add_child(_chest_box)
+	var cg := GridContainer.new()
+	cg.columns = 9
+	cg.add_theme_constant_override("h_separation", 4)
+	cg.add_theme_constant_override("v_separation", 4)
+	_chest_box.add_child(cg)
+	for i in Chest.SIZE:
+		var cs := _new_slot("chest", i)
+		_chest_slots.append(cs)
+		cg.add_child(cs)
+	_chest_box.add_child(UiStyle.label("Shift+click moves stacks between the chest and your inventory.", 13, UiStyle.TEXT_DIM))
 	var hint := UiStyle.label("Top: what to cook or smelt (ore, sand, raw food).\nBottom: fuel (coal, charcoal, wood, sticks).\nThe furnace keeps working when you close this.", 13, UiStyle.TEXT_DIM)
 	_furnace_box.add_child(hint)
 
@@ -245,12 +260,15 @@ func _new_slot(role: String, i: int) -> ItemSlot:
 # ------------------------------------------------------------------ open / close
 
 ## Opens the screen. `which` picks the station; `f` is the furnace to show.
-func open(which: int = Station.CRAFT, f: Furnace = null) -> void:
+func open(which: int = Station.CRAFT, f: Furnace = null, box: Chest = null) -> void:
 	_return_grid()
 	station = which
 	furnace = f if which == Station.FURNACE else null
+	chest = box if which == Station.CHEST else null
 	if furnace != null and not furnace.changed.is_connected(_refresh):
 		furnace.changed.connect(_refresh)
+	if chest != null and not chest.changed.is_connected(_refresh):
+		chest.changed.connect(_refresh)
 	grid_size = 3 if which == Station.TABLE else 2
 	grid.clear()
 	grid.resize(grid_size * grid_size)
@@ -262,9 +280,10 @@ func open(which: int = Station.CRAFT, f: Furnace = null) -> void:
 		var s := _new_slot("grid", i)
 		_grid_slots.append(s)
 		_grid_box.add_child(s)
-	_craft_box.visible = which != Station.FURNACE
+	_craft_box.visible = which == Station.CRAFT or which == Station.TABLE
 	_furnace_box.visible = which == Station.FURNACE
-	_station_title.text = ["Crafting", "Crafting Table", "Furnace"][which]
+	_chest_box.visible = which == Station.CHEST
+	_station_title.text = ["Crafting", "Crafting Table", "Furnace", "Chest"][which]
 	visible = true
 	_palette_panel.visible = player.is_creative()
 	if player.is_creative():
@@ -280,6 +299,9 @@ func close() -> void:
 	if furnace != null and furnace.changed.is_connected(_refresh):
 		furnace.changed.disconnect(_refresh)
 	furnace = null
+	if chest != null and chest.changed.is_connected(_refresh):
+		chest.changed.disconnect(_refresh)
+	chest = null
 	_search.release_focus()
 	visible = false
 	closed.emit()
@@ -314,6 +336,7 @@ func _stack_of(slot: ItemSlot) -> ItemStack:
 		"armor": return inv.armor[slot.index]
 		"grid": return grid[slot.index]
 		"furnace": return furnace.get_slot(slot.index) if furnace != null else null
+		"chest": return chest.get_slot(slot.index) if chest != null else null
 		"craft_out":
 			var r := current_recipe()
 			return ItemStack.new(r.output, r.count) if r != null else null
@@ -330,6 +353,9 @@ func _store(slot: ItemSlot, s: ItemStack) -> void:
 		"furnace":
 			if furnace != null:
 				furnace.slots[slot.index] = s
+		"chest":
+			if chest != null:
+				chest.slots[slot.index] = s
 	inv.changed.emit()
 
 
@@ -357,7 +383,7 @@ func _limit(slot: ItemSlot, s: ItemStack) -> int:
 
 ## The recipe matching the crafting grid, or null.
 func current_recipe() -> Recipes.Recipe:
-	if station == Station.FURNACE or grid.is_empty():
+	if station == Station.FURNACE or station == Station.CHEST or grid.is_empty():
 		return null
 	var keys: Array = []
 	for s in grid:
@@ -397,7 +423,10 @@ func _refresh() -> void:
 	if furnace != null:
 		for i in 3:
 			_f_slots[i].set_stack(furnace.get_slot(i))
-	if station != Station.FURNACE:
+	if chest != null:
+		for i in Chest.SIZE:
+			_chest_slots[i].set_stack(chest.get_slot(i))
+	if station == Station.CRAFT or station == Station.TABLE:
 		_fill_recipes()
 	_update_held()
 
@@ -596,6 +625,14 @@ func _quick_move(slot: ItemSlot) -> void:
 	if it != null and it.is_armor() and inv.armor[it.armor_slot] == null:
 		inv.armor[it.armor_slot] = s
 		_store(slot, null)
+		return
+	if chest != null:
+		var left_c := chest.add_item(s.key, s.count, s.meta)
+		if left_c > 0:
+			s.count = left_c
+			_store(slot, s)
+		else:
+			_store(slot, null)
 		return
 	if furnace != null:
 		var target := -1

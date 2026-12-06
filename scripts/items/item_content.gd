@@ -111,6 +111,16 @@ static func register_all() -> void:
 		it.icon_shape = f[3]
 		it.icon_color = Color(f[4])
 		ItemRegistry.register(it)
+	var st := ItemDef.new()
+	st.key = "rift_striker"
+	st.display_name = "Rift Striker"
+	st.kind = ItemDef.Kind.TOOL
+	st.max_stack = 1
+	st.tool_type = "striker"
+	st.durability = 64
+	st.icon_shape = "striker"
+	st.icon_color = Color("d8d8dc")
+	ItemRegistry.register(st)
 	for k in EDIBLE_DROPS:
 		var it := ItemRegistry.get_item(k)
 		if it != null:

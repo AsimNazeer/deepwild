@@ -12,7 +12,8 @@ signal item_picked(key: String, count: int)
 signal died(message: String)
 signal respawned
 signal hurt(amount: int, cause: String)
-## Use on a Crafting Table or Furnace: kind is "workbench" or "furnace".
+## Use on a Crafting Table, Furnace or Chest: kind is "workbench",
+## "furnace" or "chest".
 signal station_opened(kind: String, pos: Vector3i)
 ## Short messages for the HUD ("Your Iron Pickaxe broke", "Ate an Apple").
 signal notice(text: String)
@@ -376,11 +377,20 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 	var held := _selected_item_def()
 	if inp.get("use_pressed", false) and target != null and not inp.get("sneak", false):
 		var tkey := BlockRegistry.get_def(target.id).key
-		if tkey == "workbench" or tkey == "furnace" or tkey == "lit_furnace":
-			station_opened.emit("workbench" if tkey == "workbench" else "furnace", target.block)
+		if tkey in ["workbench", "furnace", "lit_furnace", "chest"]:
+			station_opened.emit("furnace" if tkey == "lit_furnace" else tkey, target.block)
 			eat_progress = 0.0
 			_update_selection_box()
 			return
+	if held != null and held.key == "rift_striker" and inp.get("use_pressed", false) and target != null:
+		var dest := Rifts.try_light(world, target.block, target.normal)
+		if dest != "":
+			use_selected_tool(1)
+			notice.emit("A rift to %s opens!" % WorldGen.display_name(dest))
+		else:
+			notice.emit("Use the striker inside a closed frame of Obsidian, Glow Lamps or Dark Bricks")
+		_update_selection_box()
+		return
 	if held != null and held.is_food() and not is_creative() and inp.get("use", false):
 		_eat(dt, held)
 	else:
@@ -482,6 +492,7 @@ func break_block(p: Vector3i) -> bool:
 		return false
 	blocks_broken += 1
 	vitals.add_exhaustion(0.02)
+	Rifts.collapse_near(world, p)
 	var tool := _selected_item_def()
 	if tool != null and tool.is_tool() and def.hardness > 0.0:
 		use_selected_tool(1 if tool.tool_type == def.tool or tool.tool_type != "sword" else 2)

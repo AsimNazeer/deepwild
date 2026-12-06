@@ -178,6 +178,54 @@ func _run_phase4() -> void:
 	p.pitch = -0.35
 	await _wait(1.0)
 	await _shot("p4_lit_furnace")
+	# Chest.
+	var cpos := pos + Vector3i(0, 0, 2)
+	g.world.set_block(cpos.x, cpos.y, cpos.z, BlockRegistry.id_of("chest"))
+	g.chests.get_chest(cpos).add_item("diamond", 5)
+	hud._open_overlay(scr)
+	scr.open(InventoryScreen.Station.CHEST, null, g.chests.get_chest(cpos))
+	await _wait(0.5)
+	await _shot("p4_chest")
+	scr.close()
+	# Rift: obsidian frame, light it with a Rift Striker, step in.
+	p.frozen = false
+	var base := Vector3i(floori(p.body.position.x) - 4, floori(p.body.position.y), floori(p.body.position.z) - 3)
+	var obs := BlockRegistry.id_of("obsidian")
+	for x in range(-1, 3):
+		for y in range(-1, 4):
+			for z in range(-1, 2):
+				g.world.set_block(base.x + x, base.y + y, base.z + z, 0)
+			if x == -1 or x == 2 or y == -1 or y == 3:
+				g.world.set_block(base.x + x, base.y + y, base.z, obs)
+	inv.set_slot(0, ItemStack.new("rift_striker", 1))
+	inv.selected = 0
+	p.spawn_at(Vector3(base.x + 0.5, base.y, base.z + 2.6))
+	p.yaw = 0.0
+	p.pitch = -0.5
+	await _wait(0.3)
+	p.target = VoxelRaycast.cast(g.world, p.eye_position(), p.look_direction(), 5.0)
+	var lit := ""
+	if p.target != null:
+		lit = Rifts.try_light(g.world, p.target.block, p.target.normal)
+	if lit == "":
+		lit = Rifts.try_light(g.world, Vector3i(base.x, base.y - 1, base.z), Vector3i(0, 1, 0))
+	_check(lit == "emberdeep", "rift lit to Emberdeep")
+	p.pitch = 0.0
+	await _wait(1.0)
+	await _shot("p4_rift")
+	p.spawn_at(Vector3(base.x + 1.0, base.y, base.z + 0.5))
+	var t0 := Time.get_ticks_msec()
+	while g.dimension != "emberdeep" and Time.get_ticks_msec() - t0 < 20000:
+		await get_tree().process_frame
+	_check(g.dimension == "emberdeep", "stepping into the rift travels to Emberdeep")
+	_check(await _wait_ready(240.0), "arrived in Emberdeep")
+	await _wait(3.0)
+	_check(g.level.get("rift_home", {}).has("emberdeep"), "return rift built on arrival")
+	p.frozen = true
+	p.yaw = -PI / 2.0
+	p.pitch = -0.1
+	await _wait(1.5)
+	await _shot("p4_return_rift")
 	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
 	get_tree().quit(0 if _fail == 0 else 1)
 

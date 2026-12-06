@@ -779,6 +779,37 @@
    "pattern": "noise",
    "base": "#7c7c80",
    "var": 0.05
+  },
+  "chest_side": {
+   "pattern": "chest",
+   "base": "#a87a44",
+   "second": "#5a3e22",
+   "var": 0.06,
+   "third": "#c8c8d0"
+  },
+  "chest_top": {
+   "pattern": "table_top",
+   "base": "#a87a44",
+   "second": "#5a3e22",
+   "var": 0.06
+  },
+  "ember_rift": {
+   "pattern": "rift",
+   "base": "#e8642a",
+   "second": "#ffd27a",
+   "var": 0.1
+  },
+  "sky_rift": {
+   "pattern": "rift",
+   "base": "#5ab4ff",
+   "second": "#e8fbff",
+   "var": 0.1
+  },
+  "hollow_rift": {
+   "pattern": "rift",
+   "base": "#7a3cd8",
+   "second": "#e0c8ff",
+   "var": 0.1
   }
  },
  "blocks": [
@@ -1747,6 +1778,52 @@
    "light": 13,
    "drop": "furnace",
    "item": false
+  },
+  {
+   "key": "chest",
+   "name": "Chest",
+   "tex_side": "chest_side",
+   "tex_top": "chest_top",
+   "tex_bottom": "chest_top",
+   "hardness": 2.5,
+   "tool": "axe",
+   "sound": "wood"
+  },
+  {
+   "key": "ember_rift",
+   "name": "Ember Rift",
+   "render": "cutout",
+   "solid": false,
+   "opaque": false,
+   "targetable": false,
+   "hardness": -1,
+   "item": false,
+   "light": 11,
+   "sound": "glass"
+  },
+  {
+   "key": "sky_rift",
+   "name": "Sky Rift",
+   "render": "cutout",
+   "solid": false,
+   "opaque": false,
+   "targetable": false,
+   "hardness": -1,
+   "item": false,
+   "light": 11,
+   "sound": "glass"
+  },
+  {
+   "key": "hollow_rift",
+   "name": "Hollow Rift",
+   "render": "cutout",
+   "solid": false,
+   "opaque": false,
+   "targetable": false,
+   "hardness": -1,
+   "item": false,
+   "light": 11,
+   "sound": "glass"
   }
  ]
 }

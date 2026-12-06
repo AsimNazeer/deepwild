@@ -13,6 +13,7 @@ var hud: Hud
 var drops: Node3D
 var mobs: MobSpawner
 var furnaces: FurnaceManager
+var chests: ChestManager
 var dimension := "overworld"
 var chunk_storage: WorldStorage
 var env: Environment
@@ -22,6 +23,12 @@ var time_of_day := 0.3         # 0 = midnight, 0.25 sunrise, 0.5 noon
 var time_frozen := false
 var spawn_pending := false
 var _autosave_timer := 0.0
+## Seconds spent standing in a rift; travel happens at Rifts.TRAVEL_TIME.
+var rift_timer := 0.0
+## After arriving you must step out of the rift before it works again.
+var _rift_lock := false
+## Dimension that still needs a return portal once the player has landed.
+var _pending_return := ""
 var _saved_once := false
 
 
@@ -68,12 +75,18 @@ func _ready() -> void:
 	mobs.peaceful = GameState.settings.get("difficulty", "normal") == "peaceful"
 	mobs.dimension = dimension
 	player.vitals.hunger_paused = mobs.peaceful
+	mobs.from_data(level.get("mobs", {}).get(dimension, []))
 
 	furnaces = FurnaceManager.new()
 	furnaces.name = "Furnaces"
 	add_child(furnaces)
 	furnaces.setup(world, drops)
 	furnaces.from_data(level.get("furnaces", {}).get(dimension, {}))
+	chests = ChestManager.new()
+	chests.name = "Chests"
+	add_child(chests)
+	chests.setup(world, drops)
+	chests.from_data(level.get("chests", {}).get(dimension, {}))
 
 	hud = Hud.new()
 	hud.name = "Hud"
@@ -113,7 +126,36 @@ func _begin_spawn_search() -> void:
 	player.frozen = true
 
 
-## Moves the player to another dimension (test travel until portals exist).
+func _update_rifts(delta: float) -> void:
+	if _pending_return != "" and world.is_loaded_at(floori(player.body.position.x), floori(player.body.position.z)):
+		var b := Vector3i(floori(player.body.position.x) + 2, floori(player.body.position.y), floori(player.body.position.z))
+		Rifts.build_portal(world, b, _pending_return)
+		var homes: Dictionary = level.get("rift_home", {})
+		homes[dimension] = [b.x, b.y, b.z]
+		level["rift_home"] = homes
+		_pending_return = ""
+		hud.toast("A rift home stands beside you")
+	var rk := Rifts.rift_at(world, player.body)
+	if rk == "" or player.dead:
+		rift_timer = 0.0
+		_rift_lock = false
+		return
+	if _rift_lock:
+		return
+	rift_timer += delta
+	var need := Rifts.TRAVEL_TIME_CREATIVE if player.is_creative() else Rifts.TRAVEL_TIME
+	if rift_timer >= need:
+		rift_timer = 0.0
+		_rift_lock = true
+		var dest := Rifts.destination(rk, dimension)
+		travel_to(dest)
+		# First visit through a rift: build a way back where you land.
+		var homes2: Dictionary = level.get("rift_home", {})
+		if dest != "overworld" and not homes2.has(dest):
+			_pending_return = dest
+
+
+## Moves the player to another dimension (rifts, or the creative menu).
 func travel_to(dim: String) -> void:
 	if dim == dimension or not WorldGen.DIMENSIONS.has(dim) or spawn_pending:
 		return
@@ -123,6 +165,7 @@ func travel_to(dim: String) -> void:
 	save_game()
 	world.wait_all_tasks()
 	furnaces.furnaces.clear()
+	chests.chests.clear()
 	for m in mobs.get_children():
 		m.queue_free()
 	for d in drops.get_children():
@@ -137,10 +180,13 @@ func travel_to(dim: String) -> void:
 	player.body.world = world
 	player.flying = false
 	player.body.velocity = Vector3.ZERO
-	mobs.world = world
+	mobs.set_world(world)
 	mobs.dimension = dim
+	mobs.from_data(level.get("mobs", {}).get(dim, []))
 	furnaces.world = world
 	furnaces.from_data(level.get("furnaces", {}).get(dim, {}))
+	chests.world = world
+	chests.from_data(level.get("chests", {}).get(dim, {}))
 	hud.world = world
 	_load_spawn_point()
 	var back: Array = dims.get(dim, [])
@@ -238,6 +284,8 @@ func _process(delta: float) -> void:
 	_update_daylight()
 	if spawn_pending:
 		_try_spawn()
+	else:
+		_update_rifts(delta)
 	_autosave_timer += delta
 	if _autosave_timer >= AUTOSAVE_INTERVAL:
 		_autosave_timer = 0.0
@@ -323,6 +371,14 @@ func save_game() -> bool:
 		var fd: Dictionary = level.get("furnaces", {})
 		fd[dimension] = furnaces.to_data()
 		level["furnaces"] = fd
+	if mobs != null:
+		var md: Dictionary = level.get("mobs", {})
+		md[dimension] = mobs.to_data()
+		level["mobs"] = md
+	if chests != null:
+		var cd: Dictionary = level.get("chests", {})
+		cd[dimension] = chests.to_data()
+		level["chests"] = cd
 	level["last_played"] = Time.get_unix_time_from_system()
 	var ok := storage.save_level(level)
 	world.save_modified()

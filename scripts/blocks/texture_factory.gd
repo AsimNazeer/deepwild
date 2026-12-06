@@ -74,6 +74,31 @@ static func make(tex_name: String, spec: Dictionary) -> Image:
 			for x in range(3, 13):
 				img.set_pixel(x, 7, second)
 				img.set_pixel(x, 14, second)
+		"chest":
+			# Plank box with a dark lid seam and a metal latch.
+			_planks(img, rng, base, v)
+			_frame(img, second)
+			for x in range(1, 15):
+				img.set_pixel(x, 5, second)
+			var latch := Color(spec.get("third", "#c8c8d0"))
+			for y in range(4, 8):
+				for x in range(7, 9):
+					img.set_pixel(x, y, latch)
+		"rift":
+			# Swirling energy with see-through gaps (cutout render).
+			var hi := second
+			for y in SIZE:
+				for x in SIZE:
+					var cx := x - 7.5
+					var cy := y - 7.5
+					var a := atan2(cy, cx)
+					var r := sqrt(cx * cx + cy * cy)
+					var w := sin(a * 3.0 + r * 0.9 + rng.randf() * 0.6)
+					if w < -0.55:
+						img.set_pixel(x, y, Color(0, 0, 0, 0))
+					else:
+						var c := base.lerp(hi, clampf((w + 0.2) * 0.8, 0.0, 1.0))
+						img.set_pixel(x, y, Color(c.r, c.g, c.b, 1.0))
 		"table_top":
 			_planks(img, rng, base, v)
 			_frame(img, second)

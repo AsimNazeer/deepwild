@@ -4,8 +4,9 @@ extends Node3D
 ##
 ## Hostiles appear on the surface at night and in dark caves at any time
 ## (24 cap); grazers appear on grass in daylight (12 cap). Hostiles far from
-## the player despawn; anything in an unloaded column is removed. Creatures
-## are not saved with the world yet (planned with entity saving).
+## the player despawn. Grazers are kept: when their area unloads they are
+## stored and come back when it loads again, and all creatures are saved with
+## the world (level.json "mobs" per dimension).
 
 const HOSTILE_CAP := 24
 const PASSIVE_CAP := 12
@@ -25,6 +26,8 @@ var dimension := "overworld"
 var peaceful := false
 var _timer := 0.0
 var _rng := RandomNumberGenerator.new()
+## Stored creatures waiting for their column to load: Vector2i -> [data].
+var stash: Dictionary = {}
 
 
 func setup(p_world: VoxelWorld, p_player: Player, p_drops: Node3D, p_game: Node) -> void:
@@ -34,6 +37,16 @@ func setup(p_world: VoxelWorld, p_player: Player, p_drops: Node3D, p_game: Node)
 	game = p_game
 	_rng.randomize()
 	MobRegistry.init()
+	if world != null and not world.column_loaded.is_connected(_on_column_loaded):
+		world.column_loaded.connect(_on_column_loaded)
+
+
+## Points the spawner at a new world (after travelling).
+func set_world(w: VoxelWorld) -> void:
+	world = w
+	stash.clear()
+	if world != null and not world.column_loaded.is_connected(_on_column_loaded):
+		world.column_loaded.connect(_on_column_loaded)
 
 
 func is_night() -> bool:
@@ -77,6 +90,8 @@ func _despawn() -> void:
 	for m in mobs():
 		var bp: Vector3 = m.body.position
 		if not world.is_loaded_at(floori(bp.x), floori(bp.z)):
+			if not m.def.hostile and not m.vitals.dead:
+				_stash(mob_data(m))
 			m.queue_free()
 			continue
 		if not m.def.hostile:
@@ -138,6 +153,64 @@ func try_spawn() -> Array:
 			continue
 		out.append(spawn(def.key, Vector3(px + 0.5, y + 0.01, pz + 0.5)))
 	return out
+
+
+## Save data for one creature.
+static func mob_data(m: Mob) -> Dictionary:
+	return {"k": m.def.key, "p": [m.body.position.x, m.body.position.y, m.body.position.z],
+			"h": m.vitals.health, "y": m.yaw}
+
+
+func _stash(d: Dictionary) -> void:
+	var p: Array = d["p"]
+	var cc := Vector2i(floori(float(p[0])) >> 4, floori(float(p[2])) >> 4)
+	if not stash.has(cc):
+		stash[cc] = []
+	stash[cc].append(d)
+
+
+func _restore(d: Dictionary) -> Mob:
+	if MobRegistry.get_def(String(d.get("k", ""))) == null:
+		return null
+	var p: Array = d["p"]
+	var m := spawn(String(d["k"]), Vector3(float(p[0]), float(p[1]), float(p[2])))
+	m.vitals.health = clampi(int(d.get("h", m.vitals.max_health)), 1, m.vitals.max_health)
+	m.yaw = float(d.get("y", 0.0))
+	return m
+
+
+func _on_column_loaded(cc: Vector2i) -> void:
+	if not stash.has(cc):
+		return
+	var list: Array = stash[cc]
+	stash.erase(cc)
+	for d in list:
+		_restore(d)
+
+
+## Every creature (live and stored) for saving.
+func to_data() -> Array:
+	var out: Array = []
+	for m in mobs():
+		if not m.vitals.dead:
+			out.append(mob_data(m))
+	for cc in stash:
+		out.append_array(stash[cc])
+	return out
+
+
+## Loads saved creatures: ones in loaded areas appear now, the rest when
+## their area loads.
+func from_data(arr: Array) -> void:
+	stash.clear()
+	for d in arr:
+		if not (d is Dictionary) or not d.has("p"):
+			continue
+		var p: Array = d["p"]
+		if world != null and world.is_loaded_at(floori(float(p[0])), floori(float(p[2]))):
+			_restore(d)
+		else:
+			_stash(d)
 
 
 func pick_def(rule: String) -> MobRegistry.MobDef:

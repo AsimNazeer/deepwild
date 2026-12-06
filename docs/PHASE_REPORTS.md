@@ -183,3 +183,41 @@ frequency, toggles), then dimensions. Full list in `docs/FEATURES.md`.
 ### Run the latest build
 See README.md: open `project.godot` in Godot 4.7.x and press F5, or
 `godot --path .` from the project folder.
+
+
+## Phase 4 report (gameplay) - 2026-12-06
+
+**Done and tested**
+* Crafting: 2x2 grid in the inventory (E), 3x3 at the Crafting Table, and a
+  "You can make" list that crafts with one click (Shift = as many as
+  possible), which also works on touch screens. About 90 recipes: planks for
+  every wood, sticks, table, furnace, chest, bucket, building blocks, 24 tools,
+  16 armour pieces, Rift Striker.
+* Tools: Wooden, Stone, Copper, Iron, Gold, Diamond pickaxe/axe/shovel/sword.
+  Tiers now gate drops (stone needs a pickaxe, iron ore stone+, diamond iron+,
+  obsidian diamond). Durability with a bar; tools break. Swords set damage.
+* Armour: Copper, Iron, Gold, Diamond; 4 slots; 4% damage blocked per point
+  (max 80%) against creatures, arrows, explosions, fire and lava; wears down.
+* Hunger: 10 food icons. One icon lasts 3 minutes at rest (as Asim asked);
+  walking, sprinting, swimming, jumping, mining and fighting use more, so a
+  full bar lasts about 20 minutes of normal play (test: 1,200 s at activity
+  1.5). Hold Use to eat. Healing only at 9+ icons and costs food. At zero you
+  lose half a heart every 4 s until you die. Peaceful pauses hunger.
+* Food: Apple (from oak leaves), Raw/Cooked Mossback, Roasted Mushroom, Rot
+  Flesh. Cooked food fills much more.
+* Furnace: fuel + input + output, 8 s per item, keeps working when closed,
+  glows (Lit Furnace block) while burning, saved with the world, spills its
+  contents when broken. Smelts ores to ingots, sand to glass, cobblestone to
+  stone, clay to brick, logs to charcoal; cooks food.
+* Chests: 27 slots, saved per dimension, spill when broken.
+* Rifts (portals) to Emberdeep / Skylands / Hollow Reach with return rifts.
+* Creatures are saved with the world and kept while their area is unloaded.
+* Sprint: Ctrl or double-tap W latches; wider view; needs more than 3 icons.
+* Climbing out of water fixed (bug report from Asim).
+
+**Checks**: 369 automated checks pass; `--dw-phase4` play-through PASS
+(crafting table, furnace lighting in the world, chest, rift lit and walked
+through to Emberdeep, return rift built); full Phase 1-3 play-through PASS.
+
+**Not done in Phase 4**: off-hand slot, farming/fishing/breeding, bows for the
+player, enchanting. Not yet tried on a real Windows PC or phone by me.

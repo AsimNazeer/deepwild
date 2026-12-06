@@ -57,6 +57,8 @@ Last updated: Phase 3 (2026-12-06).
 | World editor / templates | Not started | Later |
 
 ## Phase 4: Gameplay
+Rifts (portals): frame of Obsidian -> Emberdeep, Glow Lamps -> Skylands, Dark Bricks -> Hollow Reach; light the inside with a Rift Striker (iron ingot + coal); stand in it 2.5 s; a return rift is built where you land; breaking the frame closes it. Pause-menu travel is now creative-only. Tested + play-through.
+
 Sprint: Ctrl or double-tap W latches until you stop; wider view; not possible at 3 food icons or fewer.
 
 | Feature | Status | Notes |
@@ -69,10 +71,10 @@ Sprint: Ctrl or double-tap W latches until you stop; wider view; not possible at
 | Hostile mobs: Rotwalker, Bonecaster (archer), Fusebloom (explodes), Skitterling (climber) | Done (added early on request) | Original designs; night/cave spawning, sun burning, AI, drops; tested |
 | Passive animals | Partial | Mossback grazer (drops Raw Mossback, cook it in a furnace); breeding later |
 | Melee combat, arrows, explosions | Done | Swords and tools set damage |
-| Mob saving with the world | Not started | Mobs despawn when chunks unload |
+| Mob saving with the world | Done | Saved per dimension in level.json; grazers in unloaded areas are stored and return when the area loads; far hostiles still despawn; tested |
 | Difficulty (Normal/Peaceful) | Done | Pause menu |
 | Farming, fishing, breeding | Not started | |
-| Armour, off-hand, chests and storage | Partial | Armour done (copper/iron/gold/diamond, 4 slots, 4% per point up to 80%, wears down); off-hand and chests not started |
+| Armour, off-hand, chests and storage | Partial | Armour done (copper/iron/gold/diamond, 4 slots, 4% per point up to 80%, wears down); Chests done (27 slots, 8 planks, saved, spill when broken); off-hand not started |
 
 ## Phase 5: Graphics
 | Feature | Status |

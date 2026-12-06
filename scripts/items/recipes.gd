@@ -77,6 +77,8 @@ static func init() -> void:
 	shaped("stick", 4, ["P", "P"], {"P": "#planks"})
 	shaped("workbench", 1, ["PP", "PP"], {"P": "#planks"})
 	shaped("furnace", 1, ["CCC", "C C", "CCC"], {"C": "#cobble"})
+	shaped("chest", 1, ["PPP", "P P", "PPP"], {"P": "#planks"})
+	shapeless_recipe("rift_striker", 1, ["iron_ingot", "coal"])
 	shaped("bucket", 1, ["I I", " I "], {"I": "iron_ingot"})
 	# Building blocks.
 	shaped("stone_bricks", 4, ["SS", "SS"], {"S": "stone"})
@@ -121,7 +123,7 @@ static func init() -> void:
 		if smelting[k] == "" or not ItemRegistry.exists(smelting[k]) or not ItemRegistry.exists(k):
 			smelting.erase(k)
 
-	fuel = {"coal": 80.0, "charcoal": 80.0, "stick": 5.0, "workbench": 15.0, "lava_bucket": 1000.0,
+	fuel = {"coal": 80.0, "charcoal": 80.0, "stick": 5.0, "workbench": 15.0, "chest": 15.0, "lava_bucket": 1000.0,
 			"bamboo": 2.5, "dead_bush": 2.5}
 	for p in planks:
 		fuel[p] = 15.0

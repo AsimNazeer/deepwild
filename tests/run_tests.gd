@@ -38,6 +38,7 @@ func _run_all() -> void:
 		"test_mob_ranged_and_fuse", "test_mob_spawner", "test_climate_biomes", "test_overworld_gen",
 		"test_dimension_gens", "test_dimension_world", "test_touch_controls", "test_springs_and_flow_flag",
 		"test_recipes", "test_tools_and_tiers", "test_furnace", "test_hunger", "test_armor", "test_phase4_player", "test_crafting_screen",
+		"test_chests", "test_rifts", "test_mob_saving",
 	]
 	for t in tests:
 		_current = t
@@ -1831,4 +1832,105 @@ func test_crafting_screen() -> void:
 	check(f.get_slot(Furnace.INPUT) != null and f.get_slot(Furnace.INPUT).key == "iron_ore" and f.get_slot(Furnace.FUEL).key == "coal", "shift-click fills furnace input and fuel")
 	scr.close()
 	scr.free()
+	_free_arena(a)
+
+
+func test_chests() -> void:
+	var c := Chest.new()
+	check(c.add_item("cobblestone", 100) == 0 and c.slots[0].count == 64 and c.slots[1].count == 36, "chest stacks items")
+	var c2 := Chest.from_data(JSON.parse_string(JSON.stringify(c.to_data())))
+	check(c2.slots[1] != null and c2.slots[1].count == 36, "chest save round-trip")
+	var fw := BlockMapWorld.new()
+	var pos := Vector3i(4, 5, 6)
+	fw.blocks[pos] = BlockRegistry.id_of("chest")
+	var m := ChestManager.new()
+	m.setup(fw, null)
+	m.get_chest(pos).add_item("apple", 3)
+	m.check()
+	check(m.chests.size() == 1 and m.to_data().has("4,5,6"), "chest kept while its block stands")
+	fw.blocks[pos] = 0
+	m.check()
+	check(m.chests.is_empty(), "broken chest is removed")
+	m.free()
+	var r := Recipes.find(_grid(["oak_planks", "oak_planks", "oak_planks", "oak_planks", "", "oak_planks", "oak_planks", "oak_planks", "oak_planks"]), 3)
+	check(r != null and r.output == "chest", "8 planks -> chest")
+	# Screen: shift-click moves into and out of the chest.
+	var a := _mob_arena(77)
+	var p: Player = a[1]
+	var scr := InventoryScreen.new()
+	root.add_child(scr)
+	scr.setup(p)
+	var box := Chest.new()
+	p.inventory.add_item("dirt", 10)
+	scr.open(InventoryScreen.Station.CHEST, null, box)
+	var di := -1
+	for i in Inventory.SIZE:
+		if p.inventory.get_slot(i) != null and p.inventory.get_slot(i).key == "dirt":
+			di = i
+	scr._quick_move(scr._slots[di])
+	check(box.slots[0] != null and box.slots[0].count == 10 and p.inventory.count_of("dirt") == 0, "shift-click puts items in the chest")
+	scr._quick_move(scr._chest_slots[0])
+	check(box.slots[0] == null and p.inventory.count_of("dirt") == 10, "shift-click takes them back")
+	scr.close()
+	scr.free()
+	_free_arena(a)
+
+
+func test_rifts() -> void:
+	var fw := BlockMapWorld.new()
+	var obs := BlockRegistry.id_of("obsidian")
+	# Frame 4 wide x 5 tall in the x/y plane at z = 0 (opening x 1..2, y 1..3).
+	for x in range(0, 4):
+		for y in range(0, 5):
+			if x == 0 or x == 3 or y == 0 or y == 4:
+				fw.blocks[Vector3i(x, y, 0)] = obs
+	# Close the world around it so the flood fill cannot leak in z.
+	var dest := Rifts.try_light(fw, Vector3i(1, 0, 0), Vector3i(0, 1, 0))
+	check(dest == "emberdeep", "obsidian frame opens a rift to Emberdeep")
+	var rift := BlockRegistry.id_of("ember_rift")
+	var filled := 0
+	for x in range(1, 3):
+		for y in range(1, 4):
+			if fw.blocks.get(Vector3i(x, y, 0), 0) == rift:
+				filled += 1
+	check(filled == 6, "the 2x3 opening fills with rift blocks")
+	check(Rifts.destination("ember_rift", "overworld") == "emberdeep" and Rifts.destination("ember_rift", "emberdeep") == "overworld", "rifts lead there and back")
+	var body := VoxelBody.new(fw)
+	body.position = Vector3(1.5, 1.0, 0.5)
+	check(Rifts.rift_at(fw, body) == "ember_rift", "standing in the rift is detected")
+	# Broken frame collapses the rift.
+	fw.blocks[Vector3i(0, 2, 0)] = 0
+	Rifts.collapse_near(fw, Vector3i(0, 2, 0))
+	check(fw.blocks.get(Vector3i(1, 2, 0), 0) == 0 and fw.blocks.get(Vector3i(2, 3, 0), 0) == 0, "breaking the frame closes the rift")
+	# Open (broken) frame does not light.
+	check(Rifts.try_light(fw, Vector3i(1, 0, 0), Vector3i(0, 1, 0)) == "", "a frame with a gap does not light")
+	check(Rifts.try_light(fw, Vector3i(5, 0, 5), Vector3i(0, 1, 0)) == "", "plain ground does not light")
+	# Glow lamp frame -> Skylands; return portal builder.
+	var fw2 := BlockMapWorld.new()
+	Rifts.build_portal(fw2, Vector3i(10, 20, 10), "skylands")
+	check(fw2.blocks.get(Vector3i(10, 20, 10), 0) == BlockRegistry.id_of("sky_rift") and fw2.blocks.get(Vector3i(9, 20, 10), 0) == BlockRegistry.id_of("glowstone_lamp"), "return portal is built and lit")
+	check(Recipes.find(_grid(["iron_ingot", "coal", "", ""]), 2).output == "rift_striker", "iron + coal -> Rift Striker")
+
+
+func test_mob_saving() -> void:
+	var a := _mob_arena(31337)
+	var w: VoxelWorld = a[0]
+	var sp: MobSpawner = a[2]
+	var sy := w.surface_y(8, 8)
+	var m := sp.spawn("mossback", Vector3(8.5, sy + 1.0, 8.5))
+	m.vitals.health = 5
+	var data := sp.to_data()
+	check(data.size() == 1 and data[0]["k"] == "mossback" and int(data[0]["h"]) == 5, "creatures are saved")
+	m.get_parent().remove_child(m)
+	m.free()
+	sp.from_data(JSON.parse_string(JSON.stringify(data)))
+	var back := sp.mobs()
+	check(back.size() == 1 and back[0].vitals.health == 5 and back[0].def.key == "mossback", "creatures load back where they were")
+	# Far (unloaded) creatures wait in the stash until their area loads.
+	sp.from_data([{"k": "mossback", "p": [5000.5, 80.0, 5000.5], "h": 10}])
+	var cc := Vector2i(5000 >> 4, 5000 >> 4)
+	check(sp.stash.has(cc), "creature in an unloaded area is stored")
+	check(sp.to_data().size() >= 1, "stored creatures are still saved")
+	sp._on_column_loaded(cc)
+	check(not sp.stash.has(cc), "it comes back when the area loads")
 	_free_arena(a)
