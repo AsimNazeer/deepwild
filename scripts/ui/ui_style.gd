@@ -73,3 +73,13 @@ static func unchecked_icon() -> ImageTexture:
 					img.set_pixelv(p, Color(0.8, 0.85, 0.9))
 		_unchecked_icon = ImageTexture.create_from_image(img)
 	return _unchecked_icon
+
+
+## Scales a centred panel down (never up) so it fits the screen; for
+## small phone screens and long translations. Call while it is visible.
+static func fit(c: Control, margin: float = 16.0) -> void:
+	var need := c.get_combined_minimum_size()
+	var vp := c.get_viewport_rect().size
+	var k := minf(1.0, minf((vp.x - margin) / maxf(1.0, need.x), (vp.y - margin) / maxf(1.0, need.y)))
+	c.pivot_offset = c.size * 0.5
+	c.scale = Vector2(k, k)

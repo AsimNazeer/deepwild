@@ -158,6 +158,12 @@ func _kind_at(world: VoxelWorld, x: int, z: int) -> String:
 # ------------------------------------------------------------------ frame
 
 func _process(dt: float) -> void:
+	var _perf_t := Time.get_ticks_usec()
+	_process_body(dt)
+	Perf.add("weather", _perf_t)
+
+
+func _process_body(dt: float) -> void:
 	step(dt)
 
 

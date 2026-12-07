@@ -4,3 +4,4 @@
 /export/
 *.p12
 *.keystore
+docs/screenshots/*.import

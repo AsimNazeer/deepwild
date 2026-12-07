@@ -157,6 +157,12 @@ func set_render_distance(rd: int) -> void:
 
 
 func _process(delta: float) -> void:
+	var _perf_t := Time.get_ticks_usec()
+	_process_body(delta)
+	Perf.add("world", _perf_t)
+
+
+func _process_body(delta: float) -> void:
 	if fluids != null and not _shutting_down:
 		fluids.update(delta)
 	tick()

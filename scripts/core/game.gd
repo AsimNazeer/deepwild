@@ -482,6 +482,13 @@ func _update_daylight() -> void:
 
 
 func _process(delta: float) -> void:
+	var _perf_t := Time.get_ticks_usec()
+	_process_body(delta)
+	Perf.add("game", _perf_t)
+	Perf.frame()
+
+
+func _process_body(delta: float) -> void:
 	if world == null:
 		return
 	if not time_frozen:

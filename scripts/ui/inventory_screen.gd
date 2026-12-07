@@ -84,6 +84,7 @@ func setup(p: Player) -> void:
 	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	row.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(row)
+	_row = row
 
 	_build_station(row)
 
@@ -782,8 +783,19 @@ func _update_held() -> void:
 		_held_count.text = str(held.count) if held.count > 1 else ""
 
 
+var _row: HBoxContainer
+
+
+## Shrinks the panels to fit small or narrow screens (creative mode with
+## the item list is wider than 1280 pixels).
+func fit_to_screen() -> void:
+	if _row != null:
+		UiStyle.fit(_row)
+
+
 func _process(_d: float) -> void:
 	if visible:
+		fit_to_screen()
 		var m := get_viewport().get_mouse_position()
 		_held_icon.position = m - Vector2(22, 22)
 		_held_count.position = m + Vector2(4, 2)

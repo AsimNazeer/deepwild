@@ -120,6 +120,169 @@ func _run_soak() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 11 screens: -- --dw-demo=<dir> --dw-phase11
+func _run_phase11() -> void:
+	WorldStorage.delete_world("P11_World")
+	var folder := WorldStorage.create_world("P11 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 11)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	var hud = g.hud
+	var net: NetSession = GameState.net
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	g.weather.set_state(Weather.CLEAR, 9999.0)
+	g.weather.rain = 0.0
+	# --- Commands through the real chat path.
+	net.send_chat("/give diamond")
+	_check(p.inventory.count_of("diamond") == 0, "/give refused in survival")
+	net.send_chat("/gamemode creative")
+	_check(p.is_creative(), "/gamemode creative from chat")
+	net.send_chat("/give builder_wand")
+	net.send_chat("/give stone_bricks 64")
+	_check(p.inventory.count_of("builder_wand") == 1 and p.inventory.count_of("stone_bricks") == 64, "/give wand and bricks")
+	# Flat spot for building.
+	var base := Vector3i(int(p.body.position.x) + 4, 0, int(p.body.position.z))
+	base.y = w.surface_y(base.x, base.z) + 1
+	p.flying = true
+	p.frozen = true
+	p.spawn_at(Vector3(base.x + 3.5, base.y + 11.0, base.z + 17.5))
+	p.yaw = 0.0
+	p.pitch = -0.55
+	# The wand: corner 1 and corner 2 (as a click would).
+	var slot := -1
+	for i in 9:
+		var st := p.inventory.get_slot(i)
+		if st != null and st.key == "builder_wand":
+			slot = i
+	if slot < 0:
+		p.inventory.set_slot(0, ItemStack.new("builder_wand", 1))
+		slot = 0
+	p.inventory.selected = slot
+	# Clear trees around the building spot (also shows /fill air).
+	p.set_corner(1, base + Vector3i(-4, 0, -13))
+	p.set_corner(2, base + Vector3i(10, 14, 16))
+	net.send_chat("/fill air")
+	_check(w.get_block(base.x + 2, base.y + 2, base.z + 2) == 0, "/fill air cleared the spot")
+	p.set_corner(1, base)
+	p.set_corner(2, base + Vector3i(6, 4, 4))
+	await _wait(1.0)
+	_check(p._edit_box != null and p._edit_box.visible, "selection box shows")
+	await _shot("p11_selection")
+	net.send_chat("/fill stone_bricks")
+	net.send_chat("/pos1")
+	p.set_corner(1, base + Vector3i(1, 0, 1))
+	p.set_corner(2, base + Vector3i(5, 3, 3))
+	net.send_chat("/fill air")
+	p.set_corner(1, base)
+	p.set_corner(2, base + Vector3i(6, 4, 4))
+	net.send_chat("/copy")
+	var me := Vector3i(p.body.position.floor())
+	p.spawn_at(p.body.position + Vector3(0, 0, -9))
+	net.send_chat("/paste")
+	var bricks := BlockRegistry.get_by_key("stone_bricks").id
+	_check(w.get_block(base.x, base.y + 4, base.z - 9) == bricks and w.get_block(base.x + 3, base.y + 1, base.z - 7) == 0,
+			"hollow box filled, copied and pasted")
+	p.spawn_at(Vector3(me) + Vector3(0.5, 0, 0.5))
+	net.send_chat("/effect swiftness 120")
+	hud.open_chat()
+	await _wait(1.5)
+	await _shot("p11_build_and_chat")
+	net.send_chat("/summon wayfolk")
+	hud._close_chat()
+	net.send_chat("/undo")
+	_check(w.get_block(base.x, base.y + 4, base.z - 9) != bricks, "/undo removes the paste")
+	# --- Controller pointer in the inventory.
+	var pad: GamepadCursor = GameState.get_node("Pad")
+	hud._open_overlay(hud.inventory_screen)
+	hud.inventory_screen.open()
+	pad.force_active = true
+	pad.pos = Vector2(640, 360)
+	for i in 12:
+		pad.step(1.0 / 30.0, Vector2(-0.9, 0.45))
+		await get_tree().process_frame
+	_check(pad.pos.x < 600 and pad.pos.y > 380, "stick moved the pointer (%s)" % str(pad.pos))
+	_check(hud.inventory_screen._row.scale.x < 1.0 and hud.inventory_screen._row.get_global_rect().position.x >= 0.0, "creative inventory fits the screen")
+	await _wait(0.5)
+	await _shot("p11_gamepad_inventory")
+	pad.force_active = false
+	hud.inventory_screen.close()
+	hud._on_overlay_closed()
+	# --- Languages.
+	for code in ["ur", "es"]:
+		Lang.apply(code)
+		hud._open_overlay(hud._pause)
+		await _wait(1.0)
+		_check(hud._pause_panel.get_global_rect().position.y >= 0.0, "%s pause menu fits the screen" % code)
+		await _shot("p11_pause_" + code)
+		hud._close_pause()
+	Lang.apply("ur")
+	await _wait(1.0)
+	await _shot("p11_hud_ur")
+	Lang.apply("en")
+	_check(Lang.current() == "en", "back to English")
+	# --- Frame profile.
+	Perf.reset()
+	await _wait(5.0)
+	_log("PERF " + Perf.summary(6))
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
+## Performance run: -- --dw-demo=<dir> --dw-perf
+## Stands still, then flies fast in a straight line (new terrain all the
+## time) on each graphics preset, logging frame times and where they go.
+func _run_perf() -> void:
+	WorldStorage.delete_world("Perf_World")
+	var folder := WorldStorage.create_world("Perf World", 4242, "creative")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (perf)")
+	var g := _game()
+	var p: Player = g.player
+	g.time_frozen = true
+	g.time_of_day = 0.4
+	p.flying = true
+	p.frozen = true
+	for preset in ["low", "high"]:
+		Graphics.choose(preset)
+		Graphics.apply(g)
+		g.world.set_render_distance(int(GameState.settings.render_distance))
+		await _wait(3.0)
+		_check(await _wait_ready(120.0), "%s: terrain ready" % preset)
+		for mode in ["still", "flying"]:
+			Perf.reset()
+			var times := PackedFloat32Array()
+			var t := 0.0
+			var start := p.body.position
+			while t < 20.0:
+				var dt := get_process_delta_time()
+				if mode == "flying":
+					p.body.position += Vector3(10.0 * dt, 0, 0)  # fast flight: 10 blocks/s
+				await get_tree().process_frame
+				times.append(get_process_delta_time() * 1000.0)
+				t += get_process_delta_time()
+			var sorted := Array(times)
+			sorted.sort()
+			var avg := 0.0
+			for x in sorted:
+				avg += x
+			avg /= maxf(1.0, sorted.size())
+			var p95: float = sorted[int(sorted.size() * 0.95)]
+			var worst: float = sorted.back()
+			_log("PERF %s/%s: %d frames, avg %.1f ms (%.0f fps), 95%% %.1f ms, worst %.1f ms, moved %.0f blocks, %s, draw calls %d, mem %.0f MB, stats %s" % [
+					preset, mode, sorted.size(), avg, 1000.0 / avg, p95, worst, p.body.position.distance_to(start), Perf.summary(6),
+					Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+					Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, str(g.world.debug_stats())])
+		await _shot("perf_" + preset)
+	Graphics.choose("high")
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 ## Phase 4 screens: -- --dw-demo=<dir> --dw-phase4
 func _run_phase4() -> void:
 	WorldStorage.delete_world("P4_World")
@@ -880,6 +1043,12 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase11" in OS.get_cmdline_user_args():
+		await _run_phase11()
+		return
+	if "--dw-perf" in OS.get_cmdline_user_args():
+		await _run_perf()
 		return
 	WorldStorage.delete_world("Demo_World")
 	var folder := WorldStorage.create_world("Demo World", 20261206, "survival")

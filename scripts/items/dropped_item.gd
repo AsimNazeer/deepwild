@@ -77,6 +77,12 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
+	var _perf_t := Time.get_ticks_usec()
+	_process_body(dt)
+	Perf.add("items", _perf_t)
+
+
+func _process_body(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	age += dt
 	if remote_copy:

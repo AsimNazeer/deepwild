@@ -70,6 +70,9 @@ func bind(p: Player, w: VoxelWorld, g: Node) -> void:
 func _build() -> void:
 	var root := Control.new()
 	root.name = "Root"
+	# The play screen keeps its left-to-right layout in every language (the
+	# hotbar must match keys 1-9); menus follow the language.
+	root.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
@@ -210,6 +213,7 @@ func _build() -> void:
 	inventory_screen.setup(player)
 	inventory_screen.visible = false
 	inventory_screen.closed.connect(_on_overlay_closed)
+	inventory_screen.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	add_child(inventory_screen)
 
 	_build_pause()
@@ -282,6 +286,7 @@ func _build_pause() -> void:
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	panel.custom_minimum_size = Vector2(380, 0)
 	_pause.add_child(panel)
+	_pause_panel = panel
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	panel.add_child(v)
@@ -585,6 +590,9 @@ func _open_overlay(c: Control) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+var _pause_panel: PanelContainer
+
+
 func _close_pause() -> void:
 	_pause.visible = false
 	_on_overlay_closed()
@@ -617,8 +625,16 @@ func _on_overlay_closed() -> void:
 
 
 func _process(dt: float) -> void:
+	var _perf_t := Time.get_ticks_usec()
+	_process_body(dt)
+	Perf.add("hud", _perf_t)
+
+
+func _process_body(dt: float) -> void:
 	if player == null:
 		return
+	if _pause.visible and _pause_panel != null:
+		UiStyle.fit(_pause_panel)
 	_loading.visible = game.spawn_pending
 	if _name_timer > 0.0:
 		_name_timer -= dt
@@ -676,6 +692,9 @@ func _update_debug() -> void:
 		("flying" if player.flying else ("swimming" if player.body.in_water else ("on ground" if player.body.on_ground else "airborne"))),
 		tgt, st.columns, st.meshes, st.gen_queue, st.mesh_queue, st.tasks,
 		game.time_of_day, str(world.world_seed)]
+	_debug.text += "\n%s  draw calls %d" % [Perf.summary(4), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
+	if Perf.frames >= 120:
+		Perf.reset()
 
 
 var _effects_label: Label
@@ -685,6 +704,7 @@ var _effects_label: Label
 func _update_effects() -> void:
 	if _effects_label == null:
 		_effects_label = UiStyle.label("", 16)
+		_effects_label.layout_direction = Control.LAYOUT_DIRECTION_LTR
 		_effects_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_effects_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_effects_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))

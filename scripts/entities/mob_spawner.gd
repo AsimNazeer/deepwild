@@ -91,6 +91,12 @@ func _nearest_dist(at: Vector3, list: Array) -> float:
 
 
 func _process(dt: float) -> void:
+	var _perf_t := Time.get_ticks_usec()
+	_process_body(dt)
+	Perf.add("spawner", _perf_t)
+
+
+func _process_body(dt: float) -> void:
 	if world == null:
 		return
 	var night := is_night()

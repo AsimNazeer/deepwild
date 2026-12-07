@@ -26,6 +26,8 @@ var settings := {
 	"sound_volume": 1.0,
 	"ambience_volume": 0.7,
 	"invert_y": false,
+	## Menu language: en, ur or es (see Lang).
+	"language": "en",
 	## Rebound keys: action -> [codes] (see InputSetup.apply_custom).
 	"keys": {},
 }
@@ -58,9 +60,16 @@ func _ready() -> void:
 		settings["graphics"] = "low"
 	load_settings()
 	InputSetup.apply_custom(settings.get("keys", {}))
+	Lang.apply(String(settings.get("language", "en")))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--dw-lang="):
+			Lang.apply(a.substr(10))
 	audio = Sfx.new()
 	audio.name = "Audio"
 	add_child(audio)
+	var pad := GamepadCursor.new()
+	pad.name = "Pad"
+	add_child(pad)
 	if String(settings.player_name) == "":
 		settings.player_name = "Player%d" % (randi() % 900 + 100)
 	net.player_name = NetSession.clean_name(settings.player_name)

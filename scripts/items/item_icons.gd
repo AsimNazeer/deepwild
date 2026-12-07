@@ -219,6 +219,10 @@ static func draw(img: Image, shape: String, c: Color, c2: Color) -> bool:
 				for x in range(8, 25):
 					img.set_pixel(x, y, Color("1c1628") if y > 23 else Color("3a3050"))
 			_outline_pass(img, Color(0.1, 0.05, 0.15))
+		"wand":
+			_line(img, Vector2(6, 27), Vector2(21, 12), 2, Color("8a6a44"), Color("4a3a24"))
+			_disc(img, Vector2(23, 9), 5.0, c, dark)
+			_disc(img, Vector2(21.5, 7.5), 1.5, hi, hi)
 		"scrap":
 			_blob(img, Vector2(16, 17), 9.0, c, c.lightened(0.25), 5)
 			for i in 6:

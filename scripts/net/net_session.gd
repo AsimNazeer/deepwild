@@ -664,6 +664,14 @@ func send_chat(text: String) -> void:
 	if text == "":
 		return
 	if mode == Mode.CLIENT:
+		if text.begins_with("/"):
+			# Joiners run their own (non-world) commands locally.
+			var out := Commands.run(_local_game(), text.substr(1), true) if _local_game() != null else []
+			if out.is_empty() and not _is_known_command(text):
+				out = ["Unknown command (try /help)"]
+			for line in out:
+				chat.emit("", String(line))
+			return
 		c_chat.rpc_id(1, text)
 		return
 	if mode != Mode.HOST:
@@ -678,7 +686,29 @@ func send_chat(text: String) -> void:
 			_broadcast_chat(player_name if not dedicated else "Server", text)
 
 
+func _is_known_command(text: String) -> bool:
+	var c := text.substr(1).split(" ", false)
+	return c.size() > 0 and String(c[0]).to_lower() in ["kill"]
+
+
+## The running game, also in single player (where `game` stays null).
+func _local_game() -> Node:
+	if game != null and is_instance_valid(game):
+		return game
+	for c in get_tree().root.get_children():
+		if c.has_method("save_game") and "player" in c:
+			return c
+	return null
+
+
 func _command(text: String) -> void:
+	var g := _local_game()
+	if g != null and g.player != null and not dedicated:
+		var out := Commands.run(g, text.substr(1), false)
+		if not out.is_empty() or _is_known_command(text):
+			for line in out:
+				chat.emit("", String(line))
+			return
 	var parts := text.substr(1).split(" ", false, 1)
 	var cmd := parts[0].to_lower() if parts.size() > 0 else ""
 	var arg := parts[1].strip_edges() if parts.size() > 1 else ""
@@ -696,36 +726,38 @@ func _command(text: String) -> void:
 			var key := clean_name(arg).to_lower()
 			if not bans.has(key):
 				bans.append(key)
-			game.level["bans"] = bans
+			if game != null:
+				game.level["bans"] = bans
 			var id2 := peer_by_name(arg)
 			if id2 >= 0:
 				kick(id2, "You are banned from this world")
 			_system_chat("%s was banned" % arg)
 		"unban":
 			bans.erase(clean_name(arg).to_lower())
-			game.level["bans"] = bans
+			if game != null:
+				game.level["bans"] = bans
 			chat.emit("", "%s can join again" % arg)
 		"weather", "time":
-			if mode != Mode.HOST and (game == null or game.player == null or not game.player.is_creative()):
+			if g == null or (mode != Mode.HOST and (g.player == null or not g.player.is_creative())):
 				chat.emit("", "/%s needs creative mode (or hosting)" % cmd)
 				return
 			if cmd == "weather":
-				if game.weather == null or not arg in ["clear", "rain", "thunder"]:
+				if g.weather == null or not arg in ["clear", "rain", "thunder"]:
 					chat.emit("", "Use /weather clear, /weather rain or /weather thunder")
 					return
-				game.weather.set_state(arg)
+				g.weather.set_state(arg)
 				_system_chat("Weather: %s" % arg)
 			else:
 				var times := {"day": 0.3, "noon": 0.5, "sunset": 0.74, "night": 0.85, "midnight": 0.0}
 				if not times.has(arg):
 					chat.emit("", "Use /time day, noon, sunset, night or midnight")
 					return
-				game.time_of_day = float(times[arg])
+				g.time_of_day = float(times[arg])
 				for id in _welcomed():
-					s_time.rpc_id(id, float(game.time_of_day))
+					s_time.rpc_id(id, float(g.time_of_day))
 				_system_chat("Time: %s" % arg)
 		_:
-			chat.emit("", "Commands: /list, /kick name, /ban name, /unban name, /weather, /time")
+			chat.emit("", "Unknown command. Try /help (host: /list, /kick, /ban, /unban)")
 
 
 # ================================================================== host -> client

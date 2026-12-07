@@ -114,6 +114,13 @@ var _sel_mat: ShaderMaterial
 var enchant_seed := 1
 ## Wearing the Hollow Crown: Night Sight for as long as it is worn.
 var crowned := false
+## World editor (Phase 11): selection corners (MIN = not set), clipboard, undo.
+var sel_a := Vector3i.MIN
+var sel_b := Vector3i.MIN
+var clipboard := {}
+var undo_stack: Array = []
+var _edit_box: MeshInstance3D
+var _edit_mat: ShaderMaterial
 
 
 func setup(p_world: VoxelWorld, p_drops_root: Node3D, mode: String) -> void:
@@ -239,6 +246,12 @@ func gather_input() -> Dictionary:
 # ------------------------------------------------------------------ simulation
 
 func _process(dt: float) -> void:
+	var _perf_t := Time.get_ticks_usec()
+	_process_body(dt)
+	Perf.add("player", _perf_t)
+
+
+func _process_body(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	_clock += dt
 	if world == null:
@@ -436,6 +449,13 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 	var reach := REACH_CREATIVE if is_creative() else REACH_SURVIVAL
 	target = VoxelRaycast.cast(world, eye_position(), look_direction(), reach)
 	_attack_cd = maxf(0.0, _attack_cd - dt)
+	if is_creative() and _selected_item_key() == "builder_wand":
+		# World editor: left-click = corner 1, right-click = corner 2.
+		mine_progress = 0.0
+		if target != null and (inp.get("attack_pressed", false) or inp.get("use_pressed", false)):
+			set_corner(1 if inp.get("attack_pressed", false) else 2, target.block)
+		_update_selection_box()
+		return
 	if inp.get("attack_pressed", false) and _attack_cd <= 0.0:
 		var m := mob_in_sight()
 		if m != null:
@@ -1100,7 +1120,45 @@ func on_item_picked(key: String, count: int) -> void:
 	item_picked.emit(key, count)
 
 
+## Sets a world-editor corner (1 or 2) and tells the player the box size.
+func set_corner(which: int, at: Vector3i) -> void:
+	if which == 1:
+		sel_a = at
+	else:
+		sel_b = at
+	notice.emit("Corner %d: %d %d %d%s" % [which, at.x, at.y, at.z, Commands.selection_text(self)])
+
+
+func _selected_item_key() -> String:
+	var st := inventory.get_selected()
+	return st.key if st != null else ""
+
+
+func _update_edit_box() -> void:
+	var box := Commands.selection(self) if is_creative() else []
+	if box.is_empty():
+		if _edit_box != null:
+			_edit_box.visible = false
+		return
+	if _edit_box == null:
+		_edit_box = MeshInstance3D.new()
+		_edit_box.name = "EditBox"
+		_edit_box.mesh = MeshUtil.unit_cube()
+		_edit_mat = ShaderMaterial.new()
+		_edit_mat.shader = load("res://shaders/edit_box.gdshader")
+		_edit_box.material_override = _edit_mat
+		_edit_box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_edit_box.top_level = true
+		add_child(_edit_box)
+	var size := Vector3(box[1] - box[0] + Vector3i.ONE)
+	_edit_box.visible = true
+	_edit_box.global_position = Vector3(box[0]) - Vector3.ONE * 0.01
+	_edit_box.scale = size + Vector3.ONE * 0.02
+	_edit_mat.set_shader_parameter("size", size)
+
+
 func _update_selection_box() -> void:
+	_update_edit_box()
 	if target == null:
 		_selection.visible = false
 		return

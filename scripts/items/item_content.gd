@@ -54,6 +54,7 @@ const MATERIALS := [
 	["abyssite_ingot", "Abyssite Ingot", "ingot", "5a4a78"],
 	["gloom_shard", "Gloom Shard", "gem", "7a4ac8"],
 	["umbral_beacon", "Umbral Beacon", "beacon", "c070ff"],
+	["builder_wand", "Builder's Wand", "wand", "40d8ff"],
 ]
 
 ## Food: key, name, hunger points (20 = full bar), icon shape, colour.
@@ -169,6 +170,7 @@ static func register_all() -> void:
 	crown.icon_color = Color("c8a040")
 	ItemRegistry.register(crown)
 	ItemRegistry.get_item("umbral_beacon").max_stack = 1
+	ItemRegistry.get_item("builder_wand").max_stack = 1
 	# Bottles and potions.
 	for b in [["glass_bottle", "Glass Bottle", Color(0, 0, 0, 0)], ["water_bottle", "Water Bottle", Color("3a6ad8")]]:
 		var bt := ItemDef.new()

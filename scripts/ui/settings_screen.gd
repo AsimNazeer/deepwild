@@ -52,6 +52,7 @@ func _ready() -> void:
 	_build_graphics(_page("Graphics"))
 	_build_sound(_page("Sound"))
 	_build_controls(_page("Controls"))
+	_build_language(_page("Language"))
 	var back := Button.new()
 	back.text = "Done"
 	UiStyle.button(back)
@@ -167,6 +168,34 @@ func _build_graphics(box: VBoxContainer) -> void:
 	box.add_child(UiStyle.label("(touch controls change when a world is opened)", 14, UiStyle.TEXT_DIM))
 
 
+func _build_language(box: VBoxContainer) -> void:
+	box.add_child(UiStyle.label("Choose the language of menus and screens.", 16, UiStyle.TEXT_DIM))
+	for l in Lang.LANGS:
+		var b := Button.new()
+		b.text = l[1]
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.toggle_mode = true
+		b.button_pressed = Lang.current() == l[0]
+		b.custom_minimum_size = Vector2(260, 44)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		UiStyle.button(b)
+		b.pressed.connect(choose_language.bind(String(l[0])))
+		box.add_child(b)
+	box.add_child(UiStyle.label("Item and creature names stay in English for now.", 14, UiStyle.TEXT_DIM))
+
+
+func choose_language(code: String) -> void:
+	_s().language = code
+	Lang.apply(code)
+	var i := 0
+	var page := _tabs.get_node("Language").get_child(0)
+	for c in page.get_children():
+		if c is Button:
+			c.set_pressed_no_signal(Lang.LANGS[i][0] == code)
+			i += 1
+	_changed()
+
+
 func _on_preset(i: int) -> void:
 	Graphics.choose(Graphics.PRESETS[i])
 	_rd_slider.value = float(_s().render_distance)
@@ -204,6 +233,7 @@ func _build_controls(box: VBoxContainer) -> void:
 		if game != null:
 			game.player.invert_y = on
 		_changed())
+	box.add_child(UiStyle.label("Controller: left stick moves the pointer in menus, A clicks, X right-clicks, B goes back.", 14, UiStyle.TEXT_DIM))
 	box.add_child(UiStyle.label("Keys: click a key, then press the new key or mouse button (Esc cancels).", 14, UiStyle.TEXT_DIM))
 	for spec in InputSetup.REBINDABLE:
 		var h := _row(box, spec[1])

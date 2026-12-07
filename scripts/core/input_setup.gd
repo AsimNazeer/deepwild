@@ -42,6 +42,8 @@ const JOY_BUTTONS := {
 	"pick_block": [JOY_BUTTON_X],
 	"hotbar_prev": [JOY_BUTTON_LEFT_SHOULDER],
 	"hotbar_next": [JOY_BUTTON_RIGHT_SHOULDER],
+	"eat": [JOY_BUTTON_DPAD_DOWN],
+	"toggle_debug": [JOY_BUTTON_BACK],
 }
 
 # action: [axis, direction]

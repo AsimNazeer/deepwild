@@ -162,9 +162,37 @@ func _is_dark_here() -> bool:
 
 
 func _process(dt: float) -> void:
+	var _perf_t := Time.get_ticks_usec()
+	_process_body(dt)
+	Perf.add("mobs", _perf_t)
+
+
+## Far-away idle creatures think every third frame (Phase 11 performance).
+const LOD_DIST := 40.0
+var _near_timer := 0.5
+var _near_dist := 0.0
+var _lod_acc := 0.0
+var _lod_frames := 0
+
+
+func _process_body(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	if world == null or not world.is_loaded_at(floori(body.position.x), floori(body.position.z)):
 		return
+	_near_timer -= dt
+	if _near_timer <= 0.0:
+		_near_timer = 0.5
+		_near_dist = INF
+		for pl in get_tree().get_nodes_in_group("player"):
+			_near_dist = minf(_near_dist, pl.body.position.distance_to(body.position))
+	if _near_dist > LOD_DIST and target == null and not def.boss and not vitals.dead:
+		_lod_acc += dt
+		_lod_frames += 1
+		if _lod_frames < 3:
+			return
+		dt = minf(_lod_acc, 0.15)
+	_lod_acc = 0.0
+	_lod_frames = 0
 	update(dt)
 
 

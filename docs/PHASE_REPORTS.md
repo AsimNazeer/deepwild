@@ -517,3 +517,52 @@ Screenshots in docs/screenshots/phase10_*.
 **Not done**: villagers don't breed and there are no raids; villages only
 appear in land explored from now on; on joiners' screens the boss bar and
 trading work, but only the host can use the Umbral Beacon.
+
+## Phase 11 report (creative tools and platforms) - 2026-12-07
+
+**Done and tested**
+* Chat commands (press T). Everyone: /help, /seed, /kill, /clear. Creative:
+  /give, /heal, /tp (to a place or a player), /summon, /effect, /time,
+  /weather. Host: /gamemode, /list, /kick, /ban, /unban. Joiners can use the
+  personal commands; changing the world is for the host. /weather and /time
+  now also work in single player (they did not before: the chat could not
+  find the game when nobody was hosting).
+* World editor. The Builder's Wand (creative): left-click sets corner 1,
+  right-click corner 2, and a cyan box shows the selection and its size.
+  /fill, /replace, /copy, /paste and /undo (last 10 edits) work on it, up to
+  65,536 blocks at a time.
+* Controller. All play actions were already on the controller; now eat is on
+  d-pad down and Back shows FPS. In menus and the inventory the left stick
+  moves an on-screen pointer, A clicks, X right-clicks, the right stick
+  scrolls and B goes back. The pointer only appears once a controller is
+  used, so mouse players never see it.
+* Language. Settings > Language: English, Urdu or Spanish, about 120 texts in
+  the menus, settings, pause menu, inventory and stations. Urdu menus read
+  right to left with a bundled Urdu font; the play screen keeps its order so
+  the hotbar still matches keys 1-9.
+* Performance. A frame profiler (F3 shows milliseconds per system; a
+  `--dw-perf` run flies across new land on low and high). Game code takes
+  about 1-4 ms a frame here; the rest is drawing, which this test machine
+  does in software, so real frame rates need a real device (Phase 12).
+  Creatures more than 40 blocks from all players now think every third
+  frame: creature time standing still went from 5.3 to 2.4 ms (low) and
+  from 4.6 to 0.8 ms (high), same world and spot.
+  The creative inventory was wider than a 1280-pixel screen and the pause
+  menu taller than 720 pixels; both now shrink to fit (also helps phones).
+
+**Checks**: 788 automated checks pass (new: every command including refusals
+for survival players and joiners, the wand, selection size and box, fill,
+replace, copy, paste, undo and the size limit, controller pointer movement,
+dead zone and clicking a real button, Urdu and Spanish texts, the Urdu font
+having every Urdu letter, the settings language page, far creatures
+thinking less often but keeping time). `--dw-phase11` play-through in the
+real game PASS: commands typed through the chat, trees cleared with /fill
+air, a hollow stone-brick box built, copied, pasted and undone, the
+controller pointer moved over the creative inventory, the pause menu in
+Urdu and Spanish. Phase 10, 9, 8 and 4 play-throughs and the two-copy
+network test also pass. Screenshots in docs/screenshots/phase11_*.
+
+**Not done**: item, creature and message names are not translated yet; no
+real controller or phone was available to test on (simulated input only);
+menus can't be moved through with the d-pad focus (the pointer is used
+instead).

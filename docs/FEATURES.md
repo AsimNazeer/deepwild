@@ -161,6 +161,17 @@ How to play together: one player opens a world and presses **Open to others** in
 | Hollow Crown | Done | Helmet (4 armour, 5% toughness) that gives Night Sight while worn |
 | Villager breeding, raids, more professions | Not done | |
 
+## Phase 11: Creative tools and platforms (done 2026-12-07)
+| Feature | Status | Notes |
+|---|---|---|
+| Chat commands | Done | Press T, type a command. /help, /seed, /kill, /clear; creative only: /give <item> [count] (key or display name, e.g. /give builder's_wand), /heal, /tp x y z, /tp <player>, /summon <creature>, /effect <name> [seconds] or /effect clear, /time, /weather. Host only: /gamemode survival or creative, /list, /kick, /ban, /unban. Joiners can use the personal commands; world edits are host only |
+| World editor | Done | Builder's Wand (creative item list or /give): left-click a block for corner 1, right-click for corner 2, a cyan box shows the selection with its size. /pos1 and /pos2 do the same with the block you look at. /fill <block> (air clears), /replace <old> <new>, /copy, /paste (same place relative to you), /undo (last 10 edits). Up to 65,536 blocks per edit. Edits reach joiners like normal block changes |
+| Controller | Done | Play: left stick move, right stick look, triggers mine/place, A jump, B drop, X pick block, Y inventory, bumpers hotbar, sticks sprint/sneak, d-pad down eat, Back shows FPS, Start pause. Menus and inventory: the left stick (or d-pad) moves an on-screen pointer, A clicks, X right-clicks, right stick scrolls, B goes back. Tested with simulated controller input only (no real controller here) |
+| Language | Done | Settings > Language: English, اردو (Urdu) or Español. About 120 menu, settings, pause, inventory and station texts. Menus use right-to-left layout in Urdu; the play screen and inventory keep left-to-right so the hotbar matches keys 1-9. Urdu uses the bundled Noto Naskh Arabic font (SIL Open Font License) |
+| Item, creature and message translations | Not done | Item and creature names, tips and chat messages stay English |
+| Performance | Done | Frame profiler (F3 shows ms per system; --dw-perf run). Creatures more than 40 blocks from every player and not chasing think every third frame. Inventory and pause menu shrink to fit small screens. Measured in this test machine (software graphics, so frame rates are not real): game code ~1-4 ms per frame (creatures 5.3 -> 2.4 ms after the change), the rest is drawing |
+| Real phone and controller check | Not done | Phase 12 |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

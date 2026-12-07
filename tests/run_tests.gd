@@ -45,6 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -3342,4 +3343,249 @@ func test_boss() -> void:
 	p.inventory.set_armor(0, ItemStack.new("hollow_crown", 1))
 	p._process(0.016)
 	check(p.crowned and p.vitals.has_effect("night_sight"), "Hollow Crown: Night Sight while worn")
+	_free_arena(a)
+
+
+class CmdGame:
+	extends Node
+	var player: Player
+	var world: VoxelWorld
+	var mobs: MobSpawner
+	func set_game_mode(m: String) -> void:
+		player.set_game_mode(m)
+
+
+func _cmd_game(a: Array) -> CmdGame:
+	var g := CmdGame.new()
+	g.world = a[0]
+	g.player = a[1]
+	g.mobs = a[2]
+	root.add_child(g)
+	return g
+
+
+func test_commands() -> void:
+	var a := _mob_arena(9111)
+	var p: Player = a[1]
+	var g := _cmd_game(a)
+	var sy: int = a[0].surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	check(Commands.run(g, "help").size() >= 4, "/help lists commands")
+	check(Commands.run(g, "nonsense").is_empty(), "unknown commands fall through")
+	check(String(Commands.run(g, "give diamond 3")[0]).contains("creative"), "/give needs creative mode")
+	check(String(Commands.run(g, "gamemode creative", true)[0]).contains("host"), "joiners can't change game mode")
+	Commands.run(g, "gamemode creative")
+	check(p.is_creative(), "/gamemode creative")
+	Commands.run(g, "give diamond 3")
+	check(p.inventory.count_of("diamond") == 3, "/give diamond 3")
+	Commands.run(g, "give Builder's_Wand")
+	check(p.inventory.count_of("builder_wand") == 1, "/give finds items by display name")
+	check(String(Commands.run(g, "give nothing_here")[0]).begins_with("No item"), "/give rejects unknown items")
+	Commands.run(g, "tp 20 %d 4" % (sy + 3))
+	check(p.body.position.distance_to(Vector3(20, sy + 3, 4)) < 1.0, "/tp x y z")
+	var before: int = g.mobs.mobs().size()
+	Commands.run(g, "summon mossback")
+	check(g.mobs.mobs().size() == before + 1, "/summon mossback")
+	check(String(Commands.run(g, "summon dragon")[0]).begins_with("Creatures"), "/summon lists creatures for a bad name")
+	check(String(Commands.run(g, "summon mossback", true)[0]).contains("host"), "joiners can't summon")
+	Commands.run(g, "effect swiftness 30")
+	check(p.vitals.has_effect("swiftness"), "/effect swiftness 30")
+	Commands.run(g, "effect clear")
+	check(p.vitals.effects.is_empty(), "/effect clear")
+	p.vitals.health = 5
+	Commands.run(g, "heal")
+	check(p.vitals.health == p.vitals.max_health, "/heal")
+	check(String(Commands.run(g, "seed")[0]) == "Seed: 9111", "/seed")
+	Commands.run(g, "clear")
+	check(p.inventory.count_of("diamond") == 0, "/clear empties the inventory")
+	Commands.run(g, "gamemode survival")
+	Commands.run(g, "kill")
+	check(p.vitals.health <= 0, "/kill")
+	g.free()
+	_free_arena(a)
+
+
+func test_world_editor() -> void:
+	var a := _mob_arena(9112)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var g := _cmd_game(a)
+	var sy: int = w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	p.set_game_mode("creative")
+	check(String(Commands.run(g, "fill stone")[0]).contains("Select"), "fill needs a selection")
+	# The wand: left-click corner 1, right-click corner 2.
+	p.inventory.set_slot(0, ItemStack.new("builder_wand", 1))
+	p.inventory.selected = 0
+	p.yaw = 0.0
+	p.pitch = -1.5
+	p._update_interaction(0.0, {"attack_pressed": true, "attack": true})
+	var c1 := p.sel_a
+	check(c1 != Vector3i.MIN and w.get_block(c1.x, c1.y, c1.z) != 0, "wand left-click sets corner 1 on the block looked at")
+	check(w.get_block(c1.x, c1.y, c1.z) != 0, "the wand does not break the block")
+	p.sel_b = c1 + Vector3i(2, 3, 1)
+	check(Commands.selection_text(p).contains("3x4x2 = 24"), "selection size")
+	p._update_selection_box()
+	check(p._edit_box != null and p._edit_box.visible and p._edit_box.scale.x > 2.9, "selection box drawn")
+	var stone := BlockRegistry.get_by_key("stone").id
+	Commands.run(g, "fill stone")
+	var all_stone := true
+	for x in 3:
+		for y in 4:
+			for z in 2:
+				if w.get_block(c1.x + x, c1.y + y, c1.z + z) != stone:
+					all_stone = false
+	check(all_stone, "/fill stone fills the box")
+	var glass := BlockRegistry.get_by_key("glass").id
+	Commands.run(g, "replace stone glass")
+	check(w.get_block(c1.x, c1.y + 3, c1.z) == glass, "/replace stone glass")
+	Commands.run(g, "copy")
+	check(p.clipboard.get("data", PackedInt32Array()).size() == 24, "/copy takes 24 blocks")
+	p.spawn_at(p.body.position + Vector3(6, 0, 0))
+	Commands.run(g, "paste")
+	check(w.get_block(c1.x + 6, c1.y + 3, c1.z) == glass, "/paste puts a copy next to you")
+	Commands.run(g, "undo")
+	check(w.get_block(c1.x + 6, c1.y + 3, c1.z) != glass, "/undo removes the paste")
+	Commands.run(g, "undo")
+	check(w.get_block(c1.x, c1.y + 3, c1.z) == stone, "/undo again restores stone")
+	Commands.run(g, "fill air")
+	check(w.get_block(c1.x, c1.y + 3, c1.z) == 0, "/fill air clears")
+	p.sel_b = c1 + Vector3i(100, 100, 100)
+	check(String(Commands.run(g, "fill stone")[0]).begins_with("Too big"), "huge boxes are refused")
+	p.set_game_mode("survival")
+	p.inventory.set_slot(0, ItemStack.new("builder_wand", 1))
+	var old_a := p.sel_a
+	p._update_interaction(0.0, {"attack_pressed": true, "attack": true})
+	check(p.sel_a == old_a, "the wand does nothing in survival")
+	g.free()
+	_free_arena(a)
+
+
+class InputProbe:
+	extends Node
+	var events := []
+	func _input(e: InputEvent) -> void:
+		events.append(e)
+
+
+func test_gamepad() -> void:
+	InputSetup.ensure_actions()
+	var has_pad := func(action: String, btn: int) -> bool:
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventJoypadButton and ev.button_index == btn:
+				return true
+		return false
+	check(has_pad.call("eat", JOY_BUTTON_DPAD_DOWN), "eat on d-pad down")
+	check(has_pad.call("inventory", JOY_BUTTON_Y) and has_pad.call("pause", JOY_BUTTON_START), "inventory Y, pause Start")
+	var gc := GamepadCursor.new()
+	root.add_child(gc)
+	gc.force_active = true
+	var btn := Button.new()
+	btn.position = Vector2(300, 200)
+	btn.size = Vector2(120, 40)
+	var hits := []
+	btn.pressed.connect(func(): hits.append(1))
+	var probe := InputProbe.new()
+	root.add_child(probe)
+	var canvas := CanvasLayer.new()
+	canvas.add_child(btn)
+	root.add_child(canvas)
+	gc.pos = Vector2(100, 100)
+	gc.step(0.1, Vector2(0.1, 0.1))
+	check(gc.pos == Vector2(100, 100), "stick dead zone ignores drift")
+	for i in 20:
+		gc.step(0.05, Vector2(1, 0.5))
+	check(gc.pos.x > 300 and gc.pos.y > 150, "stick moves the pointer (%s)" % gc.pos)
+	gc.pos = Vector2(360, 220)
+	var a := InputEventJoypadButton.new()
+	a.button_index = JOY_BUTTON_A
+	a.pressed = true
+	gc._input(a)
+	Input.flush_buffered_events()
+	a = a.duplicate()
+	a.pressed = false
+	gc._input(a)
+	Input.flush_buffered_events()
+	check(hits.size() == 1, "A clicks the button under the pointer")
+	var last: InputEvent = probe.events.back()
+	check(last is InputEventMouseButton and last.position == Vector2(360, 220), "click lands at the pointer")
+	probe.free()
+	gc.force_active = false
+	gc._seen_pad = false
+	gc._process(0.016)
+	check(not gc._arrow.visible, "pointer hidden when no controller is used")
+	canvas.free()
+	gc.free()
+
+
+func test_language() -> void:
+	for code in ["ur", "es"]:
+		var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/lang/%s.json" % code))
+		check(typeof(d) == TYPE_DICTIONARY and d.size() >= 100, "%s has 100+ phrases" % code)
+	var font := load(Lang.URDU_FONT) as FontFile
+	var all := true
+	for ch in "ےہھںٹڈڑگکپچژیۓ":
+		if not font.has_char(ch.unicode_at(0)):
+			all = false
+	check(all, "the bundled font has every Urdu letter")
+	check(FileAccess.file_exists("res://assets/fonts/OFL-NotoNaskhArabic.txt"), "font licence bundled")
+	Lang.apply("ur")
+	check(Lang.current() == "ur" and tr("Play") == "کھیلیں", "Urdu: Play")
+	var b := Button.new()
+	b.text = "Resume"
+	root.add_child(b)
+	check(b.get_text() == "Resume" and Lang.t("Resume") == "جاری رکھیں", "buttons translate their text")
+	check(ThemeDB.fallback_font.get_fallbacks().size() > 0 or ThemeDB.fallback_font is FontVariation, "Urdu font added as a fallback")
+	Lang.apply("es")
+	check(Lang.t("Settings") == "Ajustes", "Spanish: Settings")
+	Lang.apply("xx")
+	check(Lang.current() == "en" and Lang.t("Settings") == "Settings", "unknown code falls back to English")
+	b.free()
+	# Settings screen language page.
+	var gs: Node = root.get_node_or_null("GameState")
+	var saved: Dictionary = gs.settings.duplicate(true)
+	var scr := SettingsScreen.new()
+	root.add_child(scr)
+	scr.choose_language("es")
+	check(gs.settings.get("language") == "es" and Lang.current() == "es", "choosing Spanish in settings saves it")
+	scr.choose_language("en")
+	scr.free()
+	gs.settings = saved
+	gs.save_settings()
+
+
+func test_performance_bits() -> void:
+	var a := _mob_arena(9113)
+	var p: Player = a[1]
+	for o in root.get_tree().get_nodes_in_group("player"):
+		if o != p:
+			o.remove_from_group("player")  # leftovers from earlier tests
+	var sp: MobSpawner = a[2]
+	var sy: int = a[0].surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	var near := sp.spawn("mossback", Vector3(10.5, sy + 1.0, 8.5))
+	var far := sp.spawn("mossback", Vector3(8.5, sy + 1.0, 8.5))
+	far._near_timer = 0.0
+	p.body.position += Vector3(0, 0, 60)  # walk far away from it
+	var ages := [far.age]
+	for i in 6:
+		far._process(0.03)
+		ages.append(far.age)
+	check(far._near_dist > Mob.LOD_DIST, "far creature notices nobody is near")
+	var updates := 0
+	for i in range(1, ages.size()):
+		if ages[i] != ages[i - 1]:
+			updates += 1
+	check(updates == 2 and absf(far.age - ages[0] - 0.18) < 0.001, "far creature thinks every third frame but keeps time (%d updates, %.2f s)" % [updates, far.age - ages[0]])
+	p.body.position = Vector3(10.5, sy + 1.0, 10.5)
+	near._near_timer = 0.0
+	var a0 := near.age
+	near._process(0.03)
+	near._process(0.03)
+	check(absf(near.age - a0 - 0.06) < 0.001, "nearby creature updates every frame")
+	Perf.reset()
+	var t := Time.get_ticks_usec()
+	Perf.add("x", t - 2000)
+	Perf.frame()
+	check(Perf.report()[0][0] == "x" and Perf.report()[0][1] >= 2.0 and Perf.summary().begins_with("ms/frame"), "frame profiler adds up time")
 	_free_arena(a)
