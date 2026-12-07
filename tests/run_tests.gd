@@ -40,7 +40,7 @@ func _run_all() -> void:
 		"test_recipes", "test_tools_and_tiers", "test_furnace", "test_hunger", "test_armor", "test_phase4_player", "test_crafting_screen",
 		"test_chests", "test_rifts", "test_mob_saving",
 		"test_light_engine", "test_light_mesher", "test_light_in_world", "test_torch_and_fx",
-		"test_graphics_presets", "test_emeralds",
+		"test_graphics_presets", "test_emeralds", "test_mp_proxy",
 	]
 	for t in tests:
 		_current = t
@@ -2219,3 +2219,68 @@ func holder_node(w: VoxelWorld) -> Node:
 	var n: Node = s.new()
 	n.set("world", w)
 	return n
+
+
+class FakeNet:
+	extends Node
+	var hurts := []
+	var gives := []
+	func hurt_peer(id: int, amount: int, cause: String, from: Vector3) -> void:
+		hurts.append([id, amount, cause])
+	func give_peer(id: int, key: String, count: int, _meta: Dictionary) -> void:
+		gives.append([id, key, count])
+
+
+## Host side of multiplayer part 2: a joiner's stand-in is chased and hit by
+## creatures, hurt by blasts, and collects dropped items.
+func test_mp_proxy() -> void:
+	var a := _mob_arena(5151)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var drops: Node3D = a[3]
+	var sy := w.surface_y(8, 8)
+	# Local player far away; the stand-in is close.
+	p.spawn_at(Vector3(40.5, w.surface_y(40, 8) + 1.0, 8.5))
+	var fn := FakeNet.new()
+	root.add_child(fn)
+	var r := RemotePlayer.new()
+	r.setup(7, "Joiner")
+	r.push_state(Vector3(8.5, sy + 1.0, 8.5), 0.0, 0.0, 0)
+	r.make_proxy(fn, w, false)
+	root.add_child(r)
+	check(r.is_in_group("player") and r.is_in_group("living"), "stand-in is in the player groups")
+	var z := sp.spawn("rotwalker", Vector3(8.5, sy + 1.01, 14.5))
+	z.is_night = true
+	var t := 0.0
+	while t < 8.0 and fn.hurts.is_empty():
+		z.update(1.0 / 30.0)
+		r.vitals.invuln = maxf(0.0, r.vitals.invuln - 1.0 / 30.0)
+		t += 1.0 / 30.0
+	check(z.target == r, "creature chases the joiner's stand-in, not the far host")
+	check(fn.hurts.size() == 1 and fn.hurts[0][0] == 7 and fn.hurts[0][2] == "mob", "creature hit is sent to the joiner (%s)" % str(fn.hurts))
+	z.queue_free()
+	# Dropped item next to the stand-in goes to the joiner.
+	var d := DroppedItem.spawn(drops, w, Vector3(8.5, sy + 1.2, 9.0), ItemStack.new("apple", 3))
+	d.age = 1.0
+	for i in 20:
+		if not is_instance_valid(d) or d.is_queued_for_deletion():
+			break
+		d._process(1.0 / 30.0)
+	check(fn.gives.size() == 1 and fn.gives[0][1] == "apple" and fn.gives[0][2] == 3, "item picked up by the stand-in goes to the joiner (%s)" % str(fn.gives))
+	# A blast near the stand-in.
+	var before := fn.hurts.size()
+	r.vitals.invuln = 0.0
+	Explosion.explode(w, drops, Vector3(10.5, sy + 1.5, 8.5), 2.0, null)
+	check(fn.hurts.size() == before + 1 and fn.hurts[-1][2] == "explosion", "blast damage is sent to the joiner")
+	# Creature state bits for joiners.
+	var m := sp.spawn("fusebloom", Vector3(20.5, sy + 1.01, 20.5))
+	m.fuse = Mob.FUSE_TIME * 0.5
+	m.vitals.burning = 1.0
+	var f := m.net_flags()
+	check((f & 2) != 0 and absi(((f >> 12) & 0xFF) - 127) <= 1, "creature flags carry fire and fuse")
+	check(m.net_id > 0 and m.net_id != z.net_id, "creatures get unique ids")
+	r.queue_free()
+	fn.queue_free()
+	m.queue_free()
+	_free_arena(a)

@@ -35,7 +35,7 @@ func _ready() -> void:
 
 
 func _log(s: String) -> void:
-	print("[nettest:%s] %s" % [role, s])
+	print("[nettest:%s %5.1fs] %s" % [role, Time.get_ticks_msec() / 1000.0, s])
 	log_lines.append(s)
 
 
@@ -160,6 +160,9 @@ func _host() -> void:
 		_check(w.get_block(int(ce.fx), int(ce.fy), int(ce.fz)) != bid, "too-far edit not applied on host")
 	_check(await _until(func(): return _has_chat("hello from client"), 30.0), "host got the client's chat")
 	_check(await _until(func(): return net.moves_corrected >= 1, 60.0), "host pulled back a too-fast move (%d)" % net.moves_corrected)
+	await _host_part2(g, net, cid)
+	w = g.world
+	sp = p.body.position
 	# Screenshots up in the open air, clear of trees: host 8 blocks above
 	# spawn, the client 4 blocks east of the host.
 	var up := Vector3(sp.x, maxf(sp.y, w.surface_y(floori(sp.x), floori(sp.z)) + 1.0) + 8.0, sp.z)
@@ -244,6 +247,10 @@ func _client() -> void:
 	p.body.position = home + Vector3(40, 0, 0)
 	p.position = p.body.position
 	_check(await _until(func(): return p.body.position.distance_to(home) < 3.0, 10.0), "host pulled the client back after a too-fast move")
+	await _client_part2(home)
+	w = g.world
+	var hb := await _read_note("p2_back_home", 60.0)
+	sp = Vector3(hb.pos[0], hb.pos[1], hb.pos[2])
 	# Pose 4 blocks east of the host (both up in the air) looking at it.
 	var hu := await _read_note("host_up", 60.0)
 	var hup := Vector3(hu.pos[0], hu.pos[1], hu.pos[2])
@@ -299,3 +306,218 @@ func _join_only() -> void:
 	await g.save_and_quit()
 	await _wait(1.0)
 	_finish()
+
+
+# ================================================================== part 2: creatures, items, chests, rifts
+
+func _items_with(sync: NetSync, key: String) -> int:
+	var n := 0
+	for d in sync.items.values():
+		if is_instance_valid(d) and d.stack.key == key:
+			n += d.stack.count
+	return n
+
+
+func _ground(w: VoxelWorld, x: int, z: int) -> Vector3:
+	return Vector3(x + 0.5, w.surface_y(x, z) + 1.01, z + 0.5)
+
+
+func _host_part2(g: Node, net: NetSession, cid: int) -> void:
+	var sync: NetSync = net.sync
+	var w: VoxelWorld = g.world
+	var cpos: Vector3 = net.peers[cid].pos
+	var cx := floori(cpos.x)
+	var cz := floori(cpos.z)
+	# Host steps well away so it doesn't collect the joiner's drops.
+	g.player.spawn_at(_ground(w, cx + 30, cz))
+	# 1. A grazer next to the joiner, who hits it to death.
+	var m: Mob = g.mobs.spawn("mossback", _ground(w, cx + 2, cz))
+	var mid := m.net_id
+	_note("p2_mob", {"id": mid})
+	_check(await _until(func(): return not is_instance_valid(m) or m.vitals.dead, 30.0), "joiner's hits killed the creature on the host (%d hits)" % sync.hits_applied)
+	await _read_note("p2_mob_seen_dead", 30.0)
+	# 2. Items: the joiner walks over the creature's drops and gets them.
+	_check(await _until(func(): return _items_with(sync, "raw_mossback") == 0, 30.0), "joiner collected the creature's drops (host items left: %d)" % _items_with(sync, "raw_mossback"))
+	# 3. A hostile creature at night chases and hurts the joiner.
+	await _read_note("p2_on_ground", 30.0)
+	await _wait(1.0)
+	g.time_of_day = 0.0
+	cpos = net.peers[cid].pos
+	var r: Mob = g.mobs.spawn("rotwalker", cpos + Vector3(1.5, 0.01, 0.0))
+	r.provoked = true
+	r.is_night = true
+	for i in 12:
+		if FileAccess.file_exists(out_dir.path_join("p2_hurt.json")) or not is_instance_valid(r):
+			break
+		_log("rotwalker at %s target=%s night=%s hostile=%s hp=%d joiner at %s" % [str(r.body.position), str(r.target), str(r.is_night), str(r.is_hostile_now()), r.vitals.health, str(net.peers[cid].pos)])
+		await _wait(2.5)
+	var hurt_note := await _read_note("p2_hurt", 40.0)
+	_check(not hurt_note.is_empty(), "host creature hurt the joiner")
+	if is_instance_valid(r):
+		r.vitals.damage(1000, "test")
+	g.time_of_day = 0.3
+	await _wait(1.0)
+	# 4. A blast next to the joiner.
+	cpos = net.peers[cid].pos
+	Explosion.explode(w, g.mobs, cpos + Vector3(2.5, 0.5, 0.0), 2.0, g.drops)
+	_check(not (await _read_note("p2_boom", 60.0)).is_empty(), "joiner felt and saw the blast")
+	# 5. The joiner throws an item: the host makes it.
+	_check(await _until(func(): return _items_with(sync, "cobblestone") >= 3, 20.0), "joiner's thrown item exists on the host (%d made)" % sync.drops_made)
+	# 6. A chest the joiner empties.
+	cpos = net.peers[cid].pos
+	var chest_pos := Vector3i(floori(cpos.x) + 2, floori(cpos.y), floori(cpos.z) + 1)
+	w.set_block(chest_pos.x, chest_pos.y, chest_pos.z, BlockRegistry.id_of("chest"))
+	var chest: Chest = g.chests.get_chest(chest_pos)
+	chest.set_slot(0, ItemStack.new("iron_ingot", 5))
+	_note("p2_chest", {"pos": [chest_pos.x, chest_pos.y, chest_pos.z]})
+	_check(await _until(func(): return chest.get_slot(0) == null, 30.0), "joiner took the ingots out of the host's chest")
+	# 7. A furnace the joiner fills; the host cooks.
+	var fpos := Vector3i(chest_pos.x, chest_pos.y, chest_pos.z - 2)
+	w.set_block(fpos.x, fpos.y, fpos.z, BlockRegistry.id_of("furnace"))
+	var fur: Furnace = g.furnaces.get_furnace(fpos)
+	_note("p2_furnace", {"pos": [fpos.x, fpos.y, fpos.z]})
+	_check(await _until(func(): return fur.is_lit(), 30.0), "joiner's ore and coal lit the host's furnace")
+	_check(await _until(func(): return fur.get_slot(Furnace.OUTPUT) != null, 30.0), "host furnace cooked the joiner's ore")
+	await _read_note("p2_furnace_done", 40.0)
+	# 8. The host takes everyone to Emberdeep.
+	g.travel_to("emberdeep")
+	_check(await _until(func(): return g.dimension == "emberdeep" and not g.spawn_pending, 120.0), "host arrived in Emberdeep")
+	w = g.world
+	var at: Vector3 = g.player.body.position
+	_note("p2_ember", {"pos": [at.x, at.y, at.z], "h": [floori(at.x) + 3, floori(at.z), w.surface_y(floori(at.x) + 3, floori(at.z))]})
+	var ce := await _read_note("p2_ember_edit", 120.0)
+	_check(not ce.is_empty() and await _until(func(): return w.get_block(int(ce.x), int(ce.y), int(ce.z)) == BlockRegistry.id_of("moss_block"), 10.0), "joiner's block in Emberdeep appears on the host")
+	# 9. A rift beside the joiner; the joiner walks in and takes everyone home.
+	cpos = net.peers[cid].pos
+	var base := Vector3i(floori(cpos.x) + 3, floori(cpos.y), floori(cpos.z))
+	Rifts.build_portal(w, base, "emberdeep")
+	_note("p2_rift", {"base": [base.x, base.y, base.z]})
+	_check(await _until(func(): return g.dimension == "overworld" and not g.spawn_pending, 120.0), "joiner's rift took the group back to the overworld")
+	var home: Vector3 = g.player.body.position
+	_note("p2_back_home", {"pos": [home.x, home.y, home.z]})
+	await _read_note("p2_client_home", 120.0)
+
+
+func _client_part2(home: Vector3) -> void:
+	var g := _game()
+	var net: NetSession = GameState.net
+	var sync: NetSync = net.sync
+	var p: Player = g.player
+	var hurt := []
+	p.vitals.damaged.connect(func(a, c, _f): hurt.append([a, c]))
+	# 1. Hit the host's creature until it dies.
+	var mn := await _read_note("p2_mob", 60.0)
+	var mid := int(mn.get("id", -1))
+	_check(await _until(func(): return sync.puppets.has(mid), 10.0), "host creature shows up for the joiner")
+	var tries := 0
+	while tries < 20 and sync.puppets.has(mid) and is_instance_valid(sync.puppets[mid]) and not sync.puppets[mid].vitals.dead:
+		var pup: MobPuppet = sync.puppets[mid]
+		p.spawn_at(pup.target_pos + Vector3(1.2, 0.2, 0))
+		await _wait(0.3)
+		p.attack_mob(pup)
+		await _wait(0.4)
+		tries += 1
+	_check(sync.puppets.has(mid) == false or sync.puppets[mid].vitals.dead, "creature died on the joiner's screen too (%d swings)" % tries)
+	_note("p2_mob_seen_dead", {})
+	# 2. Walk over the drops.
+	var got := false
+	for i in 40:
+		if p.inventory.count_of("raw_mossback") > 0:
+			got = true
+			break
+		for d in sync.items.values():
+			if is_instance_valid(d) and d.stack.key == "raw_mossback":
+				p.spawn_at(d.body.position + Vector3(0, 0.05, 0))
+				break
+		await _wait(0.25)
+	_check(got, "joiner picked up the creature's drops (%d)" % p.inventory.count_of("raw_mossback"))
+	# Stand on open ground for the next part (drops can land on leaves).
+	p.spawn_at(_flat_spot(g.world, home))
+	await _wait(1.0)
+	_note("p2_on_ground", {})
+	# 3. Get hurt by the host's creature.
+	_check(await _until(func(): return hurt.any(func(h): return h[1] == "mob"), 60.0), "host creature hit the joiner (%s)" % str(hurt))
+	_note("p2_hurt", {"ok": true})
+	await _wait(1.5)
+	# 4. The blast.
+	var before := hurt.size()
+	_check(await _until(func(): return sync.booms >= 1, 20.0), "joiner saw the blast")
+	_check(await _until(func(): return hurt.size() > before, 5.0), "blast hurt the joiner")
+	_note("p2_boom", {"ok": true})
+	# 5. Throw something: the host makes the item.
+	DroppedItem.spawn(g.drops, g.world, p.eye_position(), ItemStack.new("cobblestone", 3), Vector3(0, 2, 6))
+	await _wait(1.0)
+	# 6. Chest: open it, take the ingots, close it.
+	var cn := await _read_note("p2_chest", 60.0)
+	var cpos := Vector3i(int(cn.pos[0]), int(cn.pos[1]), int(cn.pos[2]))
+	p.spawn_at(Vector3(cpos.x - 1.5, cpos.y + 0.01, cpos.z + 0.5))
+	await _wait(0.8)
+	g.hud._on_station_opened("chest", cpos)
+	_check(await _until(func(): return g.hud.inventory_screen.visible, 10.0), "chest screen opens for the joiner")
+	var chest: Chest = g.chests.get_chest(cpos)
+	var s0 := chest.get_slot(0)
+	_check(s0 != null and s0.key == "iron_ingot" and s0.count == 5, "joiner sees the host's chest contents")
+	var had := p.inventory.count_of("iron_ingot")
+	if s0 != null:
+		p.inventory.add_item(s0.key, s0.count)
+		chest.set_slot(0, null)
+	await _wait(1.0)
+	g.hud.inventory_screen.close()
+	_check(p.inventory.count_of("iron_ingot") == had + 5, "ingots in the joiner's inventory")
+	# 7. Furnace: put in ore and coal, watch it cook.
+	var fn := await _read_note("p2_furnace", 60.0)
+	var fpos := Vector3i(int(fn.pos[0]), int(fn.pos[1]), int(fn.pos[2]))
+	g.hud._on_station_opened("furnace", fpos)
+	_check(await _until(func(): return g.hud.inventory_screen.visible, 10.0), "furnace screen opens for the joiner")
+	var fur: Furnace = g.furnaces.get_furnace(fpos)
+	fur.set_slot(Furnace.INPUT, ItemStack.new("iron_ore", 1))
+	fur.set_slot(Furnace.FUEL, ItemStack.new("coal", 2))
+	_check(await _until(func(): return fur.get_slot(Furnace.OUTPUT) != null and fur.get_slot(Furnace.OUTPUT).key == "iron_ingot", 30.0), "joiner sees the cooked ingot appear")
+	_check(fur.progress >= 0.0 and fur.get_slot(Furnace.INPUT) == null, "ore used up on the joiner's screen")
+	g.hud.inventory_screen.close()
+	_note("p2_furnace_done", {})
+	# 8. Taken to Emberdeep by the host.
+	var en := await _read_note("p2_ember", 180.0)
+	_check(await _until(func(): return g.dimension == "emberdeep", 30.0), "joiner followed the host to Emberdeep")
+	_check(await _wait_ready(300.0), "Emberdeep terrain arrived")
+	var at := Vector3(en.pos[0], en.pos[1], en.pos[2])
+	_check(p.body.position.distance_to(at) < 4.0, "joiner landed beside the host (%s vs %s)" % [str(p.body.position), str(at)])
+	_check(g.world.surface_y(int(en.h[0]), int(en.h[1])) == int(en.h[2]), "Emberdeep terrain matches the host")
+	var ex := floori(at.x) - 2
+	var ez := floori(at.z)
+	var ey := floori(at.y) + 1
+	g.world.set_block(ex, ey, ez, BlockRegistry.id_of("moss_block"))
+	_note("p2_ember_edit", {"x": ex, "y": ey, "z": ez})
+	# 9. Step into the rift the host built: everyone goes home.
+	var rn := await _read_note("p2_rift", 120.0)
+	await _wait(1.0)
+	var base := Vector3(rn.base[0], rn.base[1], rn.base[2])
+	p.frozen = false
+	p.spawn_at(base + Vector3(1.0, 0.01, 0.5))
+	await _wait(0.2)
+	g._rift_lock = false
+	_check(await _until(func(): return g.dimension == "overworld", 90.0), "joiner's rift took the group home")
+	_check(await _wait_ready(300.0), "overworld terrain arrived again")
+	_note("p2_client_home", {})
+
+
+## Open, level grass near `at` (x..x+3 same height, nothing above), so a
+## creature can walk straight up to the player.
+func _flat_spot(w: VoxelWorld, at: Vector3) -> Vector3:
+	var grass := BlockRegistry.id_of("grass")
+	for r in range(0, 24):
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r:
+					continue
+				var x := floori(at.x) + dx
+				var z := floori(at.z) + dz
+				var y := w.surface_y(x, z)
+				var ok := true
+				for i in 4:
+					if w.surface_y(x + i, z) != y or w.get_block(x + i, y, z) != grass:
+						ok = false
+						break
+				if ok:
+					return Vector3(x + 0.5, y + 1.01, z + 0.5)
+	return at

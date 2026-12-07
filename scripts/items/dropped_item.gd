@@ -12,9 +12,27 @@ var stack: ItemStack
 var body: VoxelBody
 var age := 0.0
 var _mesh: MeshInstance3D
+## Multiplayer: id shared with joiners. A joiner's copies (remote_copy) only
+## fall and spin; the host decides who picks them up.
+var net_id := 0
+var remote_copy := false
 
+
+## A joiner's drops are made by the host (see NetSync), so everyone sees the
+## same items; this returns null on a joiner.
 
 static func spawn(parent: Node, world: VoxelWorld, pos: Vector3, p_stack: ItemStack, impulse: Vector3 = Vector3.ZERO) -> DroppedItem:
+	var net := NetSession.active()
+	if net != null and net.is_client():
+		net.sync.client_drop(p_stack, pos, impulse)
+		return null
+	var d := make(parent, world, pos, p_stack, impulse)
+	if net != null and net.is_host():
+		net.sync.item_added(d)
+	return d
+
+
+static func make(parent: Node, world: VoxelWorld, pos: Vector3, p_stack: ItemStack, impulse: Vector3 = Vector3.ZERO) -> DroppedItem:
 	var d := DroppedItem.new()
 	d.stack = p_stack
 	d.body = VoxelBody.new(world, 0.125, 0.25)
@@ -58,6 +76,9 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	age += dt
+	if remote_copy:
+		_fall(dt)
+		return
 	if age > LIFETIME:
 		queue_free()
 		return
@@ -81,8 +102,17 @@ func _process(dt: float) -> void:
 				queue_free()
 				return
 			stack.count = left
+			var net := NetSession.active()
+			if net != null and net.is_host():
+				net.sync.item_added(self)
 		elif dist < MAGNET_RADIUS:
 			body.velocity = body.velocity.lerp(to_player.normalized() * 6.0, clampf(dt * 6.0, 0.0, 1.0))
+	_fall(dt)
+
+
+func _fall(dt: float) -> void:
+	if not body.world.is_loaded_at(floori(body.position.x), floori(body.position.z)):
+		return
 	if body.in_water:
 		body.velocity.y = minf(body.velocity.y + GRAVITY * 0.6 * dt, 1.0)
 	else:
@@ -94,6 +124,13 @@ func _process(dt: float) -> void:
 	position = body.position
 	$Pivot.rotation.y += dt * 1.6
 	$Pivot.position.y = 0.08 + sin(age * 2.5) * 0.05
+
+
+func _exit_tree() -> void:
+	if net_id != 0 and not remote_copy:
+		var net := NetSession.active()
+		if net != null and net.is_host():
+			net.sync.item_removed(net_id)
 
 
 func _nearest_player() -> Node:

@@ -1,0 +1,495 @@
+class_name NetSync
+extends Node
+## Multiplayer part 2: everything besides terrain and players. Lives under
+## NetSession as "Sync" (same node path on every machine).
+##
+## * Creatures run only on the host. Joiners get a snapshot of nearby
+##   creatures 10 times a second and show MobPuppets; their hits are sent to
+##   the host, which checks reach and applies the damage. Host creatures
+##   chase, shoot and blow up joiners through their stand-ins (RemotePlayer
+##   proxies); the damage is passed on to the joiner's game.
+## * Dropped items exist on the host. Joiners see copies; the host decides
+##   who picks an item up and sends it to that player. A joiner's own drops
+##   (mined blocks, thrown items, death) are made by the host.
+## * Chests and furnaces stay on the host. A joiner who opens one gets its
+##   contents and live updates while it is open; their changes are sent back.
+## * Rifts take the whole group: when anyone (host or joiner) goes through,
+##   the host's world changes dimension and every joiner follows. `epoch`
+##   counts these changes so late messages about the old world are ignored.
+
+const MOB_INTERVAL := 0.1
+const BOX_INTERVAL := 0.25
+const NEAR := 80.0
+const HIT_REACH := 6.0
+const HIT_COOLDOWN_MS := 150
+const MAX_HIT := 12
+const DROP_REACH := 10.0
+const BOX_REACH := 8.0
+
+var net: Node
+## Bumped each time the host's world changes dimension.
+var epoch := 0
+## Host: id -> DroppedItem. Joiner: id -> copy.
+var items := {}
+## Joiner: creature id -> MobPuppet.
+var puppets := {}
+var hits_applied := 0
+var drops_made := 0
+var booms := 0
+var _next_item := 1
+var _mob_t := 0.0
+var _box_t := 0.0
+var _mob_index := {}
+## Joiner: the chest/furnace being opened {"pos", "kind", "shown"}.
+var _box := {}
+var _applying := false
+var _hooked := {}
+
+
+func _ready() -> void:
+	net = get_parent()
+
+
+func reset() -> void:
+	for d in items.values():
+		if is_instance_valid(d) and d.remote_copy:
+			d.queue_free()
+	items.clear()
+	for p in puppets.values():
+		if is_instance_valid(p):
+			p.queue_free()
+	puppets.clear()
+	_box = {}
+	_hooked.clear()
+	epoch = 0
+
+
+func _game_ok() -> bool:
+	return net.game != null and is_instance_valid(net.game) and net.game.world != null
+
+
+func _process(dt: float) -> void:
+	if not net.is_host() or not _game_ok():
+		return
+	_mob_t += dt
+	if _mob_t >= MOB_INTERVAL:
+		_mob_t = 0.0
+		_send_mobs()
+	_box_t += dt
+	if _box_t >= BOX_INTERVAL:
+		_box_t = 0.0
+		for id in net._welcomed():
+			_push_box(id, net.peers[id])
+
+
+func _near_peers(at: Vector3) -> Array:
+	var out := []
+	for id in net._welcomed():
+		if Vector3(net.peers[id].pos).distance_to(at) <= NEAR:
+			out.append(id)
+	return out
+
+
+# ================================================================== creatures
+
+func _kind_index(key: String) -> int:
+	if _mob_index.is_empty():
+		var ks := MobRegistry.keys()
+		for i in ks.size():
+			_mob_index[ks[i]] = i
+	return int(_mob_index.get(key, 0))
+
+
+func _send_mobs() -> void:
+	var g = net.game
+	if g.mobs == null:
+		return
+	var list: Array = g.mobs.mobs()
+	for id in net._welcomed():
+		var at: Vector3 = net.peers[id].pos
+		var ids := PackedInt32Array()
+		var kinds := PackedByteArray()
+		var vals := PackedFloat32Array()
+		var flags := PackedInt32Array()
+		for m: Mob in list:
+			if m.body.position.distance_to(at) > NEAR:
+				continue
+			ids.append(m.net_id)
+			kinds.append(_kind_index(m.def.key))
+			vals.append_array([m.body.position.x, m.body.position.y, m.body.position.z, m.yaw, m._look_pitch])
+			flags.append(m.net_flags())
+		s_mobs.rpc_id(id, epoch, ids, kinds, vals, flags)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 2)
+func s_mobs(ep: int, ids: PackedInt32Array, kinds: PackedByteArray, vals: PackedFloat32Array, flags: PackedInt32Array) -> void:
+	if ep != epoch or not _game_ok():
+		return
+	var g = net.game
+	var keys := MobRegistry.keys()
+	var seen := {}
+	for i in ids.size():
+		var id := ids[i]
+		seen[id] = true
+		var p = puppets.get(id)
+		if p == null or not is_instance_valid(p):
+			if kinds[i] >= keys.size():
+				continue
+			p = MobPuppet.new()
+			p.setup(id, MobRegistry.get_def(keys[kinds[i]]), g.world)
+			g.puppet_root().add_child(p)
+			puppets[id] = p
+		var o := i * 5
+		p.push(Vector3(vals[o], vals[o + 1], vals[o + 2]), vals[o + 3], vals[o + 4], flags[i])
+	for id in puppets.keys():
+		if not seen.has(id):
+			var p = puppets[id]
+			puppets.erase(id)
+			if is_instance_valid(p) and not p.vitals.dead:
+				p.queue_free()
+
+
+## Joiner: the player hit a creature.
+func client_hit(id: int, amount: int) -> void:
+	c_hit.rpc_id(1, epoch, id, amount)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_hit(ep: int, id: int, amount: int) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(info.get("hit_t", 0)) < HIT_COOLDOWN_MS:
+		return
+	info.hit_t = now
+	for m: Mob in net.game.mobs.mobs():
+		if m.net_id != id:
+			continue
+		var eye: Vector3 = Vector3(info.pos) + Vector3(0, 1.6, 0)
+		var c := m.body.position + Vector3(0, m.def.height * 0.5, 0)
+		if eye.distance_to(c) > HIT_REACH + m.def.half_width:
+			return
+		var dmg := 1000 if info.creative else clampi(amount, 1, MAX_HIT)
+		if m.hurt(dmg, info.pos, "player"):
+			hits_applied += 1
+		return
+
+
+## Host: a creature or blast hurt a joiner's stand-in.
+func hurt_peer(peer: int, amount: int, cause: String, from: Vector3) -> void:
+	s_hurt.rpc_id(peer, amount, cause, from)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_hurt(amount: int, cause: String, from: Vector3) -> void:
+	if _game_ok() and net.game.player != null and not net.game.spawn_pending:
+		net.game.player.vitals.damage(amount, cause, from)
+
+
+func arrow_fired(from: Vector3, vel: Vector3) -> void:
+	for id in _near_peers(from):
+		s_arrow.rpc_id(id, epoch, from, vel)
+
+
+@rpc("authority", "call_remote", "unreliable", 2)
+func s_arrow(ep: int, from: Vector3, vel: Vector3) -> void:
+	if ep != epoch or not _game_ok():
+		return
+	var a := Arrow.fire(net.game.puppet_root(), net.game.world, from, vel, 0, null)
+	a.visual = true
+
+
+func explosion_fx(center: Vector3) -> void:
+	for id in _near_peers(center):
+		s_boom.rpc_id(id, epoch, center)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_boom(ep: int, center: Vector3) -> void:
+	if ep == epoch and _game_ok():
+		booms += 1
+		Explosion.show_fx(net.game.puppet_root(), center)
+
+
+# ================================================================== dropped items
+
+## Host: a new item, or one whose count changed.
+func item_added(d: DroppedItem) -> void:
+	if d.net_id == 0:
+		d.net_id = _next_item
+		_next_item += 1
+	items[d.net_id] = d
+	for id in net._welcomed():
+		_send_item(id, d)
+
+
+func _send_item(peer: int, d: DroppedItem) -> void:
+	s_item.rpc_id(peer, epoch, d.net_id, d.stack.to_data(), d.body.position, d.body.velocity)
+
+
+func item_removed(id: int) -> void:
+	items.erase(id)
+	for p in net._welcomed():
+		s_item_gone.rpc_id(p, epoch, id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_item(ep: int, id: int, data: Dictionary, pos: Vector3, vel: Vector3) -> void:
+	if ep != epoch or not _game_ok():
+		return
+	var st := ItemStack.from_data(data)
+	if st == null:
+		return
+	var old = items.get(id)
+	if old != null and is_instance_valid(old):
+		old.stack = st
+		return
+	var d := DroppedItem.make(net.game.drops, net.game.world, pos, st, Vector3(0, 0.01, 0))
+	d.body.velocity = vel
+	d.remote_copy = true
+	d.net_id = id
+	items[id] = d
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_item_gone(ep: int, id: int) -> void:
+	if ep != epoch:
+		return
+	var d = items.get(id)
+	items.erase(id)
+	if d != null and is_instance_valid(d):
+		d.queue_free()
+
+
+## Joiner: their game wants to drop something; the host makes it.
+func client_drop(st: ItemStack, pos: Vector3, impulse: Vector3) -> void:
+	c_drop.rpc_id(1, epoch, st.to_data(), pos, impulse)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_drop(ep: int, data: Dictionary, pos: Vector3, vel: Vector3) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	if pos.distance_to(info.pos) > DROP_REACH or vel.length() > 20.0:
+		return
+	var st := ItemStack.from_data(data)
+	if st == null:
+		return
+	var d := DroppedItem.spawn(net.game.drops, net.game.world, pos, st, vel)
+	if d != null and vel.length() > 4.0:
+		d.age = -1.0  # thrown: don't fly straight back
+	drops_made += 1
+
+
+## Host: items picked up by a joiner's stand-in go to their game.
+func give_peer(peer: int, key: String, count: int, meta: Dictionary) -> void:
+	s_give.rpc_id(peer, key, count, meta)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_give(key: String, count: int, meta: Dictionary) -> void:
+	if not _game_ok() or net.game.player == null or not ItemRegistry.exists(key):
+		return
+	var p: Player = net.game.player
+	var left := p.inventory.add_item(key, count, meta)
+	if left < count:
+		p.on_item_picked(key, count - left)
+	if left > 0:
+		var st := ItemStack.new(key, left)
+		st.meta = meta
+		client_drop(st, p.body.position + Vector3(0, 1.0, 0), Vector3(0, 2.0, 0))
+
+
+## Joiner: ask for everything already lying around once the game is ready.
+func client_ready() -> void:
+	c_ready.rpc_id(1, epoch)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_ready(ep: int) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	for d in items.values():
+		if is_instance_valid(d):
+			_send_item(id, d)
+
+
+# ================================================================== chests and furnaces
+
+func client_open(kind: String, pos: Vector3i) -> void:
+	_box = {"pos": pos, "kind": kind, "shown": false}
+	c_open.rpc_id(1, epoch, pos)
+
+
+func client_close() -> void:
+	if _box.is_empty():
+		return
+	_box = {}
+	c_close.rpc_id(1, epoch)
+
+
+func _box_kind(pos: Vector3i) -> String:
+	var id: int = net.game.world.get_block(pos.x, pos.y, pos.z)
+	if id <= 0:
+		return ""
+	var key := BlockRegistry.get_def(id).key
+	if key == "chest":
+		return "chest"
+	if key == "furnace" or key == "lit_furnace":
+		return "furnace"
+	return ""
+
+
+func _box_obj(kind: String, pos: Vector3i):
+	return net.game.chests.get_chest(pos) if kind == "chest" else net.game.furnaces.get_furnace(pos)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_open(ep: int, pos: Vector3i) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	var eye: Vector3 = Vector3(info.pos) + Vector3(0, 1.6, 0)
+	if eye.distance_to(Vector3(pos) + Vector3(0.5, 0.5, 0.5)) > BOX_REACH or _box_kind(pos) == "":
+		return
+	info.open = pos
+	info.open_sent = ""
+	_push_box(multiplayer.get_remote_sender_id(), info)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_close(_ep: int) -> void:
+	var info: Dictionary = net._sender_info()
+	if not info.is_empty():
+		info.erase("open")
+
+
+## Host: sends a joiner the contents of what they have open, when it changed.
+func _push_box(peer: int, info: Dictionary) -> void:
+	if not info.has("open"):
+		return
+	var pos: Vector3i = info.open
+	var kind := _box_kind(pos)
+	if kind == "":
+		info.erase("open")
+		s_box_gone.rpc_id(peer, epoch, pos)
+		return
+	var data: Dictionary = _box_obj(kind, pos).to_data()
+	var js := JSON.stringify(data)
+	if js == String(info.get("open_sent", "")):
+		return
+	info.open_sent = js
+	s_box.rpc_id(peer, epoch, pos, kind, data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_box(ep: int, pos: Vector3i, kind: String, data: Dictionary) -> void:
+	if ep != epoch or not _game_ok():
+		return
+	var obj = _box_obj(kind, pos)
+	_applying = true
+	obj.apply_data(data)
+	_applying = false
+	var key: int = obj.get_instance_id()
+	if not _hooked.has(key):
+		_hooked[key] = true
+		obj.changed.connect(_on_box_changed.bind(pos, obj))
+	if not _box.is_empty() and _box.pos == pos and not _box.shown:
+		_box.shown = true
+		net.game.hud.open_shared_container(kind, obj)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_box_gone(ep: int, pos: Vector3i) -> void:
+	if ep != epoch or not _game_ok():
+		return
+	if not _box.is_empty() and _box.pos == pos:
+		_box = {}
+		net.game.hud.close_shared_container()
+
+
+func _on_box_changed(pos: Vector3i, obj) -> void:
+	if _applying or _box.is_empty() or _box.pos != pos:
+		return
+	c_box.rpc_id(1, epoch, pos, obj.to_data())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_box(ep: int, pos: Vector3i, data: Dictionary) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch or not info.has("open") or info.open != pos:
+		return
+	var kind := _box_kind(pos)
+	if kind == "":
+		return
+	var obj = _box_obj(kind, pos)
+	if kind == "furnace":
+		obj.apply_data(data, true)
+	else:
+		obj.apply_data(data)
+	info.open_sent = JSON.stringify(obj.to_data())
+
+
+# ================================================================== rifts (group travel)
+
+## Joiner: stood in a rift long enough; the host takes everyone through.
+func client_rift() -> void:
+	c_rift.rpc_id(1, epoch)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_rift(ep: int) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	var r = net.remotes.get(multiplayer.get_remote_sender_id())
+	if r == null or not is_instance_valid(r) or r.body == null:
+		return
+	r.body.position = info.pos
+	var rk := Rifts.rift_at(net.game.world, r.body)
+	if rk != "":
+		net.game.take_rift(rk)
+
+
+## Host: the world just changed dimension. Everyone follows.
+func host_travelled() -> void:
+	epoch += 1
+	items.clear()
+	net.on_world_changed()
+	var g = net.game
+	while _game_ok() and g.spawn_pending:
+		await get_tree().process_frame
+	if not _game_ok() or not net.is_host():
+		return
+	var at: Vector3 = g.player.body.position
+	for id in net._welcomed():
+		var info: Dictionary = net.peers[id]
+		info.pos = at
+		info.last_ok = at
+		info.has_pos = false
+		info.erase("open")
+		var r = net.remotes.get(id)
+		if r != null and is_instance_valid(r):
+			r.push_state(at, 0.0, 0.0, RemotePlayer.FLAG_TELEPORT)
+		s_travel.rpc_id(id, epoch, g.dimension, at)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_travel(ep: int, dim: String, at: Vector3) -> void:
+	epoch = ep
+	for d in items.values():
+		if is_instance_valid(d):
+			d.queue_free()
+	items.clear()
+	for p in puppets.values():
+		if is_instance_valid(p):
+			p.queue_free()
+	puppets.clear()
+	_box = {}
+	_hooked.clear()
+	if _game_ok():
+		net.game.client_travel(dim, at)

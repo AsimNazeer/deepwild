@@ -58,11 +58,19 @@ static func explode(world: VoxelWorld, parent: Node, center: Vector3, power: flo
 				n.vitals.damage(dmg, "explosion", center)
 				var push := (pos - center).normalized() if dist > 0.01 else Vector3.UP
 				n.body.velocity += push * f * 12.0 + Vector3(0, f * 4.0, 0)
-		var fx := Explosion.new()
-		parent.add_child(fx)
-		fx.global_position = center
-		Fx.explosion(parent, center)
+		show_fx(parent, center)
+		var net := NetSession.active()
+		if net != null and net.is_host():
+			net.sync.explosion_fx(center)
 	return broken
+
+
+## The flash, debris and smoke of a blast (also shown on joiners' screens).
+static func show_fx(parent: Node, center: Vector3) -> void:
+	var fx := Explosion.new()
+	parent.add_child(fx)
+	fx.global_position = center
+	Fx.explosion(parent, center)
 
 
 func _ready() -> void:

@@ -67,3 +67,11 @@ static func from_data(d: Dictionary) -> Chest:
 	for i in SIZE:
 		c.slots[i] = ItemStack.from_data(arr[i]) if i < arr.size() and arr[i] is Dictionary else null
 	return c
+
+
+## Replaces the contents in place (multiplayer: the host sent new contents).
+func apply_data(d: Dictionary) -> void:
+	var arr: Array = d.get("slots", [])
+	for i in SIZE:
+		slots[i] = ItemStack.from_data(arr[i]) if i < arr.size() and arr[i] is Dictionary and not arr[i].is_empty() else null
+	changed.emit()

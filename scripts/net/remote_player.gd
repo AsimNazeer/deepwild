@@ -21,6 +21,75 @@ var _tag: Label3D
 var _phase := 0.0
 var _has_pos := false
 
+## Host only: this figure stands in for the joiner in the host's world, so
+## creatures can chase it, arrows and blasts can hit it and dropped items
+## fly to it. Damage and pickups are passed on to the joiner's game.
+var proxy := false
+var net: Node = null
+var body: VoxelBody
+var vitals: Vitals
+var inventory: RemoteInventory
+var dead := false
+var creative := false
+
+
+class RemoteVitals:
+	extends Vitals
+	var owner_proxy: WeakRef
+
+	func damage(amount: int, cause: String, from: Vector3 = Vector3.INF) -> bool:
+		if dead or amount <= 0 or invuln > 0.0:
+			return false
+		var o = owner_proxy.get_ref()
+		if o == null or o.net == null:
+			return false
+		invuln = 0.5
+		o.net.hurt_peer(o.peer_id, amount, cause, from)
+		return true
+
+
+class RemoteInventory:
+	extends RefCounted
+	var owner_proxy: WeakRef
+
+	## Items reaching the joiner are sent to their game; never "full" here
+	## (the joiner throws back what does not fit).
+	func add_item(key: String, count: int, meta: Dictionary = {}) -> int:
+		var o = owner_proxy.get_ref()
+		if o == null or o.net == null:
+			return count
+		o.net.give_peer(o.peer_id, key, count, meta)
+		return 0
+
+
+## Host: turn this avatar into a stand-in for the joiner.
+func make_proxy(p_net: Node, world, is_creative_mode: bool) -> void:
+	proxy = true
+	net = p_net
+	creative = is_creative_mode
+	body = VoxelBody.new(world, 0.3, 1.8)
+	body.position = target_pos
+	var rv := RemoteVitals.new()
+	rv.owner_proxy = weakref(self)
+	rv.regenerates = false
+	vitals = rv
+	inventory = RemoteInventory.new()
+	inventory.owner_proxy = weakref(self)
+	add_to_group("player")
+	add_to_group("living")
+
+
+func is_creative() -> bool:
+	return creative
+
+
+func eye_position() -> Vector3:
+	return target_pos + Vector3(0, 1.6, 0)
+
+
+func on_item_picked(_key: String, _count: int) -> void:
+	pass
+
 
 func setup(id: int, p_name: String) -> void:
 	peer_id = id
@@ -83,9 +152,15 @@ func push_state(pos: Vector3, yaw: float, pitch: float, p_flags: int) -> void:
 	target_yaw = yaw
 	target_pitch = pitch
 	flags = p_flags
+	if proxy:
+		body.position = pos
+		dead = (p_flags & FLAG_DEAD) != 0
+		vitals.dead = dead
 
 
 func _process(dt: float) -> void:
+	if proxy and vitals.invuln > 0.0:
+		vitals.invuln = maxf(0.0, vitals.invuln - dt)
 	var before := position
 	position = position.lerp(target_pos, clampf(dt * 12.0, 0.0, 1.0))
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(dt * 12.0, 0.0, 1.0))

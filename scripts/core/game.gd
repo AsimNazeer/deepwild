@@ -127,19 +127,46 @@ func start_hosting(port: int = NetSession.DEFAULT_PORT, dedicated: bool = false)
 		return err
 	_multiplayer_limits()
 	if dedicated:
-		player.frozen = true
-		player.input_enabled = false
-		player.visible = false
+		_hide_dedicated_player()
 	hud.toast("Hosting: others can join on port %d" % port)
 	return OK
 
 
-## Multiplayer part 1: creatures stay out of shared games for now.
+## A dedicated server has no player: its placeholder must not be chased,
+## hurt or handed items.
+func _hide_dedicated_player() -> void:
+	player.frozen = true
+	player.input_enabled = false
+	player.visible = false
+	player.remove_from_group("player")
+	player.remove_from_group("living")
+	player.vitals.vulnerable = false
+
+
+## Joined someone else's world: the host runs creatures, furnaces and chest
+## spills; this game only shows them (see NetSync).
 func _multiplayer_limits() -> void:
+	if not net.is_client():
+		return
 	if mobs != null:
 		for m in mobs.get_children():
 			m.queue_free()
+		mobs.enabled = false
 		mobs.process_mode = Node.PROCESS_MODE_DISABLED
+	if furnaces != null:
+		furnaces.process_mode = Node.PROCESS_MODE_DISABLED
+	if chests != null:
+		chests.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## Joiner: where copies of the host's creatures, arrows and blasts go.
+func puppet_root() -> Node3D:
+	var r := get_node_or_null("Puppets") as Node3D
+	if r == null:
+		r = Node3D.new()
+		r.name = "Puppets"
+		add_child(r)
+	return r
 
 
 func _load_spawn_point() -> void:
@@ -170,7 +197,11 @@ func _make_world() -> void:
 
 func _begin_spawn_search() -> void:
 	spawn_pending = true
-	player.spawn_at(Vector3(0.5, 120.0, 0.5))
+	if net != null and net.is_client():
+		# Wait above the host's chosen spot so its terrain is what loads.
+		player.spawn_at(Vector3(player.spawn_point.x, 120.0, player.spawn_point.z))
+	else:
+		player.spawn_at(Vector3(0.5, 120.0, 0.5))
 	player.input_enabled = false
 	player.frozen = true
 
@@ -196,20 +227,34 @@ func _update_rifts(delta: float) -> void:
 	if rift_timer >= need:
 		rift_timer = 0.0
 		_rift_lock = true
-		var dest := Rifts.destination(rk, dimension)
-		travel_to(dest)
-		# First visit through a rift: build a way back where you land.
-		var homes2: Dictionary = level.get("rift_home", {})
-		if dest != "overworld" and not homes2.has(dest):
-			_pending_return = dest
+		if net.is_client():
+			# The host takes the whole group through.
+			net.sync.client_rift()
+			hud.toast("Travelling with the group...")
+		else:
+			take_rift(rk)
+
+
+## Goes through a rift of kind `rk` (when playing together, everyone goes).
+func take_rift(rk: String) -> void:
+	var dest := Rifts.destination(rk, dimension)
+	travel_to(dest)
+	# First visit through a rift: build a way back where you land.
+	var homes2: Dictionary = level.get("rift_home", {})
+	if dest != "overworld" and not homes2.has(dest):
+		_pending_return = dest
 
 
 ## Moves the player to another dimension (rifts, or the creative menu).
+## Hosting: every joiner follows. Joined: only the host can move the group.
 func travel_to(dim: String) -> void:
 	if dim == dimension or not WorldGen.DIMENSIONS.has(dim) or spawn_pending:
 		return
-	if net.is_active():
-		hud.toast("Rifts are closed while playing together (coming in a later update)")
+	if net.is_client():
+		if Rifts.rift_at(world, player.body) != "":
+			net.sync.client_rift()
+		else:
+			hud.toast("Only the host can move the group")
 		return
 	var dims: Dictionary = level.get("dims", {})
 	dims[dimension] = [player.body.position.x, player.body.position.y, player.body.position.z]
@@ -221,7 +266,8 @@ func travel_to(dim: String) -> void:
 	for m in mobs.get_children():
 		m.queue_free()
 	for d in drops.get_children():
-		d.queue_free()
+		if d is DroppedItem:  # (AmbientFx lives here too and must stay)
+			d.queue_free()
 	remove_child(world)
 	world.queue_free()
 	dimension = dim
@@ -251,6 +297,49 @@ func travel_to(dim: String) -> void:
 	world.focus_position = player.body.position
 	_update_daylight()
 	hud.toast("Entered %s" % WorldGen.display_name(dim))
+	if net.is_host():
+		if net.dedicated:
+			_hide_dedicated_player()
+		net.sync.host_travelled()
+
+
+## Joiner: the host's world moved to `dim`; rebuild ours and land near `at`.
+func client_travel(dim: String, at: Vector3) -> void:
+	world.wait_all_tasks()
+	furnaces.furnaces.clear()
+	chests.chests.clear()
+	for d in drops.get_children():
+		if d is DroppedItem:  # (AmbientFx lives here too and must stay)
+			d.queue_free()
+	for p in puppet_root().get_children():
+		p.queue_free()
+	if hud.inventory_screen != null and hud.inventory_screen.visible:
+		hud.close_shared_container()
+	remove_child(world)
+	world.queue_free()
+	dimension = dim
+	level["dimension"] = dim
+	_make_world()
+	move_child(world, 0)
+	world.set_render_distance(mini(world.render_distance, int(net.welcome.get("view", 8))))
+	net.attach_client_game(self)
+	player.world = world
+	player.body.world = world
+	player.flying = false
+	player.body.velocity = Vector3.ZERO
+	mobs.set_world(world)
+	furnaces.world = world
+	chests.world = world
+	hud.world = world
+	ambient.world = world
+	Graphics.apply(self)
+	player.spawn_point = at
+	level["spawn"] = [at.x, at.y, at.z]
+	_rift_lock = true
+	_begin_spawn_search()
+	world.focus_position = player.body.position
+	_update_daylight()
+	hud.toast("Entered %s with the group" % WorldGen.display_name(dim))
 
 
 func _fill_creative_hotbar() -> void:
@@ -425,6 +514,9 @@ func _finish_spawn(p: Vector3) -> void:
 	player.input_enabled = true
 	player.frozen = false
 	spawn_pending = false
+	if net != null and net.is_host() and net.dedicated:
+		player.frozen = true
+		player.input_enabled = false
 	var spawns: Dictionary = level.get("spawns", {})
 	spawns[dimension] = [p.x, p.y, p.z]
 	level["spawns"] = spawns

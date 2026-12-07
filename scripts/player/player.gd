@@ -653,7 +653,8 @@ func drop_selected(whole_stack: bool) -> void:
 	var dropped := ItemStack.new(s.key, n)
 	inventory.remove_from_slot(inventory.selected, n)
 	var d := DroppedItem.spawn(drops_root, world, eye_position() - Vector3(0, 0.3, 0), dropped, look_direction() * 5.0 + Vector3(0, 1.5, 0))
-	d.age = -1.0  # Don't immediately re-collect.
+	if d != null:
+		d.age = -1.0  # Don't immediately re-collect.
 
 
 # ------------------------------------------------------------------ combat
@@ -664,26 +665,26 @@ const ATTACK_COOLDOWN := 0.45
 
 
 ## Closest living mob under the crosshair, nearer than the targeted block.
-func mob_in_sight() -> Mob:
+func mob_in_sight() -> Node3D:
 	var o := eye_position()
 	var dir := look_direction()
 	var reach := MELEE_REACH if not is_creative() else 5.0
 	if target != null:
 		reach = minf(reach, target.distance + 0.05)
-	var best: Mob = null
+	var best: Node3D = null
 	var best_t := reach
 	for n in get_tree().get_nodes_in_group("mobs"):
-		var m := n as Mob
-		if m == null or m.vitals.dead:
+		var m = n  # a Mob, or a MobPuppet when joined to a host
+		if not (m is Mob or m is MobPuppet) or m.vitals.dead:
 			continue
-		var t := _ray_box(o, dir, m.body.aabb_min() - Vector3.ONE * 0.05, m.body.aabb_max() + Vector3.ONE * 0.05)
+		var t: float = _ray_box(o, dir, m.body.aabb_min() - Vector3.ONE * 0.05, m.body.aabb_max() + Vector3.ONE * 0.05)
 		if t >= 0.0 and t < best_t:
 			best_t = t
 			best = m
 	return best
 
 
-func attack_mob(m: Mob) -> bool:
+func attack_mob(m) -> bool:
 	_attack_cd = ATTACK_COOLDOWN
 	var dmg := HAND_DAMAGE
 	var it := _selected_item_def()
@@ -692,7 +693,7 @@ func attack_mob(m: Mob) -> bool:
 	if is_creative():
 		dmg = 1000
 	vitals.add_exhaustion(0.08)
-	var hit := m.hurt(dmg, body.position, "player")
+	var hit: bool = m.hurt(dmg, body.position, "player")
 	if hit and it != null and it.is_tool():
 		use_selected_tool(1 if it.tool_type == "sword" else 2)
 	return hit

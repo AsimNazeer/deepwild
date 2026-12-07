@@ -298,3 +298,44 @@ their block still there. `--dw-phase4` single-player play-through PASS.
 is shared; dropped items, chests, furnaces and rifts are not shared yet; no
 accounts, friends list or internet matchmaking (play is LAN or direct
 address). Not tested between two real devices or on a phone yet.
+
+
+## Phase 6 report (multiplayer, part 2) - 2026-12-07
+
+**Done and tested**
+* Creatures in shared worlds. The host runs every creature and spawns them
+  around all players. Joiners see them move, swing, burn, flash when hit
+  and die. A joiner's hits go to the host, which checks reach, rate and a
+  damage cap. Creatures chase, shoot and blow up joiners; arrows and blasts
+  show on joiners' screens.
+* Dropped items are shared. Items live on the host and everyone sees them.
+  The host gives each item to the one player who touches it. A joiner's
+  mined blocks, thrown items and death drops are made by the host, so
+  everyone sees the same items.
+* Chests and furnaces work for joiners. The contents stay on the host. A
+  joiner who opens one gets live updates while it is open (furnace fire and
+  progress too), and their changes are sent back.
+* Rifts take the whole group. When the host or any joiner goes through a
+  rift, everyone moves to that dimension and lands beside the host. Players
+  cannot be in different dimensions at the same time (that would need the
+  host to run several worlds at once).
+* Fixed an old bug: a second rift trip crashed the game (also in single
+  player). The background sparks and smoke were removed with the dropped
+  items on the first trip.
+
+**Checks**: 440 automated checks pass (new: the joiner's stand-in on the
+host is chased and hit by creatures, hurt by blasts and collects items;
+creature state bits). The two-copy network test now covers part 2 and
+passes 70 checks (host 29, joiner 41): the joiner kills a host creature and
+collects its drops; a hostile creature hurts the joiner; a blast hurts the
+joiner and is shown on their screen; a thrown item appears on the host; the
+joiner empties the host's chest and fills a furnace that the host cooks;
+the host takes everyone to Emberdeep (same terrain, edits both ways); the
+joiner steps into a rift and takes everyone home; then leave and rejoin.
+`--dw-phase4` single-player play-through PASS.
+
+**Not done**: accounts, friends list and internet matchmaking (play is LAN or
+direct address); not yet tested between two real devices or on a phone.
+Joiners can still make items appear near themselves if they modify the game
+(the host only checks the distance), which is acceptable for play among
+friends.

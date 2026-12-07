@@ -399,7 +399,8 @@ func _on_station_opened(kind: String, pos: Vector3i) -> void:
 	if is_overlay_open() or game.spawn_pending:
 		return
 	if GameState.net.is_client() and kind in ["furnace", "lit_furnace", "chest"]:
-		toast("Shared chests and furnaces come in the next multiplayer update")
+		# The host keeps the contents; the screen opens when they arrive.
+		GameState.net.sync.client_open("chest" if kind == "chest" else "furnace", pos)
 		return
 	_open_overlay(inventory_screen)
 	if kind == "furnace":
@@ -558,7 +559,27 @@ func _close_pause() -> void:
 	_on_overlay_closed()
 
 
+## Joiner: the host sent the contents of the chest/furnace being opened.
+func open_shared_container(kind: String, obj) -> void:
+	if is_overlay_open() or game.spawn_pending:
+		GameState.net.sync.client_close()
+		return
+	_open_overlay(inventory_screen)
+	if kind == "furnace":
+		inventory_screen.open(InventoryScreen.Station.FURNACE, obj)
+	else:
+		inventory_screen.open(InventoryScreen.Station.CHEST, null, obj)
+
+
+## Joiner: the shared chest/furnace went away (broken) or we travelled.
+func close_shared_container() -> void:
+	if inventory_screen != null and inventory_screen.visible:
+		inventory_screen.close()
+
+
 func _on_overlay_closed() -> void:
+	if GameState.net.is_client() and not inventory_screen.visible:
+		GameState.net.sync.client_close()
 	if not is_overlay_open():
 		player.input_enabled = not game.spawn_pending
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

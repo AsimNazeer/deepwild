@@ -89,7 +89,7 @@ Sprint: Ctrl or double-tap W latches until you stop; wider view; not possible at
 | Graphics presets | Done | Low / Medium / High / Ultra in the pause menu: render distance, shadows, wind, waves, particles, anti-aliasing, glow, shadow quality. No "Custom" screen yet (render distance slider still works on its own) |
 | Creature lighting in caves | Not started | Creatures and dropped items are still lit like the surface |
 
-## Phase 6: Multiplayer (part 1 done 2026-12-07)
+## Phase 6: Multiplayer (parts 1 and 2 done 2026-12-07)
 How to play together: one player opens a world and presses **Open to others** in the pause menu (or **Host** on the main menu). The others type the host's address (shown in the pause menu, e.g. 192.168.1.20) on the main menu and press **Join**. Port 24680 (UDP), same Wi-Fi/LAN or a forwarded port.
 
 | Feature | Status | Notes |
@@ -102,7 +102,10 @@ How to play together: one player opens a world and presses **Open to others** in
 | Moderation | Done | Host commands /list, /kick name, /ban name, /unban name; bans saved with the world |
 | Anti-cheat (basic) | Done | Host checks reach, edit rate, unbreakable blocks and unloaded areas (refused edits are undone on the joiner) and pulls back too-fast moves; tested |
 | Joiner saves | Done | Each joiner's position, inventory, health saved in the host's world (players/<name>.json); rejoining puts you back where you left; tested |
-| Creatures, dropped items, chests/furnaces, rifts in multiplayer | Not started (part 2) | Creatures are switched off while a world is shared; joiners cannot open chests/furnaces; rifts blocked |
+| Creatures in shared worlds | Done (part 2) | The host runs every creature (spawned around all players); joiners see them move, swing, burn, flash when hit and die; joiners' hits are checked by the host (reach, rate, damage cap); creatures chase, shoot and blow up joiners; arrows and blasts are shown on joiners' screens; tested |
+| Dropped items in shared worlds | Done (part 2) | Items live on the host; everyone sees them; the host gives each item to the one player who touches it; joiners' mined blocks, thrown items and death drops are made by the host; tested |
+| Chests and furnaces for joiners | Done (part 2) | Contents stay on the host; a joiner who opens one gets live updates while it is open (furnace fire and progress too) and their changes are sent back; tested |
+| Rifts in multiplayer | Done (part 2) | The group travels together: when the host or any joiner goes through a rift, everyone moves to that dimension and lands beside the host. Players cannot be in different dimensions at the same time; tested |
 | Accounts, friends list, internet matchmaking | Not started | Needs an online service; current play is LAN / direct address |
 | Phones | Partial | Android build has the network permission; not tested on a real phone |
 

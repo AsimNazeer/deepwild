@@ -26,6 +26,10 @@ var provoked := false
 var fuse := 0.0
 var age := 0.0
 var exploded := false
+## Multiplayer: id shared with joiners, and a counter that tells them to flash.
+var net_id := 0
+var hurt_seq := 0
+static var _next_net_id := 1
 
 var _wander_target := Vector3.INF
 var _wander_timer := 0.0
@@ -53,6 +57,8 @@ static func create(p_def: MobRegistry.MobDef, p_world: VoxelWorld, p_drops: Node
 	m.vitals.health = p_def.max_health
 	m.vitals.regenerates = false
 	m.name = "%s_%d" % [p_def.key, m.get_instance_id()]
+	m.net_id = _next_net_id
+	_next_net_id += 1
 	return m
 
 
@@ -67,6 +73,19 @@ func _ready() -> void:
 	model.build(def)
 	vitals.damaged.connect(_on_damaged)
 	vitals.died.connect(_on_died)
+
+
+## State bits sent to joiners (see MobPuppet.push).
+func net_flags() -> int:
+	var f := 0
+	if vitals.dead:
+		f |= 1
+	if vitals.burning > 0.0:
+		f |= 2
+	f |= (hurt_seq & 3) << 2
+	f |= (clampi(int(_attack_anim * 255.0), 0, 255)) << 4
+	f |= (clampi(int(fuse / FUSE_TIME * 255.0), 0, 255)) << 12
+	return f
 
 
 func is_hostile_now() -> bool:
@@ -381,6 +400,7 @@ func hurt(amount: int, from: Vector3, cause: String = "player") -> bool:
 
 
 func _on_damaged(_amount: int, _cause: String, from: Vector3) -> void:
+	hurt_seq = (hurt_seq + 1) & 3
 	model.flash()
 	if from != Vector3.INF:
 		var away := body.position - from

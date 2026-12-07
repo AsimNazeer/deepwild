@@ -110,3 +110,16 @@ static func from_data(d: Dictionary) -> Furnace:
 	f.burn_total = float(d.get("burn_total", 0.0))
 	f.progress = float(d.get("progress", 0.0))
 	return f
+
+
+## Replaces the contents in place (multiplayer). With slots_only the fire
+## and progress are kept (a joiner moved items; the host runs the fire).
+func apply_data(d: Dictionary, slots_only: bool = false) -> void:
+	var arr: Array = d.get("slots", [])
+	for i in 3:
+		slots[i] = ItemStack.from_data(arr[i]) if i < arr.size() and arr[i] is Dictionary and not arr[i].is_empty() else null
+	if not slots_only:
+		burn_left = float(d.get("burn", 0.0))
+		burn_total = float(d.get("burn_total", 0.0))
+		progress = float(d.get("progress", 0.0))
+	changed.emit()

@@ -68,8 +68,23 @@ func count(hostile: bool) -> int:
 	return n
 
 
+## Everyone creatures can appear around: the local player and, when hosting,
+## the joiners' stand-ins (all in the "player" group). Dead ones excluded.
+func players() -> Array:
+	if not is_inside_tree():
+		return [player] if player != null and not player.dead else []
+	return get_tree().get_nodes_in_group("player").filter(func(p): return not p.dead)
+
+
+func _nearest_dist(at: Vector3, list: Array) -> float:
+	var best := INF
+	for p in list:
+		best = minf(best, at.distance_to(p.body.position))
+	return best
+
+
 func _process(dt: float) -> void:
-	if world == null or player == null:
+	if world == null:
 		return
 	var night := is_night()
 	for m in mobs():
@@ -79,14 +94,14 @@ func _process(dt: float) -> void:
 		return
 	_timer = 0.0
 	_despawn()
-	if not enabled or player.dead:
+	if not enabled or players().is_empty():
 		return
 	for i in 3:
 		try_spawn()
 
 
 func _despawn() -> void:
-	var pp := player.body.position
+	var list := players()
 	for m in mobs():
 		var bp: Vector3 = m.body.position
 		if not world.is_loaded_at(floori(bp.x), floori(bp.z)):
@@ -99,7 +114,9 @@ func _despawn() -> void:
 		if peaceful:
 			m.queue_free()
 			continue
-		var d := bp.distance_to(pp)
+		if list.is_empty():
+			continue
+		var d := _nearest_dist(bp, list)
 		if d > DESPAWN_FAR or (d > DESPAWN_SOFT and m.age > 30.0 and _rng.randf() < 0.02):
 			m.queue_free()
 
@@ -108,9 +125,14 @@ func _despawn() -> void:
 func try_spawn() -> Array:
 	var a := _rng.randf() * TAU
 	var r := _rng.randf_range(SPAWN_MIN, SPAWN_MAX)
-	var pp := player.body.position
+	var list := players()
+	if list.is_empty():
+		return []
+	var pp: Vector3 = list[_rng.randi_range(0, list.size() - 1)].body.position
 	var x := floori(pp.x + cos(a) * r)
 	var z := floori(pp.z + sin(a) * r)
+	if list.size() > 1 and _nearest_dist(Vector3(x, pp.y, z), list) < SPAWN_MIN * 0.75:
+		return []  # too close to someone else
 	if not world.is_meshed_at(x, z) or dimension == "hollow_reach":
 		return []
 	var sy := world.surface_y(x, z)

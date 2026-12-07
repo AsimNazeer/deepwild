@@ -12,6 +12,8 @@ var velocity := Vector3.ZERO
 var damage := 3
 var shooter: Node = null
 var stuck := false
+## Joiner's copy of a host arrow: flies and sticks, hurts nobody.
+var visual := false
 var _age := 0.0
 var _stuck_t := 0.0
 
@@ -25,6 +27,9 @@ static func fire(parent: Node, p_world: VoxelWorld, from: Vector3, vel: Vector3,
 	parent.add_child(a)
 	a.global_position = from
 	a._orient()
+	var net := NetSession.active()
+	if net != null and net.is_host():
+		net.sync.arrow_fired(from, vel)
 	return a
 
 
@@ -82,7 +87,7 @@ func step(dt: float) -> void:
 	var from := global_position
 	var to := from + velocity * dt
 	# Living things first.
-	for n in get_tree().get_nodes_in_group("living"):
+	for n in ([] if visual else get_tree().get_nodes_in_group("living")):
 		if n == shooter or n.vitals.dead:
 			continue
 		var mn: Vector3 = n.body.aabb_min()

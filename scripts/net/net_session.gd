@@ -17,7 +17,7 @@ signal disconnected(reason: String)
 signal chat(from: String, text: String)
 signal players_changed
 
-const PROTOCOL := 1
+const PROTOCOL := 2
 const DEFAULT_PORT := 24680
 const MAX_CLIENTS := 8
 const STATE_INTERVAL := 0.05
@@ -58,11 +58,19 @@ var _blocks_out := PackedInt32Array()
 var _edits_out := PackedInt32Array()
 var _requests_out := PackedInt32Array()
 var _state_t := 0.0
+## Creatures, items, chests/furnaces and rift travel (part 2).
+var sync: NetSync
 var _time_t := 0.0
 var _save_t := 0.0
 
 
 # ================================================================== setup
+
+func _ready() -> void:
+	sync = NetSync.new()
+	sync.name = "Sync"
+	add_child(sync)
+
 
 func is_host() -> bool:
 	return mode == Mode.HOST
@@ -74,6 +82,15 @@ func is_client() -> bool:
 
 func is_active() -> bool:
 	return mode != Mode.OFF
+
+
+## The running session when one is active (hosting or joined), else null.
+static func active() -> NetSession:
+	var ml := Engine.get_main_loop() as SceneTree
+	if ml == null or ml.root == null:
+		return null
+	var n := ml.root.get_node_or_null("GameState/Net") as NetSession
+	return n if n != null and n.is_active() else null
 
 
 static func palette_hash() -> int:
@@ -105,11 +122,7 @@ func host_game(g: Node, port: int = DEFAULT_PORT, p_dedicated: bool = false) -> 
 	game = g
 	names = {} if dedicated else {1: player_name}
 	bans = Array(g.level.get("bans", []))
-	g.world.broadcast_edits = true
-	if not g.world.raw_changed.is_connected(_on_world_raw_changed):
-		g.world.raw_changed.connect(_on_world_raw_changed)
-	if not g.world.column_loaded.is_connected(_on_world_column_loaded):
-		g.world.column_loaded.connect(_on_world_column_loaded)
+	on_world_changed()
 	_log("Hosting on port %d%s" % [port, " (dedicated)" if dedicated else ""])
 	players_changed.emit()
 	return OK
@@ -136,6 +149,9 @@ func attach_client_game(g: Node) -> void:
 	g.world.make_remote(self)
 	if not g.world.local_edit.is_connected(_on_local_edit):
 		g.world.local_edit.connect(_on_local_edit)
+	_requests_out.clear()
+	_edits_out.clear()
+	sync.client_ready()
 
 
 func stop() -> void:
@@ -149,9 +165,37 @@ func stop() -> void:
 	welcome = {}
 	game = null
 	dedicated = false
+	if sync != null:
+		sync.reset()
 	_blocks_out.clear()
 	_edits_out.clear()
 	_requests_out.clear()
+
+
+## Host: hook up the game's (new) world, e.g. after travelling through a rift.
+func on_world_changed() -> void:
+	var w: VoxelWorld = game.world
+	w.broadcast_edits = true
+	if not w.raw_changed.is_connected(_on_world_raw_changed):
+		w.raw_changed.connect(_on_world_raw_changed)
+	if not w.column_loaded.is_connected(_on_world_column_loaded):
+		w.column_loaded.connect(_on_world_column_loaded)
+	_blocks_out.clear()
+	for id in peers:
+		peers[id].queue = []
+		peers[id].waiting = {}
+	for id in remotes:
+		var r = remotes[id]
+		if is_instance_valid(r) and r.body != null:
+			r.body.world = w
+
+
+func hurt_peer(id: int, amount: int, cause: String, from: Vector3) -> void:
+	sync.hurt_peer(id, amount, cause, from)
+
+
+func give_peer(id: int, key: String, count: int, meta: Dictionary) -> void:
+	sync.give_peer(id, key, count, meta)
 
 
 func _connect_signals() -> void:
@@ -195,7 +239,7 @@ func _host_frame(dt: float) -> void:
 		var batch := _blocks_out
 		_blocks_out = PackedInt32Array()
 		for id in _welcomed():
-			s_blocks.rpc_id(id, batch)
+			s_blocks.rpc_id(id, sync.epoch, batch)
 	_send_columns(w)
 	_state_t += dt
 	if _state_t >= STATE_INTERVAL:
@@ -210,16 +254,16 @@ func _host_frame(dt: float) -> void:
 
 func _client_frame(dt: float) -> void:
 	if not _requests_out.is_empty():
-		c_request_columns.rpc_id(1, _requests_out)
+		c_request_columns.rpc_id(1, sync.epoch, _requests_out)
 		_requests_out = PackedInt32Array()
 	if not _edits_out.is_empty():
-		c_edits.rpc_id(1, _edits_out)
+		c_edits.rpc_id(1, sync.epoch, _edits_out)
 		_edits_out = PackedInt32Array()
 	_state_t += dt
 	var p: Player = game.player
 	if _state_t >= STATE_INTERVAL and p != null and not game.spawn_pending:
 		_state_t = 0.0
-		c_state.rpc_id(1, p.body.position, p.yaw, p.pitch, _flags_of(p))
+		c_state.rpc_id(1, sync.epoch, p.body.position, p.yaw, p.pitch, _flags_of(p))
 	_save_t += dt
 	if _save_t >= SAVE_INTERVAL:
 		_save_t = 0.0
@@ -323,27 +367,32 @@ func c_hello(p_name: String, protocol: int, pal: int) -> void:
 	info.name = n
 	info.welcomed = true
 	var data: Dictionary = game.storage.load_player(n) if game.storage != null else {}
+	if String(data.get("dim", "overworld")) != String(game.dimension):
+		data.erase("pos")  # saved in another dimension: start beside the host
 	var pmode := String(data.get("mode", game.level.get("game_mode", "survival")))
 	info.creative = pmode == "creative"
 	info.data = data
+	var start: Vector3 = game.player.spawn_point if game.dimension == "overworld" else game.player.body.position
 	if data.has("pos"):
 		var pp: Array = data.pos
 		info.pos = Vector3(pp[0], pp[1], pp[2])
 	else:
-		info.pos = game.player.spawn_point
+		info.pos = start
 	info.last_ok = info.pos
 	names[id] = n
 	var lv: Dictionary = game.level
 	var w: VoxelWorld = game.world
 	var wl := {
 		"peer": id,
+		"epoch": sync.epoch,
 		"names": names,
 		"view": w.render_distance,
 		"level": {
 			"name": lv.get("name", "World"), "seed": str(WorldStorage.seed_of(lv)),
 			"world_type": lv.get("world_type", "default"), "gen_version": lv.get("gen_version", 1),
 			"gen": lv.get("gen", {}), "dimension": game.dimension, "time_of_day": game.time_of_day,
-			"game_mode": pmode, "player": data, "spawns": lv.get("spawns", {}), "spawn": lv.get("spawn", []),
+			"game_mode": pmode, "player": data, "spawns": lv.get("spawns", {}),
+			"spawn": lv.get("spawn", []) if game.dimension == "overworld" else [start.x, start.y, start.z],
 		},
 	}
 	s_welcome.rpc_id(id, wl)
@@ -356,9 +405,9 @@ func c_hello(p_name: String, protocol: int, pal: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable", 1)
-func c_request_columns(coords: PackedInt32Array) -> void:
+func c_request_columns(ep: int, coords: PackedInt32Array) -> void:
 	var info := _sender_info()
-	if info.is_empty():
+	if info.is_empty() or ep != sync.epoch:
 		return
 	var w: VoxelWorld = game.world
 	var lim := w.render_distance + 4
@@ -374,9 +423,9 @@ func c_request_columns(coords: PackedInt32Array) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func c_edits(edits: PackedInt32Array) -> void:
+func c_edits(ep: int, edits: PackedInt32Array) -> void:
 	var info := _sender_info()
-	if info.is_empty():
+	if info.is_empty() or ep != sync.epoch:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	var w: VoxelWorld = game.world
@@ -395,13 +444,13 @@ func c_edits(edits: PackedInt32Array) -> void:
 			if cur >= 0:
 				fix.append_array([x, y, z, cur])
 	if not fix.is_empty():
-		s_blocks.rpc_id(id, fix)
+		s_blocks.rpc_id(id, sync.epoch, fix)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 2)
-func c_state(pos: Vector3, yaw: float, pitch: float, flags: int) -> void:
+func c_state(ep: int, pos: Vector3, yaw: float, pitch: float, flags: int) -> void:
 	var info := _sender_info()
-	if info.is_empty():
+	if info.is_empty() or ep != sync.epoch:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if not check_move(info, pos, flags):
@@ -436,6 +485,7 @@ func c_player_data(json: String) -> void:
 	if typeof(d) != TYPE_DICTIONARY:
 		return
 	d["mode"] = "creative" if info.creative else "survival"
+	d["dim"] = String(game.dimension)
 	info.data = d
 	_save_peer(info)
 
@@ -513,7 +563,7 @@ func _send_columns(w: VoxelWorld) -> void:
 				info.waiting[cc] = true
 				continue
 			var payload := col.blocks.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD)
-			s_column.rpc_id(id, cc.x, cc.y, payload, col.biomes)
+			s_column.rpc_id(id, sync.epoch, cc.x, cc.y, payload, col.biomes)
 			sent += 1
 
 
@@ -656,6 +706,7 @@ func _command(text: String) -> void:
 @rpc("authority", "call_remote", "reliable")
 func s_welcome(wl: Dictionary) -> void:
 	welcome = wl
+	sync.epoch = int(wl.get("epoch", 0))
 	my_id = int(wl.get("peer", multiplayer.get_unique_id()))
 	names = {}
 	var nm: Dictionary = wl.get("names", {})
@@ -670,8 +721,8 @@ func s_reject(reason: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable", 1)
-func s_column(cx: int, cz: int, payload: PackedByteArray, bios: PackedByteArray) -> void:
-	if game == null or not is_instance_valid(game) or game.world == null:
+func s_column(ep: int, cx: int, cz: int, payload: PackedByteArray, bios: PackedByteArray) -> void:
+	if ep != sync.epoch or game == null or not is_instance_valid(game) or game.world == null:
 		return
 	var raw := payload.decompress(VC.COLUMN_VOLUME * 4, FileAccess.COMPRESSION_ZSTD)
 	if raw.size() != VC.COLUMN_VOLUME * 4:
@@ -680,8 +731,8 @@ func s_column(cx: int, cz: int, payload: PackedByteArray, bios: PackedByteArray)
 
 
 @rpc("authority", "call_remote", "reliable")
-func s_blocks(changes: PackedInt32Array) -> void:
-	if game == null or not is_instance_valid(game) or game.world == null:
+func s_blocks(ep: int, changes: PackedInt32Array) -> void:
+	if ep != sync.epoch or game == null or not is_instance_valid(game) or game.world == null:
 		return
 	var w: VoxelWorld = game.world
 	for i in range(0, changes.size() - 3, 4):
@@ -758,7 +809,7 @@ func leave() -> void:
 	if mode == Mode.CLIENT:
 		send_player_data()
 		if not _edits_out.is_empty():
-			c_edits.rpc_id(1, _edits_out)
+			c_edits.rpc_id(1, sync.epoch, _edits_out)
 		await get_tree().create_timer(0.3).timeout
 	stop()
 
@@ -770,6 +821,8 @@ func _ensure_remote(id: int, n: String) -> RemotePlayer:
 		return null
 	var r := RemotePlayer.new()
 	r.setup(id, n)
+	if mode == Mode.HOST and peers.has(id):
+		r.make_proxy(self, game.world, bool(peers[id].creative))
 	game.add_child(r)
 	remotes[id] = r
 	return r
