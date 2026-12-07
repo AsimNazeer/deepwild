@@ -527,6 +527,10 @@ func break_block(p: Vector3i) -> bool:
 		use_selected_tool(1 if tool.tool_type == def.tool or tool.tool_type != "sword" else 2)
 	if not is_creative() and def.key in ["oak_leaves", "dark_oak_leaves"] and _rng.randf() < 0.06:
 		_spawn_drop(p, "apple", 1)
+	if not is_creative() and not MiningRules.can_harvest(def, tool):
+		var need := MiningRules.requirement_text(def)
+		if need != "":
+			notice.emit(need + " - nothing dropped")
 	if not is_creative() and MiningRules.can_harvest(def, tool):
 		var drop_key := def.key if def.drop == "" else def.drop
 		if drop_key != "none" and ItemRegistry.exists(drop_key):

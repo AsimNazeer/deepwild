@@ -1587,6 +1587,18 @@ func test_tools_and_tiers() -> void:
 	check(MiningRules.can_harvest(log_def, null), "logs drop by hand")
 	check(diamond.drop == "diamond" and BlockRegistry.get_def(BlockRegistry.id_of("coal_ore")).drop == "coal", "ores drop gems and coal")
 	check(ItemRegistry.get_item("diamond_sword").attack_damage > ItemRegistry.get_item("wooden_sword").attack_damage, "better swords hit harder")
+	# Asim's table: stone any pickaxe, iron stone+, gold iron/gold+, diamond iron+, obsidian diamond.
+	var gold := BlockRegistry.get_def(BlockRegistry.id_of("gold_ore"))
+	var obs := BlockRegistry.get_def(BlockRegistry.id_of("obsidian"))
+	var gp := ItemRegistry.get_item("gold_pickaxe")
+	var cp := ItemRegistry.get_item("copper_pickaxe")
+	var dp := ItemRegistry.get_item("diamond_pickaxe")
+	check(MiningRules.can_harvest(stone, gp) and not MiningRules.can_harvest(stone, ItemRegistry.get_item("wooden_shovel")), "stone: any pickaxe, not a shovel")
+	check(not MiningRules.can_harvest(gold, sp) and not MiningRules.can_harvest(gold, cp) and MiningRules.can_harvest(gold, gp) and MiningRules.can_harvest(gold, ip) and MiningRules.can_harvest(gold, dp), "gold ore: iron, gold or diamond pickaxe")
+	check(not MiningRules.can_harvest(diamond, gp) and MiningRules.can_harvest(diamond, dp), "diamond ore: not with gold")
+	check(not MiningRules.can_harvest(obs, ip) and MiningRules.can_harvest(obs, dp), "obsidian: diamond pickaxe only")
+	check(not MiningRules.can_harvest(iron, gp), "iron ore: not with gold")
+	check(MiningRules.requirement_text(gold).contains("iron, gold") and MiningRules.requirement_text(stone) == "Stone needs any pickaxe", "player is told what tool is needed (%s)" % MiningRules.requirement_text(stone))
 
 
 class BlockMapWorld:
