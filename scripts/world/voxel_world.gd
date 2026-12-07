@@ -12,10 +12,16 @@ extends Node3D
 
 signal block_changed(pos: Vector3i, old_id: int, new_id: int)
 signal column_loaded(coord: Vector2i)
+## Multiplayer (Phase 6). On a client: an edit made by local gameplay (sent
+## to the server). On the server: any voxel change (sent to the clients).
+signal local_edit(x: int, y: int, z: int, raw: int)
+signal raw_changed(x: int, y: int, z: int, raw: int)
 
 const MAX_GEN_TASKS := 4
 const MAX_MESH_TASKS := 4
 const MAX_LIGHT_TASKS := 3
+## Multiplayer client: columns asked from the server at once.
+const MAX_REMOTE_REQUESTS := 24
 ## A column is re-lit at most this often (flowing lava changes light a lot).
 const RELIGHT_INTERVAL_MS := 250
 const APPLY_BUDGET_USEC := 5000
@@ -39,6 +45,17 @@ var mat_lava: ShaderMaterial
 var fluids: FluidSim
 ## False in dimensions under a rock ceiling (Emberdeep): no sky light at all.
 var has_sky := true
+## Multiplayer client: columns come from the server instead of the generator.
+## The object needs request_column(cc: Vector2i). Liquids are simulated by
+## the server only.
+var remote_source: Object = null
+## Multiplayer server: emit raw_changed for every voxel change.
+var broadcast_edits := false
+## Multiplayer server: other places that must stay loaded (remote players).
+var extra_foci: Array[Vector3] = []
+var _applying_remote := false
+var _remote_edits: Dictionary = {}
+var _foci_key: Array = []
 
 var _mutex := Mutex.new()
 var _gen_results: Array = []
@@ -83,6 +100,13 @@ func setup(p_seed: int, p_type: int, p_storage: WorldStorage, p_render_distance:
 	mat_water = _make_material("res://shaders/voxel_water.gdshader")
 	mat_lava = _make_material("res://shaders/voxel_lava.gdshader")
 	fluids = FluidSim.new(self)
+
+
+## Turns this world into a multiplayer client view of a server's world.
+func make_remote(source: Object) -> void:
+	remote_source = source
+	fluids = null
+	storage = null
 
 
 func _make_material(shader_path: String) -> ShaderMaterial:
@@ -150,27 +174,42 @@ func tick() -> void:
 
 func update_streaming(pos: Vector3) -> void:
 	var c := VC.chunk_of_pos(pos)
-	if c == center:
+	var others: Array = []
+	for f in extra_foci:
+		var fc := VC.chunk_of_pos(f)
+		if fc != c and not others.has(fc):
+			others.append(fc)
+	var key: Array = [c] + others
+	if c == center and key == _foci_key:
 		return
 	center = c
+	_foci_key = key
 	# Meshing needs the 3x3 neighbours lit, and lighting needs their 3x3
 	# neighbours generated: load two columns past the render distance.
 	var load_r := render_distance + 2
 	var lim := (load_r + 0.5) * (load_r + 0.5)
 	var wanted: Array[Vector2i] = []
-	for dz in range(-load_r, load_r + 1):
-		for dx in range(-load_r, load_r + 1):
-			if dx * dx + dz * dz > lim:
-				continue
-			var cc := c + Vector2i(dx, dz)
-			if not columns.has(cc):
-				wanted.append(cc)
+	var seen := {}
+	for fc: Vector2i in key:
+		for dz in range(-load_r, load_r + 1):
+			for dx in range(-load_r, load_r + 1):
+				if dx * dx + dz * dz > lim:
+					continue
+				var cc := fc + Vector2i(dx, dz)
+				if not columns.has(cc) and not seen.has(cc):
+					seen[cc] = true
+					wanted.append(cc)
 	wanted.sort_custom(func(a: Vector2i, b: Vector2i): return (a - c).length_squared() < (b - c).length_squared())
 	_gen_queue = wanted
 	var unload_r := load_r + UNLOAD_MARGIN
 	var unload_lim := (unload_r + 0.5) * (unload_r + 0.5)
-	for cc in columns.keys():
-		if (cc - c).length_squared() > unload_lim:
+	for cc: Vector2i in columns.keys():
+		var near := false
+		for fc: Vector2i in key:
+			if (cc - fc).length_squared() <= unload_lim:
+				near = true
+				break
+		if not near:
 			_unload(cc)
 	for cc in columns.keys():
 		_try_request_light(cc)
@@ -195,14 +234,52 @@ func _unload(cc: Vector2i) -> void:
 
 
 func _dispatch_gen() -> void:
-	while _gen_inflight < MAX_GEN_TASKS and not _gen_queue.is_empty():
+	var cap := MAX_REMOTE_REQUESTS if remote_source != null else MAX_GEN_TASKS
+	while _gen_inflight < cap and not _gen_queue.is_empty():
 		var cc: Vector2i = _gen_queue.pop_front()
 		if columns.has(cc):
 			continue
 		var col := ChunkColumn.new(cc)
 		columns[cc] = col
 		_gen_inflight += 1
-		_tasks.append(WorkerThreadPool.add_task(_gen_task.bind(cc), false, "chunk gen"))
+		if remote_source != null:
+			remote_source.request_column(cc)
+		else:
+			_tasks.append(WorkerThreadPool.add_task(_gen_task.bind(cc), false, "chunk gen"))
+
+
+## Multiplayer client: a column the server sent. Ignored unless requested.
+func receive_column(cc: Vector2i, blocks: PackedInt32Array, bios: PackedByteArray) -> void:
+	var col: ChunkColumn = columns.get(cc)
+	if col == null or col.state != ChunkColumn.State.GENERATING or blocks.size() != VC.COLUMN_VOLUME:
+		return
+	_tasks.append(WorkerThreadPool.add_task(_remote_task.bind(cc, blocks, bios), false, "chunk receive"))
+
+
+func _remote_task(cc: Vector2i, blocks: PackedInt32Array, bios: PackedByteArray) -> void:
+	var stats := ChunkColumn.compute_stats(blocks)
+	var hm := LightEngine.heightmap_fast(blocks, stats.slice(0, VC.SECTION_COUNT), has_sky)
+	var emits := LightEngine.find_emitters(blocks, stats.slice(0, VC.SECTION_COUNT))
+	_mutex.lock()
+	_gen_results.append([cc, blocks, stats, bios, PackedInt32Array(), hm, emits])
+	_mutex.unlock()
+
+
+## Multiplayer client: a voxel change from the server.
+func apply_remote(x: int, y: int, z: int, raw: int) -> void:
+	var cc := Vector2i(x >> 4, z >> 4)
+	var col: ChunkColumn = columns.get(cc)
+	if col == null:
+		return
+	if col.state != ChunkColumn.State.READY:
+		# Arrived while the column is still being unpacked: apply afterwards.
+		var list: Array = _remote_edits.get(cc, [])
+		list.append(Vector4i(x, y, z, raw))
+		_remote_edits[cc] = list
+		return
+	_applying_remote = true
+	set_raw(x, y, z, raw)
+	_applying_remote = false
 
 
 func _gen_task(cc: Vector2i) -> void:
@@ -240,6 +317,14 @@ func _apply_gen_results() -> void:
 		col.set_data(r[1], r[2], r[3])
 		col.heightmap = r[5]
 		col.emitters = r[6]
+		if _remote_edits.has(cc):
+			var edits: Array = _remote_edits[cc]
+			_remote_edits.erase(cc)
+			_applying_remote = true
+			for e: Vector4i in edits:
+				col.set_raw_local(e.x & 15, e.y, e.z & 15, e.w)
+				LightEngine.update_height(col.heightmap, col.blocks, e.x & 15, e.z & 15, e.y)
+			_applying_remote = false
 		var unload_r := render_distance + 2 + UNLOAD_MARGIN + 0.5
 		if (cc - center).length_squared() > unload_r * unload_r:
 			columns.erase(cc)
@@ -687,6 +772,10 @@ func set_raw(x: int, y: int, z: int, raw: int) -> bool:
 	var id := raw & 0xFFFF
 	if old != id:
 		block_changed.emit(p, old, id)
+	if broadcast_edits:
+		raw_changed.emit(x, y, z, raw)
+	elif remote_source != null and not _applying_remote:
+		local_edit.emit(x, y, z, raw)
 	return true
 
 

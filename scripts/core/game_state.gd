@@ -17,13 +17,29 @@ var settings := {
 	"difficulty": "normal",
 	## Show on-screen touch controls even on desktop (testing).
 	"force_touch_controls": false,
+	## Multiplayer name and the last address joined.
+	"player_name": "",
+	"join_address": "127.0.0.1",
 }
 var current_world := ""
+## Multiplayer session (Phase 6), always present at /root/GameState/Net.
+var net: NetSession
+## Host the next world that opens (set by the menu or --dw-server).
+var host_on_start := false
+var host_port := NetSession.DEFAULT_PORT
+var dedicated_server := false
+## Shown on the title screen after a multiplayer game ends.
+var menu_message := ""
 
 
 func _ready() -> void:
 	InputSetup.ensure_actions()
 	ItemRegistry.init()
+	net = NetSession.new()
+	net.name = "Net"
+	add_child(net)
+	net.joined.connect(_on_net_joined)
+	net.disconnected.connect(_on_net_disconnected)
 	if OS.has_feature("mobile"):
 		# Phones: shorter view distance and no shadows by default.
 		settings["render_distance"] = 5
@@ -31,10 +47,30 @@ func _ready() -> void:
 		settings["fov"] = 80.0
 		settings["graphics"] = "low"
 	load_settings()
+	if String(settings.player_name) == "":
+		settings.player_name = "Player%d" % (randi() % 900 + 100)
+	net.player_name = NetSession.clean_name(settings.player_name)
 	# Command-line shortcut used by automated tests: -- --dw-world=<folder>
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--dw-world="):
 			current_world = a.substr(11)
+		elif a.begins_with("--dw-port="):
+			host_port = a.substr(10).to_int()
+		elif a.begins_with("--dw-server"):
+			# Dedicated server: -- --dw-server=<world folder> [--dw-port=24680]
+			var wname := a.substr(12) if a.length() > 12 else "Server World"
+			dedicated_server = true
+			host_on_start = true
+			var folder := WorldStorage.sanitize(wname)
+			if WorldStorage.new(folder).load_level().is_empty():
+				folder = WorldStorage.create_world(wname, seed_from_text(""), "survival")
+			current_world = folder
+			_start_dedicated.call_deferred(folder)
+		elif a.begins_with("--dw-nettest="):
+			# Two-copy multiplayer check (tools/net_test_driver.gd).
+			var nt: Node = load("res://tools/net_test_driver.gd").new()
+			nt.name = "NetTestDriver"
+			add_child(nt)
 		elif a.begins_with("--dw-demo="):
 			# Automated visual play-through (tools/demo_driver.gd).
 			var demo: Node = load("res://tools/demo_driver.gd").new()
@@ -58,6 +94,28 @@ func save_settings() -> void:
 		f.store_string(JSON.stringify(settings, "\t"))
 
 
+func _start_dedicated(folder: String) -> void:
+	print("[net] Dedicated server: world '%s'" % folder)
+	play_world(folder)
+
+
+## Opens a world and hosts it for other players.
+func host_world(folder: String) -> void:
+	host_on_start = true
+	play_world(folder)
+
+
+## Joined someone else's world: open the game scene in client mode.
+func _on_net_joined(_welcome: Dictionary) -> void:
+	current_world = ""
+	get_tree().change_scene_to_file("res://scenes/game.tscn")
+
+
+func _on_net_disconnected(reason: String) -> void:
+	menu_message = reason
+	to_main_menu()
+
+
 func play_world(folder: String) -> void:
 	current_world = folder
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
@@ -66,6 +124,9 @@ func play_world(folder: String) -> void:
 func to_main_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	current_world = ""
+	host_on_start = false
+	if net.is_active():
+		net.stop()
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 

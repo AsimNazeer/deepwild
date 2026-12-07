@@ -16,6 +16,11 @@ var _del_btn: Button
 var _dup_btn: Button
 var _confirm: ConfirmationDialog
 var _info: Label
+var _host_btn: Button
+var _pname: LineEdit
+var _addr: LineEdit
+var _join_btn: Button
+var _net_status: Label
 
 
 func _ready() -> void:
@@ -71,6 +76,8 @@ func _ready() -> void:
 	bh.add_theme_constant_override("separation", 10)
 	lv.add_child(bh)
 	_play_btn = _button("Play", _play_selected, bh)
+	_host_btn = _button("Host", _host_selected, bh)
+	_host_btn.tooltip_text = "Play this world and let others on your network join"
 	_dup_btn = _button("Duplicate", _duplicate_selected, bh)
 	_del_btn = _button("Delete", _ask_delete, bh)
 
@@ -131,6 +138,35 @@ func _ready() -> void:
 	rv.add_child(spacer)
 	_button("Create and play", _create_world, rv)
 
+	# --- multiplayer: join someone's world
+	var mp := PanelContainer.new()
+	mp.add_theme_stylebox_override("panel", UiStyle.panel(10))
+	outer.add_child(mp)
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 10)
+	mp.add_child(mrow)
+	mrow.add_child(UiStyle.label("Multiplayer   Your name", 16, UiStyle.TEXT_DIM))
+	_pname = LineEdit.new()
+	_pname.text = String(GameState.settings.get("player_name", "Player"))
+	_pname.max_length = 16
+	_pname.custom_minimum_size = Vector2(170, 0)
+	_pname.text_changed.connect(_on_name_changed)
+	mrow.add_child(_pname)
+	mrow.add_child(UiStyle.label("Host address", 16, UiStyle.TEXT_DIM))
+	_addr = LineEdit.new()
+	_addr.text = String(GameState.settings.get("join_address", "127.0.0.1"))
+	_addr.placeholder_text = "192.168.1.20 or 192.168.1.20:24680"
+	_addr.custom_minimum_size = Vector2(240, 0)
+	_addr.text_submitted.connect(func(_t): _join())
+	mrow.add_child(_addr)
+	_join_btn = _button("Join", _join, mrow)
+	_net_status = UiStyle.label(GameState.menu_message, 15, UiStyle.ACCENT)
+	_net_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_net_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mrow.add_child(_net_status)
+	GameState.menu_message = ""
+	GameState.net.join_failed.connect(_on_join_failed)
+
 	var foot := HBoxContainer.new()
 	outer.add_child(foot)
 	var ver := UiStyle.label("v%s  ·  Godot %s" % [ProjectSettings.get_setting("application/config/version"), Engine.get_version_info().string], 13, UiStyle.TEXT_DIM)
@@ -175,9 +211,45 @@ func _selected() -> Dictionary:
 func _update_buttons() -> void:
 	var w := _selected()
 	_play_btn.disabled = w.is_empty()
+	_host_btn.disabled = w.is_empty()
 	_dup_btn.disabled = w.is_empty()
 	_del_btn.disabled = w.is_empty()
 	_info.text = "" if w.is_empty() else "Seed %s  ·  folder %s" % [str(WorldStorage.seed_of(w)), w.folder]
+
+
+func _host_selected() -> void:
+	var w := _selected()
+	if not w.is_empty():
+		GameState.host_world(w.folder)
+
+
+func _on_name_changed(t: String) -> void:
+	GameState.settings["player_name"] = NetSession.clean_name(t)
+	GameState.net.player_name = GameState.settings["player_name"]
+	GameState.save_settings()
+
+
+func _join() -> void:
+	var text := _addr.text.strip_edges()
+	if text == "":
+		text = "127.0.0.1"
+	var host := text
+	var port := NetSession.DEFAULT_PORT
+	if text.count(":") == 1:
+		host = text.get_slice(":", 0)
+		port = text.get_slice(":", 1).to_int()
+	GameState.settings["join_address"] = text
+	GameState.save_settings()
+	_net_status.text = "Connecting to %s..." % text
+	_join_btn.disabled = true
+	if GameState.net.join(host, port, _pname.text) != OK:
+		_on_join_failed(GameState.net.last_error)
+
+
+func _on_join_failed(reason: String) -> void:
+	if is_instance_valid(_net_status):
+		_net_status.text = reason
+		_join_btn.disabled = false
 
 
 func _play_selected() -> void:

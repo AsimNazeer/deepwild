@@ -24,7 +24,7 @@ static func can_harvest(def: BlockDef, tool: ItemDef) -> bool:
 	return tool.tool_tier >= def.min_tier
 
 
-const TIER_NAMES := {1: "any", 2: "a stone, copper or better", 3: "an iron or better", 4: "a diamond"}
+const TIER_NAMES := {1: "any", 2: "a stone, copper or better", 3: "an iron or better", 4: "a diamond or better", 5: "an emerald"}
 
 
 ## What a player needs to get this block, e.g. "Iron Ore needs a stone,

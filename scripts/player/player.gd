@@ -76,6 +76,9 @@ var base_fov := 75.0
 var spawn_point := Vector3(0.5, 100.0, 0.5)
 ## Camera tilt kick when hurt (radians, decays).
 var hurt_tilt := 0.0
+## Set when the player is moved instantly (spawn, respawn); multiplayer
+## tells the host so it is not taken for cheating.
+var teleported := false
 
 var _place_timer := 0.0
 var _break_timer := 0.0
@@ -98,7 +101,9 @@ func setup(p_world: VoxelWorld, p_drops_root: Node3D, mode: String) -> void:
 	vitals.damaged.connect(_on_damaged)
 	vitals.died.connect(_on_died)
 	vitals.armor_hit.connect(_on_armor_hit)
-	inventory.changed.connect(func(): vitals.defense = inventory.armor_points())
+	inventory.changed.connect(func():
+		vitals.defense = inventory.armor_points()
+		vitals.toughness = inventory.armor_toughness())
 	_rng.randomize()
 	set_game_mode(mode)
 
@@ -141,6 +146,7 @@ func is_creative() -> bool:
 
 
 func spawn_at(p: Vector3) -> void:
+	teleported = true
 	body.position = p
 	body.velocity = Vector3.ZERO
 	position = p

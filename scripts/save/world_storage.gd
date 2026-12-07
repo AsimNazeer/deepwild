@@ -232,6 +232,23 @@ func _quarantine(p: String) -> void:
 	DirAccess.rename_absolute(p, p + ".corrupt")
 
 
+# ------------------------------------------------------------------ multiplayer players
+
+## Saved state of a player who joined this world over the network.
+func save_player(player_name: String, data: Dictionary) -> bool:
+	var dir := path.path_join("players")
+	DirAccess.make_dir_recursive_absolute(dir)
+	return _atomic_write(dir.path_join(sanitize(player_name) + ".json"), JSON.stringify(data, "\t").to_utf8_buffer())
+
+
+func load_player(player_name: String) -> Dictionary:
+	var p := path.path_join("players").path_join(sanitize(player_name) + ".json")
+	if not FileAccess.file_exists(p):
+		return {}
+	var data = JSON.parse_string(FileAccess.get_file_as_string(p))
+	return data if typeof(data) == TYPE_DICTIONARY else {}
+
+
 static func _atomic_write(p: String, bytes: PackedByteArray) -> bool:
 	var tmp := p + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)

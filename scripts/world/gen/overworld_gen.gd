@@ -374,7 +374,11 @@ func _place_ores(blocks: PackedInt32Array, cx: int, cz: int, b: BiomeRegistry.Bi
 	for o in _ores:
 		var attempts := int(o[3])
 		if b.ore_bonus.has(o[0]):
-			attempts = int(ceil(maxf(attempts, 1) * float(b.ore_bonus[o[0]])))
+			# Fractional bonuses are chances: 0.4 = one vein in 40% of chunks.
+			var want := maxf(attempts, 1) * float(b.ore_bonus[o[0]])
+			attempts = int(floor(want))
+			if want > float(attempts) and rng.randf() < want - float(attempts):
+				attempts += 1
 		for a in attempts:
 			var x := rng.randi_range(0, 15)
 			var z := rng.randi_range(0, 15)

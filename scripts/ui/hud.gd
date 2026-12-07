@@ -34,6 +34,12 @@ var _death: Control
 var _death_msg: Label
 var _diff_button: Button
 var touch: TouchControls
+## Multiplayer chat (Phase 6).
+var chat_log: Label
+var chat_input: LineEdit
+var _chat_lines: Array = []
+var _host_button: Button
+var _players_label: Label
 
 
 func bind(p: Player, w: VoxelWorld, g: Node) -> void:
@@ -51,6 +57,12 @@ func bind(p: Player, w: VoxelWorld, g: Node) -> void:
 	player.station_opened.connect(_on_station_opened)
 	_refresh_hotbar()
 	_refresh_mode()
+	var net: NetSession = GameState.net
+	if not net.chat.is_connected(add_chat):
+		net.chat.connect(add_chat)
+	if not net.players_changed.is_connected(_update_players):
+		net.players_changed.connect(_update_players)
+	_update_players()
 
 
 func _build() -> void:
@@ -142,6 +154,28 @@ func _build() -> void:
 	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_mode_label.position += Vector2(-14, 10)
 	root.add_child(_mode_label)
+
+	chat_log = UiStyle.label("", 16)
+	chat_log.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	chat_log.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	chat_log.position += Vector2(14, -150)
+	chat_log.custom_minimum_size = Vector2(520, 0)
+	chat_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chat_log.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	chat_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chat_log.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	chat_log.add_theme_constant_override("outline_size", 5)
+	root.add_child(chat_log)
+	chat_input = LineEdit.new()
+	chat_input.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	chat_input.position += Vector2(14, -140)
+	chat_input.custom_minimum_size = Vector2(520, 36)
+	chat_input.size = Vector2(520, 36)
+	chat_input.placeholder_text = "Say something (Enter to send, Esc to cancel)"
+	chat_input.max_length = 200
+	chat_input.visible = false
+	chat_input.text_submitted.connect(_on_chat_submitted)
+	root.add_child(chat_input)
 
 	_debug = UiStyle.label("", 14)
 	_debug.position = Vector2(12, 10)
@@ -279,6 +313,14 @@ func _build_pause() -> void:
 	_gfx_button.pressed.connect(_on_graphics)
 	v.add_child(_gfx_button)
 	_update_gfx_button()
+	_players_label = UiStyle.label("", 14, UiStyle.TEXT_DIM)
+	_players_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_players_label)
+	_host_button = Button.new()
+	_host_button.text = "Open to others (multiplayer)"
+	UiStyle.button(_host_button)
+	_host_button.pressed.connect(_on_host_pressed)
+	v.add_child(_host_button)
 	_rd_label = UiStyle.label("", 16)
 	v.add_child(_rd_label)
 	var slider := HSlider.new()
@@ -342,6 +384,9 @@ func _on_toggle_difficulty() -> void:
 
 
 func _on_toggle_mode() -> void:
+	if GameState.net.is_client():
+		toast("Only the host can change game modes")
+		return
 	game.set_game_mode("survival" if player.is_creative() else "creative")
 
 
@@ -352,6 +397,9 @@ func _on_quit() -> void:
 ## Use on a Crafting Table / Furnace opens the inventory with that station.
 func _on_station_opened(kind: String, pos: Vector3i) -> void:
 	if is_overlay_open() or game.spawn_pending:
+		return
+	if GameState.net.is_client() and kind in ["furnace", "lit_furnace", "chest"]:
+		toast("Shared chests and furnaces come in the next multiplayer update")
 		return
 	_open_overlay(inventory_screen)
 	if kind == "furnace":
@@ -388,14 +436,95 @@ func _refresh_mode() -> void:
 
 
 func is_overlay_open() -> bool:
-	return inventory_screen.visible or _pause.visible or (_death != null and _death.visible)
+	return inventory_screen.visible or _pause.visible or (_death != null and _death.visible) \
+			or (chat_input != null and chat_input.visible)
+
+
+# ------------------------------------------------------------------ chat & multiplayer
+
+func add_chat(from: String, text: String) -> void:
+	var line := ("<%s> %s" % [from, text]) if from != "" else "* " + text
+	_chat_lines.append([line, 12.0])
+	if _chat_lines.size() > 8:
+		_chat_lines.pop_front()
+	_refresh_chat()
+
+
+func _refresh_chat() -> void:
+	var shown := []
+	for l in _chat_lines:
+		if l[1] > 0.0 or chat_input.visible:
+			shown.append(l[0])
+	chat_log.text = "\n".join(shown)
+
+
+func open_chat() -> void:
+	if not GameState.net.is_active() or is_overlay_open():
+		return
+	chat_input.text = ""
+	_open_overlay(chat_input)
+	chat_input.grab_focus()
+	_refresh_chat()
+
+
+func _close_chat() -> void:
+	chat_input.visible = false
+	chat_input.release_focus()
+	_on_overlay_closed()
+	_refresh_chat()
+
+
+func _on_chat_submitted(text: String) -> void:
+	GameState.net.send_chat(text)
+	_close_chat()
+
+
+func _on_host_pressed() -> void:
+	var net: NetSession = GameState.net
+	if net.is_active():
+		return
+	if game.start_hosting() == OK:
+		_update_players()
+
+
+func _update_players() -> void:
+	if _players_label == null:
+		return
+	var net: NetSession = GameState.net
+	_host_button.visible = not net.is_active()
+	if not net.is_active():
+		_players_label.text = "Single player. Open to others to play together."
+		return
+	var who := ", ".join(net.names.values())
+	if net.is_host():
+		_players_label.text = "Hosting on port %d. Others join with: %s\nPlaying: %s" % [GameState.host_port, ", ".join(lan_addresses()), who]
+	else:
+		_players_label.text = "Playing: %s" % who
+
+
+static func lan_addresses() -> PackedStringArray:
+	var out := PackedStringArray()
+	for a in IP.get_local_addresses():
+		if a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."):
+			out.append(a)
+	if out.is_empty():
+		out.append("127.0.0.1")
+	return out
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if chat_input != null and chat_input.visible:
+		if event.is_action_pressed("pause"):
+			_close_chat()
+			get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("toggle_debug"):
 		_debug.visible = not _debug.visible
 	elif _death.visible:
 		return
+	elif event.is_action_pressed("chat") and GameState.net.is_active() and not is_overlay_open():
+		open_chat()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("pause"):
 		if inventory_screen.visible:
 			inventory_screen.close()
@@ -417,6 +546,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _open_overlay(c: Control) -> void:
+	if c == _pause:
+		_update_players()
 	c.visible = true
 	player.input_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -440,6 +571,13 @@ func _process(dt: float) -> void:
 	if _name_timer > 0.0:
 		_name_timer -= dt
 		_name_label.modulate.a = clampf(_name_timer, 0.0, 1.0)
+	var faded := false
+	for l in _chat_lines:
+		if l[1] > 0.0:
+			l[1] -= dt
+			faded = faded or l[1] <= 0.0
+	if faded:
+		_refresh_chat()
 	if _toast_timer > 0.0:
 		_toast_timer -= dt
 		_toast.modulate.a = clampf(_toast_timer, 0.0, 1.0)

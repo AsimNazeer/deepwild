@@ -260,3 +260,41 @@ same as before lighting (headless: 37 s vs 35 s for 349 columns).
 caves yet; no "Custom" graphics screen; no screen-space reflections. Not yet
 seen on a real GPU by me: the screenshots come from the software renderer
 (Compatibility); the Windows build uses Forward+.
+
+
+## Phase 6 report (multiplayer, part 1) + emeralds - 2026-12-07
+
+**Done and tested**
+* Play together: a player opens a world and presses "Open to others" in the
+  pause menu (or Host on the main menu); friends type that address and press
+  Join. Up to 8 joiners, UDP port 24680. Dedicated server from the command
+  line (`--dw-server=<world>`).
+* The host is the authority. Joiners receive the host's terrain (compressed
+  columns), see block edits from everyone, and their own edits show at once
+  and are checked by the host (reach, rate, unbreakable blocks). Refused
+  edits are undone on the joiner; too-fast moves are pulled back.
+* Player avatars with name tags and eyes, smooth movement, walk/sneak/dead
+  poses. Chat (T or Enter) with join/leave messages. Host commands /list,
+  /kick, /ban, /unban.
+* Joiners' position, inventory and health are saved in the host's world and
+  restored when they come back.
+* Android build now asks for network permission.
+* Emeralds: emerald ore only in mountains, single blocks or pairs, much rarer
+  than diamond; needs a diamond pickaxe. Emerald tools (pickaxe, axe, shovel,
+  sword) are faster, stronger and last longer than diamond. Emerald armour
+  has diamond's points plus toughness: a full set blocks 90% of a hit
+  instead of 80%, and lasts longer.
+
+**Checks**: 433 automated checks pass (new: emerald tools, armour,
+recipes, rarity census). New two-copy network test
+(`tools/net_test_driver.gd`): a host copy and a joiner copy of the real game
+run side by side and pass 41 checks between them: join, same terrain, host
+and joiner edits seen on both sides, too-far edit refused and undone, chat
+both ways, too-fast move pulled back, avatars in the right place
+(screenshots), leave message, joiner saved, rejoin at the same spot with
+their block still there. `--dw-phase4` single-player play-through PASS.
+
+**Not done yet (Phase 6 part 2)**: creatures are switched off while a world
+is shared; dropped items, chests, furnaces and rifts are not shared yet; no
+accounts, friends list or internet matchmaking (play is LAN or direct
+address). Not tested between two real devices or on a phone yet.

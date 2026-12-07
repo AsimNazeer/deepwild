@@ -1,0 +1,782 @@
+class_name NetSession
+extends Node
+## Multiplayer (Phase 6). Lives under the GameState autoload as "Net", so the
+## same node path exists on every machine and survives scene changes.
+##
+## Model: the host (a player's game, or a dedicated server) owns the world:
+## generation, saving, liquids. Clients ask the host for terrain columns,
+## predict their own block edits and send them; the host checks every edit
+## (reach, rate, unbreakable blocks) and sends all voxel changes to everyone.
+## Movement is simulated by each client and checked by the host for speed.
+## Each joined player's position, inventory and health are saved by the host
+## in <world>/players/<name>.json.
+
+signal joined(welcome: Dictionary)
+signal join_failed(reason: String)
+signal disconnected(reason: String)
+signal chat(from: String, text: String)
+signal players_changed
+
+const PROTOCOL := 1
+const DEFAULT_PORT := 24680
+const MAX_CLIENTS := 8
+const STATE_INTERVAL := 0.05
+const TIME_INTERVAL := 2.0
+const SAVE_INTERVAL := 30.0
+const COLUMNS_PER_FRAME := 6
+const HELLO_TIMEOUT_MS := 10000
+## Anti-cheat limits.
+const EDIT_RATE := 30.0
+const EDIT_BURST := 60.0
+const REACH_SURVIVAL := 7.5
+const REACH_CREATIVE := 9.5
+const SPEED_SURVIVAL := 10.0
+const SPEED_CREATIVE := 28.0
+const CLIMB_SURVIVAL := 11.0
+const CLIMB_CREATIVE := 28.0
+
+enum Mode { OFF, HOST, CLIENT }
+
+var mode := Mode.OFF
+var dedicated := false
+var player_name := "Player"
+var game: Node = null
+## Client: what the host sent on joining.
+var welcome := {}
+var my_id := 1
+## Every player in the game, id -> name (the host is 1 unless dedicated).
+var names := {}
+var remotes := {}
+var last_error := ""
+## Host: per-client records.
+var peers := {}
+var bans: Array = []
+var edits_rejected := 0
+var moves_corrected := 0
+
+var _blocks_out := PackedInt32Array()
+var _edits_out := PackedInt32Array()
+var _requests_out := PackedInt32Array()
+var _state_t := 0.0
+var _time_t := 0.0
+var _save_t := 0.0
+
+
+# ================================================================== setup
+
+func is_host() -> bool:
+	return mode == Mode.HOST
+
+
+func is_client() -> bool:
+	return mode == Mode.CLIENT
+
+
+func is_active() -> bool:
+	return mode != Mode.OFF
+
+
+static func palette_hash() -> int:
+	return hash(",".join(BlockRegistry.palette()))
+
+
+static func clean_name(n: String) -> String:
+	var out := ""
+	for ch in n.strip_edges():
+		if ch.is_valid_identifier() or ch.is_valid_int() or ch == "-" or ch == " ":
+			out += ch
+	out = out.strip_edges().left(16)
+	return out if out != "" else "Player"
+
+
+## Starts hosting the running game `g` (single-player world becomes a server).
+func host_game(g: Node, port: int = DEFAULT_PORT, p_dedicated: bool = false) -> int:
+	stop()
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(port, MAX_CLIENTS)
+	if err != OK:
+		last_error = "Could not open port %d (%s)" % [port, error_string(err)]
+		return err
+	multiplayer.multiplayer_peer = peer
+	mode = Mode.HOST
+	dedicated = p_dedicated
+	my_id = 1
+	_connect_signals()
+	game = g
+	names = {} if dedicated else {1: player_name}
+	bans = Array(g.level.get("bans", []))
+	g.world.broadcast_edits = true
+	if not g.world.raw_changed.is_connected(_on_world_raw_changed):
+		g.world.raw_changed.connect(_on_world_raw_changed)
+	if not g.world.column_loaded.is_connected(_on_world_column_loaded):
+		g.world.column_loaded.connect(_on_world_column_loaded)
+	_log("Hosting on port %d%s" % [port, " (dedicated)" if dedicated else ""])
+	players_changed.emit()
+	return OK
+
+
+## Client: connects; `joined` or `join_failed` follows.
+func join(address: String, port: int, p_name: String) -> int:
+	stop()
+	player_name = clean_name(p_name)
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(address, port)
+	if err != OK:
+		last_error = "Could not start connection (%s)" % error_string(err)
+		return err
+	multiplayer.multiplayer_peer = peer
+	mode = Mode.CLIENT
+	_connect_signals()
+	return OK
+
+
+## Client: the game scene is ready; hook the world up to the host.
+func attach_client_game(g: Node) -> void:
+	game = g
+	g.world.make_remote(self)
+	if not g.world.local_edit.is_connected(_on_local_edit):
+		g.world.local_edit.connect(_on_local_edit)
+
+
+func stop() -> void:
+	if multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = null
+	mode = Mode.OFF
+	peers.clear()
+	names.clear()
+	remotes.clear()
+	welcome = {}
+	game = null
+	dedicated = false
+	_blocks_out.clear()
+	_edits_out.clear()
+	_requests_out.clear()
+
+
+func _connect_signals() -> void:
+	var m := multiplayer
+	if not m.peer_connected.is_connected(_on_peer_connected):
+		m.peer_connected.connect(_on_peer_connected)
+		m.peer_disconnected.connect(_on_peer_disconnected)
+		m.connected_to_server.connect(_on_connected)
+		m.connection_failed.connect(_on_connection_failed)
+		m.server_disconnected.connect(_on_server_disconnected)
+
+
+func _log(t: String) -> void:
+	print("[net] ", t)
+
+
+# ================================================================== frame
+
+func _process(dt: float) -> void:
+	if mode == Mode.HOST and game != null and is_instance_valid(game):
+		_host_frame(dt)
+	elif mode == Mode.CLIENT and game != null and is_instance_valid(game):
+		_client_frame(dt)
+
+
+func _host_frame(dt: float) -> void:
+	var w: VoxelWorld = game.world
+	if w == null:
+		return
+	# Keep terrain loaded around every player.
+	var foci: Array[Vector3] = []
+	var now := Time.get_ticks_msec()
+	for id in peers.keys():
+		var info: Dictionary = peers[id]
+		if info.welcomed:
+			foci.append(info.pos)
+		elif now - int(info.joined_at) > HELLO_TIMEOUT_MS:
+			kick(id, "No hello")
+	w.extra_foci = foci
+	if not _blocks_out.is_empty():
+		var batch := _blocks_out
+		_blocks_out = PackedInt32Array()
+		for id in _welcomed():
+			s_blocks.rpc_id(id, batch)
+	_send_columns(w)
+	_state_t += dt
+	if _state_t >= STATE_INTERVAL:
+		_state_t = 0.0
+		_broadcast_states()
+	_time_t += dt
+	if _time_t >= TIME_INTERVAL:
+		_time_t = 0.0
+		for id in _welcomed():
+			s_time.rpc_id(id, float(game.time_of_day))
+
+
+func _client_frame(dt: float) -> void:
+	if not _requests_out.is_empty():
+		c_request_columns.rpc_id(1, _requests_out)
+		_requests_out = PackedInt32Array()
+	if not _edits_out.is_empty():
+		c_edits.rpc_id(1, _edits_out)
+		_edits_out = PackedInt32Array()
+	_state_t += dt
+	var p: Player = game.player
+	if _state_t >= STATE_INTERVAL and p != null and not game.spawn_pending:
+		_state_t = 0.0
+		c_state.rpc_id(1, p.body.position, p.yaw, p.pitch, _flags_of(p))
+	_save_t += dt
+	if _save_t >= SAVE_INTERVAL:
+		_save_t = 0.0
+		send_player_data()
+
+
+func _flags_of(p: Player) -> int:
+	var f := 0
+	if Input.is_action_pressed("sneak") and p.input_enabled:
+		f |= RemotePlayer.FLAG_SNEAK
+	if p.flying:
+		f |= RemotePlayer.FLAG_FLYING
+	if p.dead:
+		f |= RemotePlayer.FLAG_DEAD
+	if p.teleported:
+		f |= RemotePlayer.FLAG_TELEPORT
+		p.teleported = false
+	return f
+
+
+func _welcomed() -> Array:
+	var out := []
+	for id in peers.keys():
+		if peers[id].welcomed:
+			out.append(id)
+	return out
+
+
+# ================================================================== connection events
+
+func _on_peer_connected(id: int) -> void:
+	if mode != Mode.HOST:
+		return
+	peers[id] = {
+		"name": "", "welcomed": false, "joined_at": Time.get_ticks_msec(),
+		"pos": Vector3.ZERO, "last_ok": Vector3.ZERO, "has_pos": false,
+		"yaw": 0.0, "pitch": 0.0, "flags": 0, "creative": false,
+		"tokens": EDIT_BURST, "tokens_t": Time.get_ticks_msec(),
+		"waiting": {}, "queue": [], "data": {},
+	}
+
+
+func _on_peer_disconnected(id: int) -> void:
+	if mode != Mode.HOST or not peers.has(id):
+		return
+	var info: Dictionary = peers[id]
+	peers.erase(id)
+	if not info.welcomed:
+		return
+	_save_peer(info)
+	names.erase(id)
+	_remove_remote(id)
+	for other in _welcomed():
+		s_player_leave.rpc_id(other, id)
+	_system_chat("%s left the game" % info.name)
+	players_changed.emit()
+
+
+func _on_connected() -> void:
+	c_hello.rpc_id(1, player_name, PROTOCOL, palette_hash())
+
+
+func _on_connection_failed() -> void:
+	var r := "Could not reach the host"
+	stop()
+	join_failed.emit(r)
+
+
+func _on_server_disconnected() -> void:
+	var r := last_error if last_error != "" else "The host closed the game"
+	var was_playing := not welcome.is_empty()
+	stop()
+	if was_playing:
+		disconnected.emit(r)
+	else:
+		join_failed.emit(r)
+
+
+# ================================================================== client -> host
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_hello(p_name: String, protocol: int, pal: int) -> void:
+	if mode != Mode.HOST:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not peers.has(id):
+		return
+	var n := clean_name(p_name)
+	var reason := ""
+	if protocol != PROTOCOL or pal != palette_hash():
+		reason = "Different game version: update Deepwild on both devices"
+	elif bans.has(n.to_lower()):
+		reason = "You are banned from this world"
+	elif names.values().any(func(x): return String(x).to_lower() == n.to_lower()):
+		reason = "Someone called %s is already playing" % n
+	if reason != "":
+		s_reject.rpc_id(id, reason)
+		_disconnect_later(id)
+		return
+	var info: Dictionary = peers[id]
+	info.name = n
+	info.welcomed = true
+	var data: Dictionary = game.storage.load_player(n) if game.storage != null else {}
+	var pmode := String(data.get("mode", game.level.get("game_mode", "survival")))
+	info.creative = pmode == "creative"
+	info.data = data
+	if data.has("pos"):
+		var pp: Array = data.pos
+		info.pos = Vector3(pp[0], pp[1], pp[2])
+	else:
+		info.pos = game.player.spawn_point
+	info.last_ok = info.pos
+	names[id] = n
+	var lv: Dictionary = game.level
+	var w: VoxelWorld = game.world
+	var wl := {
+		"peer": id,
+		"names": names,
+		"view": w.render_distance,
+		"level": {
+			"name": lv.get("name", "World"), "seed": str(WorldStorage.seed_of(lv)),
+			"world_type": lv.get("world_type", "default"), "gen_version": lv.get("gen_version", 1),
+			"gen": lv.get("gen", {}), "dimension": game.dimension, "time_of_day": game.time_of_day,
+			"game_mode": pmode, "player": data, "spawns": lv.get("spawns", {}), "spawn": lv.get("spawn", []),
+		},
+	}
+	s_welcome.rpc_id(id, wl)
+	for other in _welcomed():
+		if other != id:
+			s_player_join.rpc_id(other, id, n)
+	_ensure_remote(id, n)
+	_system_chat("%s joined the game" % n)
+	players_changed.emit()
+
+
+@rpc("any_peer", "call_remote", "reliable", 1)
+func c_request_columns(coords: PackedInt32Array) -> void:
+	var info := _sender_info()
+	if info.is_empty():
+		return
+	var w: VoxelWorld = game.world
+	var lim := w.render_distance + 4
+	var pc := VC.chunk_of_pos(info.pos)
+	for i in range(0, coords.size() - 1, 2):
+		var cc := Vector2i(coords[i], coords[i + 1])
+		if absi(cc.x - pc.x) > lim or absi(cc.y - pc.y) > lim:
+			continue  # asked for terrain far from where they are
+		if w.get_column(cc) != null:
+			info.queue.append(cc)
+		else:
+			info.waiting[cc] = true
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_edits(edits: PackedInt32Array) -> void:
+	var info := _sender_info()
+	if info.is_empty():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	var w: VoxelWorld = game.world
+	var fix := PackedInt32Array()
+	for i in range(0, edits.size() - 3, 4):
+		var x := edits[i]
+		var y := edits[i + 1]
+		var z := edits[i + 2]
+		var raw := edits[i + 3]
+		var why := check_edit(info, x, y, z, raw)
+		if why == "":
+			w.set_raw(x, y, z, raw)
+		else:
+			edits_rejected += 1
+			var cur := w.get_raw(x, y, z)
+			if cur >= 0:
+				fix.append_array([x, y, z, cur])
+	if not fix.is_empty():
+		s_blocks.rpc_id(id, fix)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 2)
+func c_state(pos: Vector3, yaw: float, pitch: float, flags: int) -> void:
+	var info := _sender_info()
+	if info.is_empty():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not check_move(info, pos, flags):
+		moves_corrected += 1
+		s_correct.rpc_id(id, info.last_ok)
+		return
+	info.yaw = yaw
+	info.pitch = pitch
+	info.flags = flags
+	var r: RemotePlayer = remotes.get(id)
+	if r != null:
+		r.push_state(pos, yaw, pitch, flags)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_chat(text: String) -> void:
+	var info := _sender_info()
+	if info.is_empty():
+		return
+	text = text.strip_edges().left(200)
+	if text == "" or text.begins_with("/"):
+		return
+	_broadcast_chat(info.name, text)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_player_data(json: String) -> void:
+	var info := _sender_info()
+	if info.is_empty() or json.length() > 200000:
+		return
+	var d = JSON.parse_string(json)
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	d["mode"] = "creative" if info.creative else "survival"
+	info.data = d
+	_save_peer(info)
+
+
+func _sender_info() -> Dictionary:
+	if mode != Mode.HOST or game == null:
+		return {}
+	var id := multiplayer.get_remote_sender_id()
+	var info: Dictionary = peers.get(id, {})
+	if info.is_empty() or not info.welcomed:
+		return {}
+	return info
+
+
+# ================================================================== anti-cheat
+
+## "" when the edit is allowed, otherwise why not.
+func check_edit(info: Dictionary, x: int, y: int, z: int, raw: int) -> String:
+	var w: VoxelWorld = game.world
+	var id := raw & 0xFFFF
+	if id >= BlockRegistry.count():
+		return "unknown block"
+	var cur := w.get_raw(x, y, z)
+	if cur < 0:
+		return "not loaded"
+	var now := Time.get_ticks_msec()
+	info.tokens = minf(EDIT_BURST, float(info.tokens) + (now - int(info.tokens_t)) / 1000.0 * EDIT_RATE)
+	info.tokens_t = now
+	if info.tokens < 1.0:
+		return "too fast"
+	info.tokens -= 1.0
+	var eye: Vector3 = info.pos + Vector3(0, 1.6, 0)
+	var reach := REACH_CREATIVE if info.creative else REACH_SURVIVAL
+	if eye.distance_to(Vector3(x, y, z) + Vector3(0.5, 0.5, 0.5)) > reach:
+		return "too far"
+	var old := BlockRegistry.get_def(cur & 0xFFFF)
+	if old.hardness < 0.0 and (cur & 0xFFFF) != id and not info.creative and not BlockRegistry.is_liquid(cur & 0xFFFF):
+		return "unbreakable"
+	return ""
+
+
+## True when a reported position is a believable step from the last one.
+func check_move(info: Dictionary, pos: Vector3, flags: int) -> bool:
+	var now := Time.get_ticks_msec()
+	if not info.has_pos or (flags & RemotePlayer.FLAG_TELEPORT) != 0 or (flags & RemotePlayer.FLAG_DEAD) != 0:
+		info.has_pos = true
+		info.pos = pos
+		info.last_ok = pos
+		info.move_t = now
+		return true
+	var dt := maxf((now - int(info.get("move_t", now))) / 1000.0, 0.05)
+	var d: Vector3 = pos - info.last_ok
+	var horiz := Vector2(d.x, d.z).length()
+	var max_h := (SPEED_CREATIVE if info.creative else SPEED_SURVIVAL) * dt + 1.5
+	var max_up := (CLIMB_CREATIVE if info.creative else CLIMB_SURVIVAL) * dt + 1.5
+	if horiz > max_h or d.y > max_up:
+		return false
+	info.pos = pos
+	info.last_ok = pos
+	info.move_t = now
+	return true
+
+
+# ================================================================== host helpers
+
+func _send_columns(w: VoxelWorld) -> void:
+	for id in _welcomed():
+		var info: Dictionary = peers[id]
+		var sent := 0
+		var q: Array = info.queue
+		while sent < COLUMNS_PER_FRAME and not q.is_empty():
+			var cc: Vector2i = q.pop_front()
+			var col := w.get_column(cc)
+			if col == null:
+				info.waiting[cc] = true
+				continue
+			var payload := col.blocks.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD)
+			s_column.rpc_id(id, cc.x, cc.y, payload, col.biomes)
+			sent += 1
+
+
+func _on_world_column_loaded(cc: Vector2i) -> void:
+	for id in peers.keys():
+		var info: Dictionary = peers[id]
+		if info.waiting.has(cc):
+			info.waiting.erase(cc)
+			info.queue.append(cc)
+
+
+func _on_world_raw_changed(x: int, y: int, z: int, raw: int) -> void:
+	if not peers.is_empty():
+		_blocks_out.append_array([x, y, z, raw])
+
+
+func _broadcast_states() -> void:
+	var ids := PackedInt32Array()
+	var vals := PackedFloat32Array()
+	var flags := PackedInt32Array()
+	if not dedicated and game.player != null:
+		var p: Player = game.player
+		ids.append(1)
+		vals.append_array([p.body.position.x, p.body.position.y, p.body.position.z, p.yaw, p.pitch])
+		flags.append(_host_flags(p))
+	for id in _welcomed():
+		var info: Dictionary = peers[id]
+		ids.append(id)
+		vals.append_array([info.pos.x, info.pos.y, info.pos.z, info.yaw, info.pitch])
+		flags.append(int(info.flags))
+	if ids.is_empty():
+		return
+	for id in _welcomed():
+		s_states.rpc_id(id, ids, vals, flags)
+
+
+func _host_flags(p: Player) -> int:
+	var f := 0
+	if p.flying:
+		f |= RemotePlayer.FLAG_FLYING
+	if p.dead:
+		f |= RemotePlayer.FLAG_DEAD
+	if Input.is_action_pressed("sneak") and p.input_enabled:
+		f |= RemotePlayer.FLAG_SNEAK
+	return f
+
+
+func _save_peer(info: Dictionary) -> void:
+	if game == null or game.storage == null or String(info.name) == "" or info.data.is_empty():
+		return
+	game.storage.save_player(info.name, info.data)
+
+
+## Host: saves every connected player (called when the world is saved).
+func save_all_players() -> void:
+	for id in _welcomed():
+		_save_peer(peers[id])
+
+
+func kick(id: int, reason: String) -> void:
+	if mode != Mode.HOST or not peers.has(id):
+		return
+	s_reject.rpc_id(id, reason)
+	_disconnect_later(id)
+
+
+func _disconnect_later(id: int) -> void:
+	await get_tree().create_timer(0.3).timeout
+	if multiplayer.multiplayer_peer != null and mode == Mode.HOST and multiplayer.get_peers().has(id):
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+
+
+func peer_by_name(n: String) -> int:
+	for id in peers.keys():
+		if String(peers[id].name).to_lower() == n.to_lower():
+			return id
+	return -1
+
+
+func _system_chat(text: String) -> void:
+	_broadcast_chat("", text)
+
+
+func _broadcast_chat(from: String, text: String) -> void:
+	for id in _welcomed():
+		s_chat.rpc_id(id, from, text)
+	chat.emit(from, text)
+	if dedicated:
+		_log(("<%s> " % from if from != "" else "") + text)
+
+
+## Local player typed a chat line (host: also handles /commands).
+func send_chat(text: String) -> void:
+	text = text.strip_edges().left(200)
+	if text == "":
+		return
+	if mode == Mode.CLIENT:
+		c_chat.rpc_id(1, text)
+		return
+	if mode == Mode.HOST:
+		if text.begins_with("/"):
+			_command(text)
+		else:
+			_broadcast_chat(player_name if not dedicated else "Server", text)
+
+
+func _command(text: String) -> void:
+	var parts := text.substr(1).split(" ", false, 1)
+	var cmd := parts[0].to_lower() if parts.size() > 0 else ""
+	var arg := parts[1].strip_edges() if parts.size() > 1 else ""
+	match cmd:
+		"list":
+			chat.emit("", "Players: " + ", ".join(names.values()))
+		"kick":
+			var id := peer_by_name(arg)
+			if id < 0:
+				chat.emit("", "No player called %s" % arg)
+			else:
+				kick(id, "You were kicked by the host")
+				_system_chat("%s was kicked" % arg)
+		"ban":
+			var key := clean_name(arg).to_lower()
+			if not bans.has(key):
+				bans.append(key)
+			game.level["bans"] = bans
+			var id2 := peer_by_name(arg)
+			if id2 >= 0:
+				kick(id2, "You are banned from this world")
+			_system_chat("%s was banned" % arg)
+		"unban":
+			bans.erase(clean_name(arg).to_lower())
+			game.level["bans"] = bans
+			chat.emit("", "%s can join again" % arg)
+		_:
+			chat.emit("", "Commands: /list, /kick name, /ban name, /unban name")
+
+
+# ================================================================== host -> client
+
+@rpc("authority", "call_remote", "reliable")
+func s_welcome(wl: Dictionary) -> void:
+	welcome = wl
+	my_id = int(wl.get("peer", multiplayer.get_unique_id()))
+	names = {}
+	var nm: Dictionary = wl.get("names", {})
+	for k in nm:
+		names[int(k)] = nm[k]
+	joined.emit(wl)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_reject(reason: String) -> void:
+	last_error = reason
+
+
+@rpc("authority", "call_remote", "reliable", 1)
+func s_column(cx: int, cz: int, payload: PackedByteArray, bios: PackedByteArray) -> void:
+	if game == null or not is_instance_valid(game) or game.world == null:
+		return
+	var raw := payload.decompress(VC.COLUMN_VOLUME * 4, FileAccess.COMPRESSION_ZSTD)
+	if raw.size() != VC.COLUMN_VOLUME * 4:
+		return
+	game.world.receive_column(Vector2i(cx, cz), raw.to_int32_array(), bios)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_blocks(changes: PackedInt32Array) -> void:
+	if game == null or not is_instance_valid(game) or game.world == null:
+		return
+	var w: VoxelWorld = game.world
+	for i in range(0, changes.size() - 3, 4):
+		w.apply_remote(changes[i], changes[i + 1], changes[i + 2], changes[i + 3])
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 2)
+func s_states(ids: PackedInt32Array, vals: PackedFloat32Array, flags: PackedInt32Array) -> void:
+	if game == null or not is_instance_valid(game):
+		return
+	for i in ids.size():
+		var id := ids[i]
+		if id == my_id:
+			continue
+		var r := _ensure_remote(id, String(names.get(id, "Player")))
+		if r != null:
+			var o := i * 5
+			r.push_state(Vector3(vals[o], vals[o + 1], vals[o + 2]), vals[o + 3], vals[o + 4], flags[i])
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_player_join(id: int, n: String) -> void:
+	names[id] = n
+	players_changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_player_leave(id: int) -> void:
+	names.erase(id)
+	_remove_remote(id)
+	players_changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_time(t: float) -> void:
+	if game != null and is_instance_valid(game):
+		game.time_of_day = t
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_chat(from: String, text: String) -> void:
+	chat.emit(from, text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_correct(pos: Vector3) -> void:
+	if game == null or not is_instance_valid(game) or game.player == null:
+		return
+	var p: Player = game.player
+	p.body.position = pos
+	p.body.velocity = Vector3.ZERO
+	p.position = pos
+
+
+# ================================================================== client helpers
+
+## VoxelWorld asks for a column (client).
+func request_column(cc: Vector2i) -> void:
+	_requests_out.append_array([cc.x, cc.y])
+
+
+func _on_local_edit(x: int, y: int, z: int, raw: int) -> void:
+	_edits_out.append_array([x, y, z, raw])
+
+
+func send_player_data() -> void:
+	if mode != Mode.CLIENT or game == null or game.player == null:
+		return
+	c_player_data.rpc_id(1, JSON.stringify(game.player.to_data()))
+
+
+## Client: save and disconnect politely.
+func leave() -> void:
+	if mode == Mode.CLIENT:
+		send_player_data()
+		if not _edits_out.is_empty():
+			c_edits.rpc_id(1, _edits_out)
+		await get_tree().create_timer(0.3).timeout
+	stop()
+
+
+func _ensure_remote(id: int, n: String) -> RemotePlayer:
+	if remotes.has(id) and is_instance_valid(remotes[id]):
+		return remotes[id]
+	if game == null or not is_instance_valid(game):
+		return null
+	var r := RemotePlayer.new()
+	r.setup(id, n)
+	game.add_child(r)
+	remotes[id] = r
+	return r
+
+
+func _remove_remote(id: int) -> void:
+	var r = remotes.get(id)
+	remotes.erase(id)
+	if r != null and is_instance_valid(r):
+		r.queue_free()

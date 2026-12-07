@@ -113,6 +113,17 @@ func armor_points() -> int:
 	return total
 
 
+## Extra damage fraction blocked by tough armour (emerald), summed.
+func armor_toughness() -> float:
+	var total := 0.0
+	for s in armor:
+		if s != null:
+			var it := ItemRegistry.get_item(s.key)
+			if it != null:
+				total += it.armor_toughness
+	return total
+
+
 func set_armor(i: int, s: ItemStack) -> void:
 	armor[i] = s if (s != null and not s.is_empty()) else null
 	changed.emit()

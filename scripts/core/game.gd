@@ -15,6 +15,7 @@ var mobs: MobSpawner
 var furnaces: FurnaceManager
 var chests: ChestManager
 var ambient: AmbientFx
+var net: NetSession
 var dimension := "overworld"
 var chunk_storage: WorldStorage
 var env: Environment
@@ -34,17 +35,23 @@ var _saved_once := false
 
 
 func _ready() -> void:
-	var folder := GameState.current_world
-	if folder == "":
-		folder = WorldStorage.create_world("Quick World", GameState.seed_from_text(""), "survival")
-		GameState.current_world = folder
-	storage = WorldStorage.new(folder)
-	level = storage.load_level()
-	if level.is_empty():
-		push_error("Game: world '%s' could not be loaded" % folder)
-		GameState.to_main_menu()
-		return
-	storage.prepare_palette(level)
+	net = GameState.net
+	if net.is_client():
+		# Joined someone else's world: everything comes from the host.
+		level = Dictionary(net.welcome.get("level", {})).duplicate(true)
+		storage = null
+	else:
+		var folder := GameState.current_world
+		if folder == "":
+			folder = WorldStorage.create_world("Quick World", GameState.seed_from_text(""), "survival")
+			GameState.current_world = folder
+		storage = WorldStorage.new(folder)
+		level = storage.load_level()
+		if level.is_empty():
+			push_error("Game: world '%s' could not be loaded" % folder)
+			GameState.to_main_menu()
+			return
+		storage.prepare_palette(level)
 	time_of_day = float(level.get("time_of_day", 0.3))
 	_setup_environment()
 
@@ -68,6 +75,8 @@ func _ready() -> void:
 		if player.is_creative():
 			_fill_creative_hotbar()
 	world.focus_position = player.body.position
+	if net.is_client():
+		net.attach_client_game(self)
 
 	mobs = MobSpawner.new()
 	mobs.name = "Mobs"
@@ -94,12 +103,43 @@ func _ready() -> void:
 	ambient.player = player
 	drops.add_child(ambient)
 	Graphics.apply(self)
+	if net.is_client():
+		# The host decides how far terrain is shared.
+		world.set_render_distance(mini(world.render_distance, int(net.welcome.get("view", 8))))
 
 	hud = Hud.new()
 	hud.name = "Hud"
 	add_child(hud)
 	hud.bind(player, world, self)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if net.is_active():
+		_multiplayer_limits()
+	if GameState.host_on_start and not net.is_client():
+		GameState.host_on_start = false
+		start_hosting(GameState.host_port, GameState.dedicated_server)
+
+
+## Opens this world to other players. Returns OK or an error code.
+func start_hosting(port: int = NetSession.DEFAULT_PORT, dedicated: bool = false) -> int:
+	var err := net.host_game(self, port, dedicated)
+	if err != OK:
+		hud.toast(net.last_error)
+		return err
+	_multiplayer_limits()
+	if dedicated:
+		player.frozen = true
+		player.input_enabled = false
+		player.visible = false
+	hud.toast("Hosting: others can join on port %d" % port)
+	return OK
+
+
+## Multiplayer part 1: creatures stay out of shared games for now.
+func _multiplayer_limits() -> void:
+	if mobs != null:
+		for m in mobs.get_children():
+			m.queue_free()
+		mobs.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 func _load_spawn_point() -> void:
@@ -117,8 +157,10 @@ func _world_type() -> int:
 
 
 func _make_world() -> void:
-	chunk_storage = WorldStorage.new(storage.folder, dimension)
-	chunk_storage.prepare_palette(level)
+	chunk_storage = null
+	if storage != null:
+		chunk_storage = WorldStorage.new(storage.folder, dimension)
+		chunk_storage.prepare_palette(level)
 	world = VoxelWorld.new()
 	world.name = "World"
 	add_child(world)
@@ -165,6 +207,9 @@ func _update_rifts(delta: float) -> void:
 ## Moves the player to another dimension (rifts, or the creative menu).
 func travel_to(dim: String) -> void:
 	if dim == dimension or not WorldGen.DIMENSIONS.has(dim) or spawn_pending:
+		return
+	if net.is_active():
+		hud.toast("Rifts are closed while playing together (coming in a later update)")
 		return
 	var dims: Dictionary = level.get("dims", {})
 	dims[dimension] = [player.body.position.x, player.body.position.y, player.body.position.z]
@@ -314,6 +359,14 @@ func _process(delta: float) -> void:
 
 
 func _try_spawn() -> void:
+	if net.is_client() and Array(level.get("spawn", [])).size() == 3:
+		# Joining: land at the host's spawn point once its terrain arrives.
+		var sp := player.spawn_point
+		if not world.is_loaded_at(floori(sp.x), floori(sp.z)):
+			return
+		var y := _stand_y(floori(sp.x), floori(sp.z))
+		_finish_spawn(Vector3(sp.x, y + 1.01, sp.z) if y >= 0 else sp)
+		return
 	# Look for dry, low-lying land near the origin among loaded columns; fall
 	# back to any standable spot, then to a small platform.
 	var fallback := Vector3.INF
@@ -383,6 +436,9 @@ func _finish_spawn(p: Vector3) -> void:
 func save_game() -> bool:
 	if world == null or player == null:
 		return false
+	if net.is_client():
+		net.send_player_data()
+		return true
 	level["player"] = player.to_data()
 	level["time_of_day"] = time_of_day
 	level["game_mode"] = player.game_mode
@@ -400,6 +456,9 @@ func save_game() -> bool:
 		cd[dimension] = chests.to_data()
 		level["chests"] = cd
 	level["last_played"] = Time.get_unix_time_from_system()
+	if net.is_host():
+		level["bans"] = net.bans
+		net.save_all_players()
 	var ok := storage.save_level(level)
 	world.save_modified()
 	_saved_once = true
@@ -409,6 +468,8 @@ func save_game() -> bool:
 func save_and_quit() -> void:
 	save_game()
 	world.wait_all_tasks()
+	if net.is_client():
+		await net.leave()
 	GameState.to_main_menu()
 
 

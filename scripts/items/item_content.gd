@@ -6,7 +6,7 @@ extends RefCounted
 ## Tool materials: key, display name, tier, mining speed, durability, sword
 ## damage (half hearts), head colour.
 ## Tiers: 1 opens stone and coal, 2 copper/iron/lapis, 3 gold/diamond/
-## emerald/glowdust, 4 abyssal debris.
+## glowdust, 4 emerald ore/obsidian/abyssal debris, 5 = emerald tools.
 const TOOL_MATERIALS := [
 	["wooden", "Wooden", 1, 2.0, 60, 4, "a07a48"],
 	["stone", "Stone", 2, 4.0, 132, 5, "8a8a8c"],
@@ -14,16 +14,19 @@ const TOOL_MATERIALS := [
 	["iron", "Iron", 3, 6.0, 250, 6, "d8d8dc"],
 	["gold", "Gold", 1, 12.0, 33, 4, "f2cf4a"],
 	["diamond", "Diamond", 4, 8.0, 1561, 7, "5ee0d8"],
+	["emerald", "Emerald", 5, 9.5, 2400, 8, "3ccf6a"],
 ]
 const TOOL_TYPES := [["pickaxe", "Pickaxe"], ["axe", "Axe"], ["shovel", "Shovel"], ["sword", "Sword"]]
 
 ## Armour materials: key, display name, points [head, chest, legs, feet],
-## durability factor, colour.
+## durability factor, colour, toughness per piece (extra damage blocked on top
+## of the normal armour cap).
 const ARMOR_MATERIALS := [
 	["copper", "Copper", [1, 3, 2, 1], 10, "d0845a"],
 	["iron", "Iron", [2, 6, 5, 2], 15, "d8d8dc"],
 	["gold", "Gold", [2, 5, 3, 1], 7, "f2cf4a"],
 	["diamond", "Diamond", [3, 8, 6, 3], 33, "5ee0d8"],
+	["emerald", "Emerald", [3, 8, 6, 3], 45, "3ccf6a", 0.025],
 ]
 const ARMOR_PIECES := [["helmet", "Helmet", 11], ["chestplate", "Chestplate", 16],
 		["leggings", "Leggings", 15], ["boots", "Boots", 13]]
@@ -101,6 +104,8 @@ static func register_all() -> void:
 			it.durability = int(mat[3]) * int(piece[2])
 			it.icon_shape = piece[0]
 			it.icon_color = Color(mat[4])
+			if mat.size() > 5:
+				it.armor_toughness = float(mat[5])
 			ItemRegistry.register(it)
 	for f in FOODS:
 		var it := ItemDef.new()

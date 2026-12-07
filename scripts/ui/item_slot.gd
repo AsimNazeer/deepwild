@@ -57,6 +57,8 @@ func set_stack(s: ItemStack) -> void:
 		tooltip_text += "\nFood: +%d" % it.food
 	elif it != null and it.is_armor():
 		tooltip_text += "\nArmour: %d" % it.armor_points
+		if it.armor_toughness > 0.0:
+			tooltip_text += "\nToughness: +%d%%" % roundi(it.armor_toughness * 100.0)
 	elif it != null and it.attack_damage > 0:
 		tooltip_text += "\nDamage: %d" % it.attack_damage
 	queue_redraw()

@@ -1071,7 +1071,7 @@
    "name": "Emerald Ore",
    "hardness": 3.0,
    "tool": "pickaxe",
-   "min_tier": 3,
+   "min_tier": 4,
    "drop": "emerald"
   },
   {

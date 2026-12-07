@@ -57,6 +57,8 @@ var exhaustion := 0.0
 var activity := 1.0
 ## Armour defence points (set by the player from worn armour).
 var defense := 0
+## Extra blocked fraction from tough armour, added after the normal cap.
+var toughness := 0.0
 var _starve_timer := 0.0
 
 var _fall_start := NAN
@@ -90,7 +92,7 @@ func damage(amount: int, cause: String, from: Vector3 = Vector3.INF) -> bool:
 	if invuln > 0.0:
 		return false
 	if defense > 0 and cause in ARMORED_CAUSES:
-		var block := minf(ARMOR_MAX_BLOCK, defense * ARMOR_PER_POINT)
+		var block := minf(ARMOR_MAX_BLOCK, defense * ARMOR_PER_POINT) + toughness
 		var soaked := amount - maxi(1, roundi(amount * (1.0 - block)))
 		if soaked > 0:
 			amount -= soaked

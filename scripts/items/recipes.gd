@@ -94,7 +94,7 @@ static func init() -> void:
 	shaped("ember_lantern", 1, [" Q ", "QGQ", " Q "], {"Q": "ember_quartz", "G": "glowdust"})
 	# Tools.
 	var mats := {"wooden": "#planks", "stone": "#cobble", "copper": "copper_ingot", "iron": "iron_ingot",
-			"gold": "gold_ingot", "diamond": "diamond"}
+			"gold": "gold_ingot", "diamond": "diamond", "emerald": "emerald"}
 	for m in mats:
 		var M: String = mats[m]
 		shaped("%s_pickaxe" % m, 1, ["MMM", " S ", " S "], {"M": M, "S": "stick"})
@@ -102,7 +102,7 @@ static func init() -> void:
 		shaped("%s_shovel" % m, 1, ["M", "S", "S"], {"M": M, "S": "stick"})
 		shaped("%s_sword" % m, 1, ["M", "M", "S"], {"M": M, "S": "stick"})
 	# Armour.
-	for m in ["copper", "iron", "gold", "diamond"]:
+	for m in ["copper", "iron", "gold", "diamond", "emerald"]:
 		var M2: String = mats[m]
 		shaped("%s_helmet" % m, 1, ["MMM", "M M"], {"M": M2})
 		shaped("%s_chestplate" % m, 1, ["M M", "MMM", "MMM"], {"M": M2})

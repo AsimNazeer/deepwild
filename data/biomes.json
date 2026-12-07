@@ -551,7 +551,7 @@
    "plants": [],
    "features": [],
    "ore_bonus": {
-    "emerald_ore": 3
+    "emerald_ore": 0.6
    },
    "ambience": "wind",
    "mobs": [
@@ -982,7 +982,7 @@
    ],
    "features": [],
    "ore_bonus": {
-    "emerald_ore": 4
+    "emerald_ore": 0.8
    },
    "ambience": "wind",
    "mobs": [
@@ -1054,7 +1054,7 @@
     "calcite_streaks"
    ],
    "ore_bonus": {
-    "emerald_ore": 4
+    "emerald_ore": 0.8
    },
    "ambience": "wind",
    "mobs": []
@@ -1077,7 +1077,7 @@
     "packed_ice_caps"
    ],
    "ore_bonus": {
-    "emerald_ore": 5
+    "emerald_ore": 1.0
    },
    "ambience": "wind",
    "mobs": []

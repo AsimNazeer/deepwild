@@ -40,7 +40,7 @@ func _run_all() -> void:
 		"test_recipes", "test_tools_and_tiers", "test_furnace", "test_hunger", "test_armor", "test_phase4_player", "test_crafting_screen",
 		"test_chests", "test_rifts", "test_mob_saving",
 		"test_light_engine", "test_light_mesher", "test_light_in_world", "test_torch_and_fx",
-		"test_graphics_presets",
+		"test_graphics_presets", "test_emeralds",
 	]
 	for t in tests:
 		_current = t
@@ -1727,6 +1727,54 @@ func test_armor() -> void:
 	var inv2 := Inventory.new()
 	inv2.from_data(JSON.parse_string(JSON.stringify(d)))
 	check(inv2.armor_points() == 15, "armour saved with the inventory")
+
+
+func test_emeralds() -> void:
+	var ep := ItemRegistry.get_item("emerald_pickaxe")
+	var dp := ItemRegistry.get_item("diamond_pickaxe")
+	var ip := ItemRegistry.get_item("iron_pickaxe")
+	check(ep != null and ItemRegistry.get_item("emerald_sword") != null and ItemRegistry.get_item("emerald_axe") != null and ItemRegistry.get_item("emerald_shovel") != null, "emerald tools exist")
+	check(ep.tool_tier > dp.tool_tier and ep.tool_speed > dp.tool_speed and ep.durability > dp.durability, "emerald pickaxe beats diamond (tier, speed, durability)")
+	check(ItemRegistry.get_item("emerald_sword").attack_damage > ItemRegistry.get_item("diamond_sword").attack_damage, "emerald sword hits harder than diamond")
+	var eo := BlockRegistry.get_def(BlockRegistry.id_of("emerald_ore"))
+	var obs := BlockRegistry.get_def(BlockRegistry.id_of("obsidian"))
+	check(not MiningRules.can_harvest(eo, ip) and MiningRules.can_harvest(eo, dp) and MiningRules.can_harvest(eo, ep), "emerald ore needs a diamond pickaxe or better")
+	check(eo.drop == "emerald", "emerald ore drops an emerald")
+	check(MiningRules.can_harvest(obs, ep), "emerald pickaxe mines obsidian")
+	check(MiningRules.break_time(obs, ep) < MiningRules.break_time(obs, dp), "emerald pickaxe digs faster than diamond")
+	var r := Recipes.find(_grid(["emerald", "emerald", "emerald", "", "stick", "", "", "stick", ""]), 3)
+	check(r != null and r.output == "emerald_pickaxe", "emerald pickaxe recipe")
+	r = Recipes.find(_grid(["emerald", "", "emerald", "emerald", "emerald", "emerald", "emerald", "emerald", "emerald"]), 3)
+	check(r != null and r.output == "emerald_chestplate", "emerald chestplate recipe")
+	# Armour: same points as diamond (both reach the cap) plus toughness on top.
+	var inv := Inventory.new()
+	var dinv := Inventory.new()
+	var parts := ["helmet", "chestplate", "leggings", "boots"]
+	for i in 4:
+		inv.set_armor(i, ItemStack.new("emerald_" + parts[i], 1))
+		dinv.set_armor(i, ItemStack.new("diamond_" + parts[i], 1))
+		check(ItemRegistry.get_item("emerald_" + parts[i]).durability > ItemRegistry.get_item("diamond_" + parts[i]).durability, "emerald %s lasts longer than diamond" % parts[i])
+	check(is_equal_approx(inv.armor_toughness(), 0.1), "full emerald set adds 10%% toughness")
+	var ve := Vitals.new()
+	ve.defense = inv.armor_points()
+	ve.toughness = inv.armor_toughness()
+	var vd := Vitals.new()
+	vd.defense = dinv.armor_points()
+	vd.toughness = dinv.armor_toughness()
+	ve.damage(20, "mob")
+	vd.damage(20, "mob")
+	check(ve.health > vd.health, "emerald armour blocks more than diamond (took %d vs %d)" % [20 - ve.health, 20 - vd.health])
+	# Rarer than diamond: count both over the same area.
+	var g := OverworldGen.new(777777)
+	var em := BlockRegistry.id_of("emerald_ore")
+	var e := 0
+	var d := 0
+	for cz in range(-3, 3):
+		for cx in range(-3, 3):
+			var b: PackedInt32Array = g.generate_column(cx * 9, cz * 9)[0]
+			e += b.count(em)
+			d += b.count(BlockRegistry.id_of("diamond_ore")) + b.count(BlockRegistry.id_of("deep_diamond_ore"))
+	check(d > 0 and e < d / 5, "emerald ore much rarer than diamond (%d vs %d)" % [e, d])
 
 
 func test_phase4_player() -> void:

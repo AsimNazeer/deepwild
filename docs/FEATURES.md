@@ -64,7 +64,7 @@ Sprint: Ctrl or double-tap W latches until you stop; wider view; not possible at
 | Feature | Status | Notes |
 |---|---|---|
 | Crafting (table, recipes), furnace/smelting | Done | 2x2 in inventory, 3x3 Crafting Table, click-to-craft recipe list, ~90 recipes; Furnace with fuel, smelts ores/sand/cobble/clay/logs, cooks food, keeps burning when closed, saved with the world, lights up; tested + screenshots |
-| Tools wood to top tier, durability, tool-gated drops | Done | Wooden/Stone/Copper/Iron/Gold/Diamond pickaxe, axe, shovel, sword; tiers gate drops (stone needs a pickaxe); durability bar; swords set damage; tested |
+| Tools wood to top tier, durability, tool-gated drops | Done | Wooden/Stone/Copper/Iron/Gold/Diamond/Emerald pickaxe, axe, shovel, sword; tiers gate drops (stone needs a pickaxe); durability bar; swords set damage; tested |
 | Health: 10 hearts, fall/lava/fire/drowning/void damage, regen, death screen, respawn | Done (added early on request) | Tested; inventory drops on death |
 | Hunger | Done | 10 food icons; 3 min per icon at rest, ~20 min per bar in normal play (sprint/swim/jump/mine/fight use more); eat by holding Use; healing only when 9+ icons; starving kills; paused on Peaceful; tested |
 | Creative mode | Partial | Fly, instant break, infinite blocks, palette, invulnerable |
@@ -74,7 +74,8 @@ Sprint: Ctrl or double-tap W latches until you stop; wider view; not possible at
 | Mob saving with the world | Done | Saved per dimension in level.json; grazers in unloaded areas are stored and return when the area loads; far hostiles still despawn; tested |
 | Difficulty (Normal/Peaceful) | Done | Pause menu |
 | Farming, fishing, breeding | Not started | |
-| Armour, off-hand, chests and storage | Partial | Armour done (copper/iron/gold/diamond, 4 slots, 4% per point up to 80%, wears down); Chests done (27 slots, 8 planks, saved, spill when broken); off-hand not started |
+| Emeralds (top tier, 2026-12-07) | Done | Emerald ore only in mountain biomes, single blocks or pairs, far rarer than diamond (test area: 36 emerald vs 4818 diamond blocks), needs a diamond pickaxe. Emerald tools beat diamond (tier 5, faster, 2400 uses, sword 8). Emerald armour: same points as diamond plus toughness (+2.5% per piece, full set blocks 90% instead of 80%) and lasts longer; tested |
+| Armour, off-hand, chests and storage | Partial | Armour done (copper/iron/gold/diamond/emerald, 4 slots, 4% per point up to 80%, wears down); Chests done (27 slots, 8 planks, saved, spill when broken); off-hand not started |
 
 ## Phase 5: Graphics
 | Feature | Status | Notes |
@@ -88,9 +89,22 @@ Sprint: Ctrl or double-tap W latches until you stop; wider view; not possible at
 | Graphics presets | Done | Low / Medium / High / Ultra in the pause menu: render distance, shadows, wind, waves, particles, anti-aliasing, glow, shadow quality. No "Custom" screen yet (render distance slider still works on its own) |
 | Creature lighting in caves | Not started | Creatures and dropped items are still lit like the surface |
 
-## Phase 6: Multiplayer
-Accounts, friends, dedicated server, sync, anti-cheat, moderation: **Not started**.
-Architecture prepared (engine-independent physics, string item keys, data-only world).
+## Phase 6: Multiplayer (part 1 done 2026-12-07)
+How to play together: one player opens a world and presses **Open to others** in the pause menu (or **Host** on the main menu). The others type the host's address (shown in the pause menu, e.g. 192.168.1.20) on the main menu and press **Join**. Port 24680 (UDP), same Wi-Fi/LAN or a forwarded port.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Host from a world, join by address | Done | Up to 8 joiners; ENet over UDP port 24680; name + address fields on the main menu; host address shown in the pause menu; tested with two game copies on one PC |
+| Dedicated server | Done | `Deepwild --headless -- --dw-server=<world> [--dw-port=24680]`; no local player; logs chat |
+| Terrain sync | Done | Host is the authority: joiners get compressed columns from the host (same terrain checked), block edits go both ways in batches; tested |
+| Player avatars | Done | Boxy figure with eyes and a name tag, walking/sneak/dead poses, smooth movement; tested + screenshots |
+| Chat | Done | T or Enter; join/leave messages |
+| Moderation | Done | Host commands /list, /kick name, /ban name, /unban name; bans saved with the world |
+| Anti-cheat (basic) | Done | Host checks reach, edit rate, unbreakable blocks and unloaded areas (refused edits are undone on the joiner) and pulls back too-fast moves; tested |
+| Joiner saves | Done | Each joiner's position, inventory, health saved in the host's world (players/<name>.json); rejoining puts you back where you left; tested |
+| Creatures, dropped items, chests/furnaces, rifts in multiplayer | Not started (part 2) | Creatures are switched off while a world is shared; joiners cannot open chests/furnaces; rifts blocked |
+| Accounts, friends list, internet matchmaking | Not started | Needs an online service; current play is LAN / direct address |
+| Phones | Partial | Android build has the network permission; not tested on a real phone |
 
 ## Phase 7: Polish and release
 | Feature | Status |
