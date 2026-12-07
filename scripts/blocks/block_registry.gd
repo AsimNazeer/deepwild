@@ -70,9 +70,12 @@ static func _register(b: Dictionary) -> void:
 		"cutout": d.render = BlockDef.Render.CUTOUT
 		"liquid": d.render = BlockDef.Render.LIQUID
 		"cross": d.render = BlockDef.Render.CROSS
+		"shape": d.render = BlockDef.Render.SHAPE
 		_: d.render = BlockDef.Render.CUBE
+	if d.render == BlockDef.Render.SHAPE:
+		d.shape = BlockShapes.parse(String(b.get("shape", "slab")))
 	var is_cube := d.render == BlockDef.Render.CUBE
-	d.solid = bool(b.get("solid", is_cube or d.render == BlockDef.Render.CUTOUT))
+	d.solid = bool(b.get("solid", is_cube or d.render == BlockDef.Render.CUTOUT or d.render == BlockDef.Render.SHAPE))
 	d.opaque = bool(b.get("opaque", is_cube))
 	d.cull_self = bool(b.get("cull_self", not is_cube))
 	d.targetable = bool(b.get("targetable", d.render != BlockDef.Render.NONE and d.render != BlockDef.Render.LIQUID))
@@ -142,7 +145,9 @@ static func _build_tables() -> void:
 	tint_tbl.resize(n)
 	surface_tbl.resize(n)
 	replace_tbl.resize(n)
+	BlockShapes.shape_tbl.resize(n)
 	for d in defs:
+		BlockShapes.shape_tbl[d.id] = d.shape
 		render_tbl[d.id] = d.render
 		opaque_tbl[d.id] = 1 if d.opaque else 0
 		solid_tbl[d.id] = 1 if d.solid else 0

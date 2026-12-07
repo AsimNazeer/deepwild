@@ -23,6 +23,8 @@ var in_water := false
 var biting := false
 var wait_left := 0.0
 var bite_left := 0.0
+## Lure enchantment level of the rod: fish bite sooner.
+var lure := 0
 var _rng := RandomNumberGenerator.new()
 var _float: MeshInstance3D
 var _line: MeshInstance3D
@@ -86,20 +88,12 @@ func step(dt: float) -> void:
 		player.call("reel_in")
 		return
 	if not in_water:
-		velocity.y -= GRAVITY * dt
-		var next := position + velocity * dt
-		var id := _block(next)
-		if id == BlockRegistry.WATER:
-			in_water = true
-			position = Vector3(next.x, floorf(next.y) + 0.85, next.z)
-			velocity = Vector3.ZERO
-			wait_left = _rng.randf_range(WAIT.x, WAIT.y)
-			Sfx.play("bobber", position, -6.0)
-			return
-		if id > 0 and BlockRegistry.solid_tbl[id] == 1:
-			velocity = Vector3.ZERO  # landed on ground: just sits there
-			return
-		position = next
+		# Small steps, so a slow frame can't carry the float over a narrow
+		# strip of water (it moves up to 13 m/s).
+		var n := clampi(ceili(dt / 0.01), 1, 50)
+		for i in n:
+			if not _fly(dt / n):
+				break
 		return
 	# Floating: bob gently, wait for a bite.
 	var raining := Weather.current != null and Weather.current.rain_at(world, position + Vector3(0, 1, 0))
@@ -110,13 +104,34 @@ func step(dt: float) -> void:
 			biting = false
 			wait_left = _rng.randf_range(WAIT.x, WAIT.y)
 	else:
-		wait_left -= dt * (1.4 if raining else 1.0)
+		wait_left -= dt * (1.4 if raining else 1.0) * (1.0 + 0.35 * lure)
 		_float.position.y = sin(Time.get_ticks_msec() * 0.004) * 0.03
 		if wait_left <= 0.0:
 			biting = true
 			bite_left = BITE_WINDOW
 			Sfx.play("bobber", position, 0.0, 1.2)
 			Fx.splash(get_parent(), position)
+
+
+## One flight step. Returns false once it has landed (water or ground).
+func _fly(dt: float) -> bool:
+	if velocity == Vector3.ZERO:
+		return false
+	velocity.y -= GRAVITY * dt
+	var next := position + velocity * dt
+	var id := _block(next)
+	if id == BlockRegistry.WATER:
+		in_water = true
+		position = Vector3(next.x, floorf(next.y) + 0.85, next.z)
+		velocity = Vector3.ZERO
+		wait_left = _rng.randf_range(WAIT.x, WAIT.y)
+		Sfx.play("bobber", position, -6.0)
+		return false
+	if id > 0 and BlockRegistry.solid_tbl[id] == 1:
+		velocity = Vector3.ZERO  # landed on ground: just sits there
+		return false
+	position = next
+	return true
 
 
 func _block(p: Vector3) -> int:

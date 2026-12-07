@@ -93,9 +93,26 @@ static func init() -> void:
 	shapeless_recipe("mossy_cobblestone", 1, ["cobblestone", "moss_block"])
 	shaped("dark_bricks", 4, ["BB", "BB"], {"B": "basalt"})
 	shaped("bread", 1, ["GGG"], {"G": "sungrain"})
+	# Building shapes.
+	for w in WOODS:
+		var pk := "%s_planks" % w
+		shaped("%s_stairs" % w, 4, ["P  ", "PP ", "PPP"], {"P": pk})
+		shaped("%s_slab" % w, 6, ["PPP"], {"P": pk})
+		shaped("%s_fence" % w, 3, ["PSP", "PSP"], {"P": pk, "S": "stick"})
+		shaped("%s_door" % w, 3, ["PP", "PP", "PP"], {"P": pk})
+	for st in ["cobblestone", "stone", "stone_bricks", "bricks", "sandstone", "dark_bricks", "mossy_cobblestone"]:
+		shaped("%s_stairs" % st, 4, ["P  ", "PP ", "PPP"], {"P": st})
+		shaped("%s_slab" % st, 6, ["PPP"], {"P": st})
 	shaped("bed", 1, ["WWW", "PPP"], {"W": "#wool", "P": "#planks"})
 	shaped("fishing_rod", 1, ["  S", " ST", "S T"], {"S": "stick", "T": "silk_thread"})
 	shapeless_recipe("sungrain_seeds", 1, ["sungrain"])
+	# Phase 9: stations, bottles and Abyssite.
+	shaped("anvil", 1, ["III", " I ", "III"], {"I": "iron_ingot"})
+	shaped("enchanting_table", 1, [" L ", "DOD", "OOO"], {"L": "lapis", "D": "diamond", "O": "obsidian"})
+	shaped("brewing_stand", 1, [" Q ", "CCC"], {"Q": "ember_quartz", "C": "#cobble"})
+	shaped("glass_bottle", 3, ["G G", " G "], {"G": "glass"})
+	shapeless_recipe("abyssite_ingot", 1, ["abyssite_scrap", "abyssite_scrap", "abyssite_scrap", "abyssite_scrap",
+			"gold_ingot", "gold_ingot", "gold_ingot", "gold_ingot"])
 	shaped("ember_lantern", 1, [" Q ", "QGQ", " Q "], {"Q": "ember_quartz", "G": "glowdust"})
 	# Tools.
 	var mats := {"wooden": "#planks", "stone": "#cobble", "copper": "copper_ingot", "iron": "iron_ingot",
@@ -128,6 +145,7 @@ static func init() -> void:
 		"raw_woolhorn": "cooked_woolhorn", "raw_boar": "cooked_boar", "raw_hopkit": "cooked_hopkit",
 		"raw_pebblehen": "cooked_pebblehen", "speckled_egg": "cooked_egg",
 		"silverfin": "cooked_silverfin", "ember_carp": "cooked_ember_carp",
+		"abyssal_debris": "abyssite_scrap",
 	}
 	for l in logs:
 		smelting[l] = "charcoal"
@@ -143,6 +161,9 @@ static func init() -> void:
 		fuel[l] = 15.0
 	for t in ["pickaxe", "axe", "shovel", "sword", "hoe"]:
 		fuel["wooden_%s" % t] = 10.0
+	for w in WOODS:
+		for part in ["stairs", "slab", "fence", "door"]:
+			fuel["%s_%s" % [w, part]] = 7.5 if part == "slab" else 15.0
 	initialized = true
 
 
@@ -182,6 +203,12 @@ static func matches(ing: String, key: String) -> bool:
 
 
 ## Items an ingredient can be (for display).
+## Every item key in a tag such as "#planks".
+static func tag_items(tag: String) -> Array:
+	init()
+	return _tags.get(tag, [])
+
+
 static func options(ing: String) -> Array:
 	if ing.begins_with("#"):
 		return _tags.get(ing, [])

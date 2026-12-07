@@ -353,6 +353,21 @@ static func _make_samples(key: String, probe: bool) -> PackedFloat32Array:
 			for k in 4:
 				var f := 660.0 * pow(1.25, k)
 				_tone(b, k * 0.1, 0.25, f, f, 0.25, 0, 0.01, 0.1)
+		"anvil":
+			b = _buf(0.9)
+			_tone(b, 0.0, 0.85, 1180.0, 1175.0, 0.5, 0, 0.001, 0.25)
+			_tone(b, 0.0, 0.6, 2710.0, 2700.0, 0.25, 0, 0.001, 0.12)
+			_noise(b, r, 0.0, 0.05, 0.6, 0.3, 0.6, 0.001, 0.02)
+		"enchant":
+			b = _buf(1.2)
+			for k in 7:
+				var f2 := 520.0 * pow(1.122, [0, 4, 7, 11, 7, 12, 16][k])
+				_tone(b, k * 0.11, 0.5, f2, f2, 0.18, 0, 0.02, 0.2)
+		"brew":
+			b = _buf(0.8)
+			for k in 9:
+				var f3 := r.randf_range(300.0, 700.0)
+				_tone(b, r.randf_range(0.0, 0.6), 0.08, f3, f3 * 1.6, 0.2, 0, 0.005, 0.03)
 		_:
 			return PackedFloat32Array([0.0])
 	if not key.begins_with("amb_"):

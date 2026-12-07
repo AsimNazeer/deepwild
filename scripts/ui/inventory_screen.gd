@@ -12,7 +12,8 @@ extends Control
 
 signal closed
 
-enum Station { CRAFT, TABLE, FURNACE, CHEST }
+enum Station { CRAFT, TABLE, FURNACE, CHEST, ANVIL, ENCHANT, BREW }
+const STATION_TITLES := ["Crafting", "Crafting Table", "Furnace", "Chest", "Anvil", "Enchanting Table", "Brewing Stand"]
 
 const ARMOR_NAMES := ["Head", "Body", "Legs", "Feet"]
 
@@ -48,6 +49,19 @@ var _cook_bar: ProgressBar
 var _station_title: Label
 var _recipe_list: VBoxContainer
 var _recipe_note: Label
+## Anvil / Enchanting Table / Brewing Stand slots. Like the crafting grid,
+## what is left in them goes back to the inventory when the screen closes.
+var work: Array = [null, null, null, null]
+var _work_box: VBoxContainer
+var _work_row: HBoxContainer
+var _work_slots: Array[ItemSlot] = []
+var _work_out: ItemSlot
+var _work_note: Label
+var _offer_list: VBoxContainer
+var _brew_bar: ProgressBar
+var _brew_button: Button
+## Seconds brewed so far (-1 = not brewing).
+var brew_time := -1.0
 
 
 func setup(p: Player) -> void:
@@ -215,8 +229,193 @@ func _build_station(row: HBoxContainer) -> void:
 		_chest_slots.append(cs)
 		cg.add_child(cs)
 	_chest_box.add_child(UiStyle.label("Shift+click moves stacks between the chest and your inventory.", 13, UiStyle.TEXT_DIM))
+	_build_work(v)
 	var hint := UiStyle.label("Top: what to cook or smelt (ore, sand, raw food).\nBottom: fuel (coal, charcoal, wood, sticks).\nThe furnace keeps working when you close this.", 13, UiStyle.TEXT_DIM)
 	_furnace_box.add_child(hint)
+
+
+func _build_work(v: VBoxContainer) -> void:
+	_work_box = VBoxContainer.new()
+	_work_box.add_theme_constant_override("separation", 10)
+	v.add_child(_work_box)
+	_work_row = HBoxContainer.new()
+	_work_row.add_theme_constant_override("separation", 8)
+	_work_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_work_box.add_child(_work_row)
+	for i in 4:
+		_work_slots.append(_new_slot("work", i))
+	_work_out = _new_slot("work_out", 0)
+	_offer_list = VBoxContainer.new()
+	_offer_list.add_theme_constant_override("separation", 4)
+	_work_box.add_child(_offer_list)
+	_brew_bar = ProgressBar.new()
+	_brew_bar.show_percentage = false
+	_brew_bar.max_value = 1.0
+	_brew_bar.custom_minimum_size = Vector2(300, 14)
+	_brew_bar.add_theme_stylebox_override("fill", _flat(Color(0.85, 0.5, 0.95)))
+	_brew_bar.add_theme_stylebox_override("background", _flat(Color(0.25, 0.27, 0.3)))
+	_work_box.add_child(_brew_bar)
+	_brew_button = Button.new()
+	_brew_button.text = "Brew"
+	UiStyle.button(_brew_button)
+	_brew_button.custom_minimum_size = Vector2(300, 40)
+	_brew_button.pressed.connect(start_brew)
+	_work_box.add_child(_brew_button)
+	_work_note = UiStyle.label("", 13, UiStyle.TEXT_DIM)
+	_work_note.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_work_note.custom_minimum_size = Vector2(300, 0)
+	_work_box.add_child(_work_note)
+
+
+## Lays out the work slots for the open station.
+func _layout_work() -> void:
+	for c in _work_row.get_children():
+		_work_row.remove_child(c)
+	var parts: Array = []
+	match station:
+		Station.ANVIL:
+			parts = [_work_slots[0], "+", _work_slots[1], "➜", _work_out]
+			_work_note.text = "Left: a worn or enchanted tool or armour. Right: its material to mend it, the same item to join them, or an Abyssite Ingot to upgrade diamond gear."
+		Station.ENCHANT:
+			parts = [_work_slots[0], _work_slots[1]]
+			_work_note.text = "Left: a tool, weapon, armour piece or fishing rod (not yet enchanted). Right: Lapis. Pick one of the three offers; it costs 1, 2 or 3 Lapis."
+		Station.BREW:
+			parts = [_work_slots[0], _work_slots[1], _work_slots[2], "+", _work_slots[3]]
+			_work_note.text = "Up to three Water Bottles (fill a Glass Bottle at water) and one ingredient, then press Brew. Ingredients: Glimmer Crystal, Speckled Egg, Skyshard, Blast Spores, Ember Quartz, Glowgill, Silverfin."
+	for p in parts:
+		if p is String:
+			var l := UiStyle.label(p, 26)
+			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_work_row.add_child(l)
+		else:
+			_work_row.add_child(p)
+	_work_slots[1].tooltip_text = ""
+	_offer_list.visible = station == Station.ENCHANT
+	_brew_bar.visible = station == Station.BREW
+	_brew_button.visible = station == Station.BREW
+
+
+func _return_work() -> void:
+	brew_time = -1.0
+	for i in work.size():
+		if work[i] != null:
+			_give_back(work[i])
+			work[i] = null
+
+
+## Anvil: the result of the two work slots, or [] ([stack, right used]).
+func anvil_result() -> Array:
+	if station != Station.ANVIL:
+		return []
+	return Anvil.combine(work[0], work[1])
+
+
+func _take_anvil() -> void:
+	var r := anvil_result()
+	if r.is_empty() or held != null:
+		return
+	held = r[0]
+	work[0] = null
+	var b: ItemStack = work[1]
+	b.count -= int(r[1])
+	if b.count <= 0:
+		work[1] = null
+	Sfx.play("anvil", player.eye_position(), -4.0)
+	inv.changed.emit()
+
+
+## Enchanting Table: the three offers for the item in the left slot.
+func enchant_offers() -> Array:
+	if station != Station.ENCHANT:
+		return []
+	return Enchanting.offers(work[0], player.enchant_seed)
+
+
+## Takes offer `i` if there is enough Lapis. Returns true when done.
+func choose_offer(i: int) -> bool:
+	var offers := enchant_offers()
+	if i < 0 or i >= offers.size():
+		return false
+	var cost := int(offers[i]["cost"])
+	var lapis: ItemStack = work[1]
+	if not player.is_creative():
+		if lapis == null or lapis.key != "lapis" or lapis.count < cost:
+			player.notice.emit("You need %d Lapis for that" % cost)
+			return false
+		lapis.count -= cost
+		if lapis.count <= 0:
+			work[1] = null
+	Enchanting.apply(work[0], offers[i]["ench"])
+	player.enchant_seed = randi() % 1000000 + 1
+	Sfx.play("enchant", player.eye_position(), -4.0)
+	player.notice.emit("Enchanted: " + Enchanting.describe(offers[i]["ench"]))
+	inv.changed.emit()
+	return true
+
+
+func _fill_offers() -> void:
+	for c in _offer_list.get_children():
+		c.queue_free()
+	var offers := enchant_offers()
+	if offers.is_empty():
+		var l := UiStyle.label("Put an item in the left slot to see what it can get.", 14, UiStyle.TEXT_DIM)
+		_offer_list.add_child(l)
+		return
+	var lapis: ItemStack = work[1]
+	var have := lapis.count if lapis != null and lapis.key == "lapis" else 0
+	for i in offers.size():
+		var b := Button.new()
+		var o: Dictionary = offers[i]
+		b.text = "%s   (%d Lapis)" % [Enchanting.describe(o["ench"]), o["cost"]]
+		var tips := []
+		for k in o["ench"]:
+			tips.append(Enchanting.ENCHANTS[k]["name"] + ": " + Enchanting.ENCHANTS[k]["text"])
+		b.tooltip_text = "\n".join(tips)
+		UiStyle.button(b)
+		b.custom_minimum_size = Vector2(300, 40)
+		b.disabled = have < int(o["cost"]) and not player.is_creative()
+		b.pressed.connect(choose_offer.bind(i))
+		_offer_list.add_child(b)
+
+
+## Brewing Stand: what the stand would make, or "" if nothing.
+func brew_ready() -> bool:
+	if station != Station.BREW or work[3] == null:
+		return false
+	for i in 3:
+		var s: ItemStack = work[i]
+		if s != null and Brewing.result(s.key, work[3].key) != "":
+			return true
+	return false
+
+
+func start_brew() -> void:
+	if brew_time < 0.0 and brew_ready():
+		brew_time = 0.0
+		Sfx.play("brew", player.eye_position(), -6.0)
+
+
+## Advances brewing; finishes after Brewing.BREW_TIME seconds.
+func step_brew(dt: float) -> void:
+	if brew_time < 0.0:
+		return
+	if not brew_ready():
+		brew_time = -1.0
+		return
+	brew_time += dt
+	if brew_time >= Brewing.BREW_TIME:
+		brew_time = -1.0
+		for i in 3:
+			var s: ItemStack = work[i]
+			if s != null:
+				var out := Brewing.result(s.key, work[3].key)
+				if out != "":
+					work[i] = ItemStack.new(out, 1)
+		work[3].count -= 1
+		if work[3].count <= 0:
+			work[3] = null
+		Sfx.play("pickup", player.eye_position(), -4.0)
+		inv.changed.emit()
 
 
 func _build_palette(row: HBoxContainer) -> void:
@@ -262,6 +461,7 @@ func _new_slot(role: String, i: int) -> ItemSlot:
 ## Opens the screen. `which` picks the station; `f` is the furnace to show.
 func open(which: int = Station.CRAFT, f: Furnace = null, box: Chest = null) -> void:
 	_return_grid()
+	_return_work()
 	station = which
 	furnace = f if which == Station.FURNACE else null
 	chest = box if which == Station.CHEST else null
@@ -283,7 +483,10 @@ func open(which: int = Station.CRAFT, f: Furnace = null, box: Chest = null) -> v
 	_craft_box.visible = which == Station.CRAFT or which == Station.TABLE
 	_furnace_box.visible = which == Station.FURNACE
 	_chest_box.visible = which == Station.CHEST
-	_station_title.text = ["Crafting", "Crafting Table", "Furnace", "Chest"][which]
+	_work_box.visible = which >= Station.ANVIL
+	if which >= Station.ANVIL:
+		_layout_work()
+	_station_title.text = STATION_TITLES[which]
 	visible = true
 	_palette_panel.visible = player.is_creative()
 	if player.is_creative():
@@ -293,6 +496,7 @@ func open(which: int = Station.CRAFT, f: Furnace = null, box: Chest = null) -> v
 
 func close() -> void:
 	_return_grid()
+	_return_work()
 	if held != null:
 		_give_back(held)
 		held = null
@@ -337,6 +541,10 @@ func _stack_of(slot: ItemSlot) -> ItemStack:
 		"grid": return grid[slot.index]
 		"furnace": return furnace.get_slot(slot.index) if furnace != null else null
 		"chest": return chest.get_slot(slot.index) if chest != null else null
+		"work": return work[slot.index]
+		"work_out":
+			var ar := anvil_result()
+			return ar[0] if not ar.is_empty() else null
 		"craft_out":
 			var r := current_recipe()
 			return ItemStack.new(r.output, r.count) if r != null else null
@@ -356,6 +564,8 @@ func _store(slot: ItemSlot, s: ItemStack) -> void:
 		"chest":
 			if chest != null:
 				chest.slots[slot.index] = s
+		"work":
+			work[slot.index] = s
 	inv.changed.emit()
 
 
@@ -372,18 +582,35 @@ func _accepts(slot: ItemSlot, s: ItemStack) -> bool:
 			if slot.index == Furnace.FUEL:
 				return Recipes.fuel_time(s.key) > 0.0
 			return true
-		"craft_out":
+		"craft_out", "work_out":
 			return false
+		"work":
+			return _work_accepts(slot.index, s)
+	return true
+
+
+func _work_accepts(i: int, s: ItemStack) -> bool:
+	match station:
+		Station.ENCHANT:
+			return s.key == "lapis" if i == 1 else Enchanting.can_enchant(s.key)
+		Station.BREW:
+			if i == 3:
+				return Brewing.RECIPES.has(s.key)
+			return s.key == "water_bottle" or Brewing.is_potion(s.key)
 	return true
 
 
 func _limit(slot: ItemSlot, s: ItemStack) -> int:
-	return 1 if slot.role == "armor" else s.max_stack()
+	if slot.role == "armor":
+		return 1
+	if slot.role == "work" and (station == Station.ENCHANT and slot.index == 0 or station == Station.BREW and slot.index < 3):
+		return 1
+	return s.max_stack()
 
 
 ## The recipe matching the crafting grid, or null.
 func current_recipe() -> Recipes.Recipe:
-	if station == Station.FURNACE or station == Station.CHEST or grid.is_empty():
+	if (station != Station.CRAFT and station != Station.TABLE) or grid.is_empty():
 		return null
 	var keys: Array = []
 	for s in grid:
@@ -428,6 +655,12 @@ func _refresh() -> void:
 			_chest_slots[i].set_stack(chest.get_slot(i))
 	if station == Station.CRAFT or station == Station.TABLE:
 		_fill_recipes()
+	if station >= Station.ANVIL:
+		for i in 4:
+			_work_slots[i].set_stack(work[i])
+		_work_out.set_stack(_stack_of(_work_out))
+	if station == Station.ENCHANT:
+		_fill_offers()
 	_update_held()
 
 
@@ -499,6 +732,10 @@ func _process(_d: float) -> void:
 		var m := get_viewport().get_mouse_position()
 		_held_icon.position = m - Vector2(22, 22)
 		_held_count.position = m + Vector2(4, 2)
+		if station == Station.BREW:
+			step_brew(_d)
+			_brew_bar.value = maxf(0.0, brew_time) / Brewing.BREW_TIME
+			_brew_button.disabled = brew_time >= 0.0 or not brew_ready()
 		if furnace != null:
 			_fire_bar.value = furnace.burn_left / furnace.burn_total if furnace.burn_total > 0.0 else 0.0
 			_cook_bar.value = furnace.progress
@@ -518,6 +755,11 @@ func _on_slot_clicked(slot: ItemSlot, button: int, shift: bool) -> void:
 			return
 		"craft_out":
 			_take_output(shift)
+			return
+		"work_out":
+			_take_anvil()
+			_update_held()
+			_refresh()
 			return
 	var s := _stack_of(slot)
 	if shift and held == null and s != null:
@@ -626,6 +868,22 @@ func _quick_move(slot: ItemSlot) -> void:
 		inv.armor[it.armor_slot] = s
 		_store(slot, null)
 		return
+	if station >= Station.ANVIL:
+		for wi in 4:
+			if station != Station.BREW and wi > 1:
+				break
+			if work[wi] == null and _work_accepts(wi, s):
+				var lim := _limit(_work_slots[wi], s)
+				if s.count > lim:
+					var part := s.copy()
+					part.count = lim
+					s.count -= lim
+					work[wi] = part
+					_store(slot, s)
+				else:
+					work[wi] = s
+					_store(slot, null)
+				return
 	if chest != null:
 		var left_c := chest.add_item(s.key, s.count, s.meta)
 		if left_c > 0:

@@ -43,6 +43,8 @@ func _run_all() -> void:
 		"test_graphics_presets", "test_emeralds", "test_mp_proxy", "test_sounds",
 		"test_backups", "test_settings_and_keys",
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
+		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
+		"test_station_screens",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -1558,10 +1560,10 @@ func test_recipes() -> void:
 	var missing: Array = []
 	for k in ItemRegistry.order:
 		var it := ItemRegistry.get_item(k)
-		if (it.is_tool() and it.bucket == "") or it.is_armor():
+		if ((it.is_tool() and it.bucket == "") or it.is_armor()) and not k.begins_with("abyssite_"):
 			if not outputs.has(k):
 				missing.append(k)
-	check(missing.is_empty(), "every tool and armour piece is craftable %s" % str(missing))
+	check(missing.is_empty(), "every tool and armour piece is craftable (Abyssite: anvil upgrade) %s" % str(missing))
 	# Icons render for every new item.
 	var blank := 0
 	for k in ["stick", "iron_ingot", "diamond", "iron_pickaxe", "diamond_sword", "gold_helmet", "iron_chestplate", "copper_leggings", "diamond_boots", "apple", "cooked_mossback", "coal"]:
@@ -2627,6 +2629,25 @@ func test_animals() -> void:
 
 
 func test_fishing() -> void:
+	# Slow frames: the float must not jump over a 1-block strip of water.
+	var aw := _mob_arena(9022)
+	var ww: VoxelWorld = aw[0]
+	var pp: Player = aw[1]
+	var ys := ww.surface_y(8, 8)
+	for x in range(4, 13):
+		ww.set_block(x, ys, 6, BlockRegistry.WATER)
+	_pump(ww, 3000)
+	var landed_ok := true
+	for dt in [1.0 / 60.0, 0.1, 0.15, 0.2]:
+		var fb := FishingBobber.cast_from(pp, ww, Vector3(8.5, ys + 2.63, 9.25), Vector3(0, -0.479, -0.878))
+		for i in 200:
+			fb.step(dt)
+			if fb.in_water or fb.velocity == Vector3.ZERO:
+				break
+		landed_ok = landed_ok and fb.in_water
+		fb.free()
+	check(landed_ok, "the float lands in a narrow channel even with slow frames")
+	_free_arena(aw)
 	check(Recipes.find(_grid(["", "", "stick", "", "stick", "silk_thread", "stick", "", "silk_thread"]), 3) != null, "fishing rod recipe")
 	check(Recipes.smelt_result("silverfin") == "cooked_silverfin", "fish cook")
 	var rng := RandomNumberGenerator.new()
@@ -2729,4 +2750,376 @@ func test_beds() -> void:
 	p.vitals.damage(100, "fall")
 	p.respawn()
 	check(p.bed_pos == Vector3i.MIN and p.body.position.y >= sy + 1.0, "missing bed: back to world spawn")
+	_free_arena(a)
+
+
+func test_shapes() -> void:
+	for k in ["oak_stairs", "oak_slab", "oak_fence", "oak_door", "cobblestone_stairs", "stone_bricks_slab", "cherry_door"]:
+		check(BlockRegistry.get_by_key(k) != null and BlockRegistry.get_by_key(k).render == BlockDef.Render.SHAPE and ItemRegistry.exists(k), "%s exists" % k)
+	check(Recipes.find(_grid(["oak_planks", "oak_planks", "oak_planks", "", "", "", "", "", ""]), 3).output == "oak_slab", "slab recipe")
+	check(Recipes.find(_grid(["oak_planks", "stick", "oak_planks", "oak_planks", "stick", "oak_planks", "", "", ""]), 3).output == "oak_fence", "fence recipe")
+	var slab := BlockRegistry.id_of("oak_slab")
+	var stairs := BlockRegistry.id_of("cobblestone_stairs")
+	var fence := BlockRegistry.id_of("oak_fence")
+	var door := BlockRegistry.id_of("oak_door")
+	check(BlockShapes.boxes(BlockShapes.Shape.SLAB, 0)[0].size.y == 0.5 and BlockShapes.boxes(BlockShapes.Shape.SLAB, 1)[0].position.y == 0.5, "bottom and top slabs")
+	check(BlockShapes.boxes(BlockShapes.Shape.STAIRS, 0).size() == 2, "stairs are two boxes")
+	check(BlockShapes.boxes(BlockShapes.Shape.FENCE, 0, 5).size() == 5, "fence post with two arms")
+	# Mesh: a lone slab makes 6 faces of half height.
+	var pd := PackedInt32Array()
+	pd.resize(ChunkMesher.P * ChunkMesher.P2)
+	var pl := PackedByteArray()
+	pl.resize(pd.size())
+	var pi := 2 * ChunkMesher.P2 + 2 * ChunkMesher.P + 2
+	pd[pi] = slab
+	var res := ChunkMesher.build(pd, pl)
+	var verts: PackedVector3Array = res[0][Mesh.ARRAY_VERTEX] if res[0].size() > 0 else PackedVector3Array()
+	var top := -1.0
+	for v in verts:
+		top = maxf(top, v.y)
+	check(verts.size() == 24 and is_equal_approx(top, 1.5), "slab mesh is half a block (%d verts, top %.2f)" % [verts.size(), top])
+	# A world to walk in.
+	var a := _mob_arena(9041)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sy := w.surface_y(8, 8)
+	var gy := sy + 1
+	w.set_raw(8, gy, 5, slab)
+	w.set_raw(9, gy, 5, slab | (1 << 16))
+	_pump(w, 5000)
+	# Ray: through the empty top half of a bottom slab it misses; low it hits.
+	var miss := VoxelRaycast.cast(w, Vector3(8.5, gy + 0.75, 3.0), Vector3(0, 0, 1), 4.0)
+	check(miss == null or miss.block != Vector3i(8, gy, 5), "ray over a bottom slab passes")
+	var hit := VoxelRaycast.cast(w, Vector3(8.5, gy + 0.25, 3.0), Vector3(0, 0, 1), 4.0)
+	check(hit != null and hit.block == Vector3i(8, gy, 5) and hit.normal == Vector3i(0, 0, -1), "ray hits the slab's side")
+	check(absf(hit.distance - 2.0) < 0.01, "hit distance on the box (%.2f)" % hit.distance)
+	# Standing on a bottom slab: half a block up.
+	p.spawn_at(Vector3(8.5, gy + 2.0, 5.5))
+	var idle := {"move": Vector2.ZERO, "jump": false, "sneak": false, "sprint": false}
+	for i in 60:
+		p.simulate(1.0 / 60.0, idle)
+	check(absf(p.body.position.y - (gy + 0.5)) < 0.02, "player stands on the slab (%.2f)" % (p.body.position.y - gy))
+	# Walking into a bottom slab steps up onto it, no jump needed.
+	p.spawn_at(Vector3(8.5, gy, 7.5))
+	p.yaw = 0.0
+	for i in 40:
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1), "jump": false, "sneak": false, "sprint": false})
+	check(p.body.position.y > gy + 0.45 and p.body.position.z < 6.0, "walks up onto a slab (y %.2f z %.2f)" % [p.body.position.y - gy, p.body.position.z])
+	# Stairs climb; a full block does not.
+	for z in range(3, 8):
+		w.set_block(12, gy, z, 0)
+	w.set_raw(12, gy, 5, stairs | (0 << 16))
+	w.set_block(12, gy + 1, 4, BlockRegistry.id_of("cobblestone"))
+	w.set_block(12, gy, 4, BlockRegistry.id_of("cobblestone"))
+	_pump(w, 5000)
+	p.spawn_at(Vector3(12.5, gy, 7.5))
+	for i in 90:
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1), "jump": false, "sneak": false, "sprint": false})
+	check(p.body.position.y > gy + 0.95, "walks up stairs onto the block behind (y %.2f)" % (p.body.position.y - gy))
+	# Fences: can't be jumped.
+	for x in range(2, 7):
+		w.set_block(x, gy, 10, fence)
+	_pump(w, 5000)
+	check(BlockShapes.fence_conn(w, 4, gy, 10) == 0b1010, "fences link to each other")
+	p.spawn_at(Vector3(4.5, gy, 12.5))
+	for i in 120:
+		var jump := i % 20 == 0
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1), "jump": jump, "sneak": false, "sprint": false})
+	check(p.body.position.z > 10.7, "a fence can't be jumped (z %.2f)" % p.body.position.z)
+	# Placing: stairs face where the player looks, doors are two high.
+	p.spawn_at(Vector3(8.5, gy, 13.5))
+	p.inventory.set_slot(0, ItemStack.new("oak_door", 2))
+	p.inventory.selected = 0
+	p.yaw = 0.0
+	p.pitch = -0.6
+	p.target = VoxelRaycast.cast(w, p.eye_position(), p.look_direction(), 5.0)
+	check(p.place_block_at_target(), "door placed")
+	var dp: Vector3i = p.target.block + p.target.normal
+	check(w.get_block(dp.x, dp.y, dp.z) == door and w.get_block(dp.x, dp.y + 1, dp.z) == door, "door is two blocks high")
+	var st := (w.get_raw(dp.x, dp.y + 1, dp.z) >> 16) & 0xFF
+	check(st & 8 != 0 and st & 3 == 0, "upper half, facing north")
+	# Closed door blocks the way; open lets you through.
+	p.spawn_at(Vector3(dp.x + 0.5, gy, dp.z + 1.6))
+	for i in 60:
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1), "jump": false, "sneak": false, "sprint": false})
+	check(p.body.position.z > dp.z + 0.5, "closed door blocks (z %.2f)" % (p.body.position.z - dp.z))
+	check(p.toggle_door(Vector3i(dp.x, dp.y + 1, dp.z)), "door opens")
+	check(((w.get_raw(dp.x, dp.y, dp.z) >> 16) & 4) != 0, "both halves open")
+	for i in 60:
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1), "jump": false, "sneak": false, "sprint": false})
+	check(p.body.position.z < dp.z + 0.2, "walks through the open door (z %.2f)" % (p.body.position.z - dp.z))
+	check(p.break_block(Vector3i(dp.x, dp.y + 1, dp.z)) and w.get_block(dp.x, dp.y, dp.z) == 0, "breaking one half removes the door")
+	# Two slabs make a full block.
+	p.spawn_at(Vector3(8.5, gy + 0.5, 3.5))
+	p.inventory.set_slot(0, ItemStack.new("oak_slab", 2))
+	p.target = VoxelRaycast.cast(w, Vector3(8.5, gy + 1.5, 5.5), Vector3.DOWN, 3.0)
+	check(p.target != null and p.target.block == Vector3i(8, gy, 5) and p.target.normal == Vector3i.UP, "aiming at the top of the slab")
+	check(p.place_block_at_target() and w.get_block(8, gy, 5) == BlockRegistry.id_of("oak_planks"), "slab on slab becomes planks")
+	# Stairs state from look direction.
+	check(BlockShapes.place_state(BlockShapes.Shape.STAIRS, Vector3(1, 0, 0.2), Vector3i.UP, 0.0) == 1, "stairs face east when looking east")
+	check(BlockShapes.place_state(BlockShapes.Shape.STAIRS, Vector3(0, 0, 1), Vector3i(0, 0, -1), 0.8) == 2 | 4, "clicking high on a side places upside-down stairs")
+	_free_arena(a)
+
+
+func test_abyssite() -> void:
+	Recipes.init()
+	check(Recipes.smelt_result("abyssal_debris") == "abyssite_scrap", "abyssal debris smelts to scrap")
+	var g := _grid(["abyssite_scrap", "abyssite_scrap", "abyssite_scrap", "abyssite_scrap", "gold_ingot", "gold_ingot", "gold_ingot", "gold_ingot", ""])
+	var r := Recipes.find(g, 3)
+	check(r != null and r.output == "abyssite_ingot", "4 scrap + 4 gold = abyssite ingot")
+	var pick := ItemRegistry.get_item("abyssite_pickaxe")
+	var dia := ItemRegistry.get_item("diamond_pickaxe")
+	check(pick != null and pick.tool_tier > dia.tool_tier and pick.durability > dia.durability and pick.tool_speed > dia.tool_speed, "abyssite pickaxe beats diamond")
+	check(ItemRegistry.get_item("abyssite_sword").attack_damage > ItemRegistry.get_item("emerald_sword").attack_damage, "abyssite sword hits hardest")
+	var chest := ItemRegistry.get_item("abyssite_chestplate")
+	check(chest != null and chest.armor_points == 8 and chest.armor_toughness > ItemRegistry.get_item("emerald_chestplate").armor_toughness, "abyssite armour is toughest")
+	# Abyssite gear is only made by upgrading diamond gear at an anvil.
+	var made := false
+	for rr in Recipes.recipes:
+		if rr.output.begins_with("abyssite_") and rr.output != "abyssite_ingot":
+			made = true
+	check(not made, "no crafting recipe for abyssite gear")
+	var dpick := ItemRegistry.get_item("diamond_pickaxe")
+	var debris := BlockRegistry.get_by_key("abyssal_debris")
+	check(MiningRules.can_harvest(debris, dpick) and MiningRules.can_harvest(debris, pick), "diamond and abyssite pickaxes mine abyssal debris")
+
+
+func test_anvil() -> void:
+	Recipes.init()
+	var a := ItemStack.new("iron_pickaxe", 1)
+	a.meta["dmg"] = 200
+	var res := Anvil.combine(a, ItemStack.new("iron_ingot", 5))
+	check(res.size() == 2 and int(res[1]) == 4 and not res[0].meta.has("dmg"), "iron ingots mend an iron pickaxe (4 used)")
+	res = Anvil.combine(a, ItemStack.new("iron_ingot", 1))
+	check(int(res[0].meta.get("dmg", 0)) == 200 - 62, "one ingot mends a quarter")
+	var w := ItemStack.new("wooden_sword", 1)
+	w.meta["dmg"] = 50
+	res = Anvil.combine(w, ItemStack.new("birch_planks", 2))
+	check(res.size() == 2 and int(res[1]) == 2, "planks mend wooden tools")
+	check(Anvil.combine(a, ItemStack.new("gold_ingot", 3)).is_empty(), "wrong material does nothing")
+	# Joining two worn items.
+	var b := ItemStack.new("iron_pickaxe", 1)
+	b.meta["dmg"] = 200
+	b.meta["ench"] = {"swiftcut": 2}
+	var a2 := ItemStack.new("iron_pickaxe", 1)
+	a2.meta["dmg"] = 200
+	a2.meta["ench"] = {"swiftcut": 2, "steadfast": 1}
+	res = Anvil.combine(a2, b)
+	check(res.size() == 2 and int(res[0].meta.get("dmg", 0)) < 200, "joining two worn pickaxes adds their wear")
+	check(int(res[0].meta["ench"]["swiftcut"]) == 3 and int(res[0].meta["ench"]["steadfast"]) == 1, "equal enchantments go one level higher")
+	# Upgrade.
+	var d := ItemStack.new("diamond_sword", 1)
+	d.meta["ench"] = {"keen": 3}
+	d.meta["dmg"] = 10
+	res = Anvil.combine(d, ItemStack.new("abyssite_ingot", 2))
+	check(res.size() == 2 and res[0].key == "abyssite_sword" and int(res[1]) == 1 and int(res[0].meta["ench"]["keen"]) == 3, "abyssite ingot upgrades diamond gear and keeps enchantments")
+	check(Anvil.combine(ItemStack.new("iron_sword", 1), ItemStack.new("abyssite_ingot", 1)).is_empty(), "only diamond gear upgrades")
+
+
+func test_enchanting() -> void:
+	Recipes.init()
+	check(Recipes.find(_grid(["", "lapis", "", "diamond", "obsidian", "diamond", "obsidian", "obsidian", "obsidian"]), 3).output == "enchanting_table", "enchanting table recipe")
+	check(Enchanting.can_enchant("iron_pickaxe") and Enchanting.can_enchant("diamond_boots") and Enchanting.can_enchant("fishing_rod"), "tools, armour and rods can be enchanted")
+	check(not Enchanting.can_enchant("stick") and not Enchanting.can_enchant("bucket"), "sticks and buckets cannot")
+	var s := ItemStack.new("diamond_pickaxe", 1)
+	var o := Enchanting.offers(s, 5)
+	check(o.size() == 3 and int(o[0]["cost"]) == 1 and int(o[2]["cost"]) == 3, "three offers costing 1, 2 and 3 lapis")
+	var fits := true
+	for offer in o:
+		for k in offer["ench"]:
+			fits = fits and k in ["swiftcut", "steadfast", "bounty"]
+	check(fits, "pickaxe offers only pickaxe enchantments")
+	check(Enchanting.offers(s, 5) == o, "same seed, same offers")
+	var best_ok := true
+	for sd in 40:
+		var oo := Enchanting.offers(ItemStack.new("iron_sword", 1), sd)
+		var has_max := false
+		for k in oo[2]["ench"]:
+			has_max = has_max or int(oo[2]["ench"][k]) == int(Enchanting.ENCHANTS[k]["max"])
+		best_ok = best_ok and has_max
+	check(best_ok, "the 3-lapis offer always has a top-level enchantment")
+	var boots_ok := true
+	for sd in 30:
+		for offer in Enchanting.offers(ItemStack.new("iron_boots", 1), sd):
+			for k in offer["ench"]:
+				boots_ok = boots_ok and k in ["steadfast", "warding", "featherfall"]
+				boots_ok = boots_ok and int(offer["ench"][k]) <= int(Enchanting.ENCHANTS[k]["max"])
+	check(boots_ok, "boots get armour enchantments within max levels")
+	Enchanting.apply(s, {"swiftcut": 3})
+	check(Enchanting.level(s, "swiftcut") == 3 and Enchanting.offers(s, 5).is_empty(), "applied; enchanted items get no more offers")
+	check(Enchanting.describe({"keen": 4}) == "Keen IV", "names with roman levels")
+	# In play.
+	var a := _mob_arena(9051)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	# Swiftcut: mines faster.
+	var stone := BlockRegistry.id_of("stone")
+	var tpos := Vector3i(8, sy + 1, 6)
+	w.set_block(tpos.x, tpos.y, tpos.z, stone)
+	_pump(w, 3000)
+	p.inventory.set_slot(0, ItemStack.new("iron_pickaxe", 1))
+	p.inventory.selected = 0
+	p.yaw = 0.0
+	p.pitch = -0.35
+	p._update_interaction(0.0, {})
+	var plain_t := -1.0
+	var swift_t := -1.0
+	for pass_i in 2:
+		if pass_i == 1:
+			p.inventory.get_selected().meta["ench"] = {"swiftcut": 3}
+			w.set_block(tpos.x, tpos.y, tpos.z, stone)
+			_pump(w, 3000)
+			p._update_interaction(0.0, {})
+		var t := 0.0
+		while t < 5.0 and w.get_block(tpos.x, tpos.y, tpos.z) == stone:
+			p._update_interaction(0.05, {"attack": true})
+			t += 0.05
+		if pass_i == 0:
+			plain_t = t
+		else:
+			swift_t = t
+	check(plain_t > 0.0 and swift_t > 0.0 and swift_t < plain_t * 0.7, "Swiftcut III mines faster (%.2f s vs %.2f s)" % [swift_t, plain_t])
+	# Steadfast: tools wear slower.
+	var st := ItemStack.new("iron_sword", 1)
+	st.meta["ench"] = {"steadfast": 3}
+	p.inventory.set_slot(0, st)
+	for i in 100:
+		p.use_selected_tool(1)
+	var worn := int(p.inventory.get_slot(0).meta.get("dmg", 0))
+	check(worn > 5 and worn < 50, "Steadfast III: 100 uses wear only %d" % worn)
+	# Keen and Flame Edge on a creature.
+	var m: Mob = (a[2] as MobSpawner).spawn("rotwalker", Vector3(8.5, sy + 1.0, 6.5))
+	if m != null:
+		var ks := ItemStack.new("iron_sword", 1)
+		ks.meta["ench"] = {"keen": 4, "flame_edge": 1}
+		p.inventory.set_slot(0, ks)
+		var hp0: int = m.vitals.health
+		p.attack_mob(m)
+		check(hp0 - m.vitals.health == ItemRegistry.get_item("iron_sword").attack_damage + 6, "Keen IV adds 6 damage")
+		check(m.vitals.burning > 0.0, "Flame Edge sets it burning")
+	else:
+		check(false, "could not spawn a creature")
+	# Warding / Featherfall from worn armour.
+	var boots := ItemStack.new("iron_boots", 1)
+	boots.meta["ench"] = {"featherfall": 2, "warding": 2}
+	p.inventory.set_armor(3, boots)
+	check(is_equal_approx(p.vitals.featherfall, 0.3) and is_equal_approx(p.vitals.warding, 0.08), "armour enchantments reach the player's vitals")
+	p.vitals.invuln = 0.0
+	var h0 := p.vitals.health
+	p.vitals.damage(10, "fall")
+	check(h0 - p.vitals.health == 6, "Featherfall II + Warding II: 10 fall damage -> %d" % (h0 - p.vitals.health))
+	_free_arena(a)
+
+
+func test_brewing_and_effects() -> void:
+	Recipes.init()
+	check(Recipes.find(_grid(["glass", "", "glass", "", "glass", "", "", "", ""]), 3).output == "glass_bottle", "glass bottle recipe")
+	check(Recipes.find(_grid(["", "ember_quartz", "", "cobblestone", "cobblestone", "cobblestone", "", "", ""]), 3).output == "brewing_stand", "brewing stand recipe")
+	check(Recipes.find(_grid(["iron_ingot", "iron_ingot", "iron_ingot", "", "iron_ingot", "", "iron_ingot", "iron_ingot", "iron_ingot"]), 3).output == "anvil", "anvil recipe")
+	check(Brewing.result("water_bottle", "skyshard") == "potion_swiftness" and Brewing.result("glass_bottle", "skyshard") == "", "brewing needs water bottles")
+	for k in Brewing.RECIPES:
+		check(ItemRegistry.exists(k) and ItemRegistry.exists(Brewing.RECIPES[k]), "ingredient %s and its potion exist" % k)
+	var v := Vitals.new()
+	v.health = 10
+	Brewing.drink("potion_healing", v)
+	check(v.health == 18, "healing potion: +4 hearts")
+	Brewing.drink("potion_fire_guard", v)
+	check(v.has_effect("fire_guard") and not v.damage(4, "lava") and v.health == 18, "Fire Guard: lava does no harm")
+	v.invuln = 0.0
+	check(v.damage(2, "mob"), "Fire Guard still lets other damage through")
+	Brewing.drink("potion_regeneration", v)
+	var h := v.health
+	for i in 60:
+		v._tick_effects(0.1)
+	check(v.health >= h + 2, "regeneration heals over time (%d -> %d)" % [h, v.health])
+	var d := v.to_data()
+	var v2 := Vitals.new()
+	v2.from_data(d)
+	check(v2.has_effect("fire_guard") and v2.has_effect("regeneration"), "effects are saved")
+	v2.effects["regeneration"] = 0.05
+	v2._tick_effects(0.1)
+	check(not v2.has_effect("regeneration"), "effects run out")
+	# In play: fill, drink, water breathing, swiftness, night sight.
+	var a := _mob_arena(9061)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sy := w.surface_y(8, 8)
+	for x in range(6, 11):
+		for z in range(2, 6):
+			w.set_block(x, sy, z, BlockRegistry.WATER)
+	_pump(w, 5000)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 7.5))
+	p.inventory.set_slot(0, ItemStack.new("glass_bottle", 3))
+	p.inventory.selected = 0
+	p.yaw = 0.0
+	p.pitch = -0.6
+	p._update_interaction(0.0, {})
+	check(p.use_special(ItemRegistry.get_item("glass_bottle")), "glass bottle fills at water")
+	check(p.inventory.count_of("water_bottle") == 1 and p.inventory.count_of("glass_bottle") == 2, "one water bottle made")
+	check(w.get_block(8, sy, 4) == BlockRegistry.WATER or w.get_block(8, sy, 3) == BlockRegistry.WATER, "the water stays")
+	p.inventory.set_slot(1, ItemStack.new("potion_water_breath", 1))
+	p.inventory.selected = 1
+	check(p.use_special(ItemRegistry.get_item("potion_water_breath")) and p.vitals.has_effect("water_breath"), "drinking gives the effect")
+	check(p.inventory.get_slot(1) != null and p.inventory.get_slot(1).key == "glass_bottle", "the empty bottle stays in hand")
+	_free_arena(a)
+
+
+func test_station_screens() -> void:
+	Recipes.init()
+	for k in ["anvil", "enchanting_table", "brewing_stand"]:
+		var bd := BlockRegistry.get_by_key(k)
+		check(bd != null and bd.render == BlockDef.Render.SHAPE and ItemRegistry.exists(k), "%s block exists" % k)
+	var a := _mob_arena(9071)
+	var p: Player = a[1]
+	var scr := InventoryScreen.new()
+	root.add_child(scr)
+	scr.setup(p)
+	# Anvil.
+	scr.open(InventoryScreen.Station.ANVIL)
+	check(scr._work_box.visible and not scr._craft_box.visible and scr._station_title.text == "Anvil", "anvil screen opens")
+	var worn := ItemStack.new("iron_axe", 1)
+	worn.meta["dmg"] = 100
+	scr.work[0] = worn
+	scr.work[1] = ItemStack.new("iron_ingot", 5)
+	scr._refresh()
+	check(scr._work_out.stack != null and scr._work_out.stack.key == "iron_axe", "anvil shows the mended axe")
+	scr._take_anvil()
+	check(scr.held != null and not scr.held.meta.has("dmg") and scr.work[0] == null and scr.work[1].count == 3, "taking it uses the axe and 2 ingots")
+	scr.held = null
+	scr.close()
+	check(p.inventory.count_of("iron_ingot") == 3, "closing returns leftover ingots")
+	# Enchanting.
+	scr.open(InventoryScreen.Station.ENCHANT)
+	scr.work[0] = ItemStack.new("diamond_sword", 1)
+	scr.work[1] = ItemStack.new("lapis", 2)
+	scr._refresh()
+	check(scr.enchant_offers().size() == 3, "three offers for a sword")
+	check(not scr.choose_offer(2), "not enough lapis for the 3-lapis offer")
+	var seed0 := p.enchant_seed
+	check(scr.choose_offer(1) and not Enchanting.enchants_of(scr.work[0]).is_empty() and scr.work[1] == null, "2-lapis offer enchants the sword")
+	check(p.enchant_seed != seed0, "offers change after enchanting")
+	check(not scr._work_accepts(1, ItemStack.new("coal", 1)) and scr._work_accepts(1, ItemStack.new("lapis", 1)), "right slot takes only lapis")
+	scr.close()
+	check(p.inventory.count_of("diamond_sword") == 1, "enchanted sword returned to the inventory")
+	# Brewing.
+	scr.open(InventoryScreen.Station.BREW)
+	scr.work[0] = ItemStack.new("water_bottle", 1)
+	scr.work[2] = ItemStack.new("water_bottle", 1)
+	scr.work[3] = ItemStack.new("blast_spores", 2)
+	scr._refresh()
+	check(scr.brew_ready(), "ready to brew")
+	scr.start_brew()
+	for i in 60:
+		scr.step_brew(0.1)
+	check(scr.work[0] != null and scr.work[0].key == "potion_strength" and scr.work[2].key == "potion_strength" and scr.work[3].count == 1, "5 seconds: two Potions of Strength, one spore used")
+	scr.close()
+	check(p.inventory.count_of("potion_strength") == 2, "potions go to the inventory on close")
+	# Strength in combat.
+	p.inventory.set_slot(0, ItemStack.new("potion_strength", 1))
+	p.inventory.selected = 0
+	p.drink_potion()
+	check(p.vitals.has_effect("strength"), "strength active")
+	scr.queue_free()
 	_free_arena(a)

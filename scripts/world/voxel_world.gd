@@ -124,6 +124,12 @@ func set_daylight(daylight: float, min_light: float) -> void:
 		m.set_shader_parameter("min_light", min_light)
 
 
+## Night Sight potion (0..1): an even glow on all terrain.
+func set_night_vision(v: float) -> void:
+	for m in [mat_opaque, mat_cutout, mat_water]:
+		m.set_shader_parameter("night_vision", v)
+
+
 ## Sky colours mirrored by the water.
 func set_sky_colors(top: Color, horizon: Color) -> void:
 	mat_water.set_shader_parameter("sky_top", top)

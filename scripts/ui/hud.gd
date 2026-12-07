@@ -425,7 +425,13 @@ func _on_station_opened(kind: String, pos: Vector3i) -> void:
 		GameState.net.sync.client_open("chest" if kind == "chest" else "furnace", pos)
 		return
 	_open_overlay(inventory_screen)
-	if kind == "furnace":
+	if kind == "anvil":
+		inventory_screen.open(InventoryScreen.Station.ANVIL)
+	elif kind == "enchanting_table":
+		inventory_screen.open(InventoryScreen.Station.ENCHANT)
+	elif kind == "brewing_stand":
+		inventory_screen.open(InventoryScreen.Station.BREW)
+	elif kind == "furnace":
 		inventory_screen.open(InventoryScreen.Station.FURNACE, game.furnaces.get_furnace(pos))
 	elif kind == "chest":
 		inventory_screen.open(InventoryScreen.Station.CHEST, null, game.chests.get_chest(pos))
@@ -630,6 +636,7 @@ func _process(dt: float) -> void:
 		_help_timer -= dt
 		_help.modulate.a = clampf(_help_timer / 3.0, 0.0, 1.0)
 	status.visible = not player.is_creative()
+	_update_effects()
 	var hr := _hotbar.get_rect()
 	status.position = Vector2(hr.position.x + 4.0, hr.position.y - 44.0)
 	_travel_label.visible = player.is_creative()
@@ -667,3 +674,25 @@ func _update_debug() -> void:
 		("flying" if player.flying else ("swimming" if player.body.in_water else ("on ground" if player.body.on_ground else "airborne"))),
 		tgt, st.columns, st.meshes, st.gen_queue, st.mesh_queue, st.tasks,
 		game.time_of_day, str(world.world_seed)]
+
+
+var _effects_label: Label
+
+
+## Active potion effects, top right, with time left.
+func _update_effects() -> void:
+	if _effects_label == null:
+		_effects_label = UiStyle.label("", 16)
+		_effects_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_effects_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_effects_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		_effects_label.add_theme_constant_override("outline_size", 4)
+		add_child(_effects_label)
+	var vp := _effects_label.get_viewport_rect().size
+	_effects_label.size = Vector2(260, 120)
+	_effects_label.position = Vector2(vp.x - 272, 12)
+	var lines := []
+	for e in player.vitals.effects:
+		var t := int(ceil(float(player.vitals.effects[e])))
+		lines.append("%s  %d:%02d" % [Brewing.EFFECT_NAMES.get(e, e), t / 60, t % 60])
+	_effects_label.text = "\n".join(lines)

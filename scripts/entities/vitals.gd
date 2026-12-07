@@ -60,6 +60,14 @@ var defense := 0
 ## Extra blocked fraction from tough armour, added after the normal cap.
 var toughness := 0.0
 var _starve_timer := 0.0
+## Potion effects: name -> seconds left ("regeneration", "swiftness",
+## "strength", "fire_guard", "night_sight", "water_breath").
+var effects := {}
+## From armour enchantments (set by the player): Warding blocks this
+## fraction of most damage, Featherfall this fraction of fall damage.
+var warding := 0.0
+var featherfall := 0.0
+var _effect_regen := 0.0
 
 var _fall_start := NAN
 var _since_damage := 100.0
@@ -76,6 +84,7 @@ func reset() -> void:
 	burning = 0.0
 	_fall_start = NAN
 	_since_damage = 100.0
+	effects.clear()
 	hunger = MAX_HUNGER
 	exhaustion = 0.0
 	changed.emit()
@@ -91,6 +100,15 @@ func damage(amount: int, cause: String, from: Vector3 = Vector3.INF) -> bool:
 		return false
 	if invuln > 0.0:
 		return false
+	if (cause == "lava" or cause == "fire") and has_effect("fire_guard"):
+		burning = 0.0
+		return false
+	if cause == "fall" and featherfall > 0.0:
+		amount = roundi(amount * (1.0 - featherfall))
+		if amount <= 0:
+			return false
+	if warding > 0.0 and cause != "void" and cause != "starve" and cause != "drown":
+		amount = maxi(1, roundi(amount * (1.0 - warding)))
 	if defense > 0 and cause in ARMORED_CAUSES:
 		var block := minf(ARMOR_MAX_BLOCK, defense * ARMOR_PER_POINT) + toughness
 		var soaked := amount - maxi(1, roundi(amount * (1.0 - block)))
@@ -122,6 +140,7 @@ func update(dt: float, body: VoxelBody, eye_height: float, flying: bool = false)
 		return
 	invuln = maxf(0.0, invuln - dt)
 	_since_damage += dt
+	_tick_effects(dt)
 	if not vulnerable:
 		_fall_start = NAN
 		air = MAX_AIR
@@ -154,7 +173,7 @@ func update(dt: float, body: VoxelBody, eye_height: float, flying: bool = false)
 				invuln = 0.0
 				damage(1, "fire")
 	# Drowning.
-	if body.eye_in_water(eye_height):
+	if body.eye_in_water(eye_height) and not has_effect("water_breath"):
 		air = maxf(0.0, air - dt)
 		if air <= 0.0:
 			_drown_timer -= dt
@@ -179,6 +198,32 @@ func update(dt: float, body: VoxelBody, eye_height: float, flying: bool = false)
 			heal(1)
 	else:
 		_regen_timer = 0.0
+
+
+func has_effect(e: String) -> bool:
+	return float(effects.get(e, 0.0)) > 0.0
+
+
+func add_effect(e: String, seconds: float) -> void:
+	effects[e] = maxf(float(effects.get(e, 0.0)), seconds)
+	changed.emit()
+
+
+func _tick_effects(dt: float) -> void:
+	if effects.is_empty():
+		return
+	for e in effects.keys():
+		effects[e] = float(effects[e]) - dt
+		if effects[e] <= 0.0:
+			effects.erase(e)
+			changed.emit()
+	if has_effect("regeneration"):
+		_effect_regen += dt
+		if _effect_regen >= 2.5:
+			_effect_regen = 0.0
+			heal(1)
+	else:
+		_effect_regen = 0.0
 
 
 func _update_hunger(dt: float) -> void:
@@ -231,7 +276,10 @@ func can_sprint() -> bool:
 
 
 func to_data() -> Dictionary:
-	return {"health": health, "air": air, "hunger": hunger, "exhaustion": exhaustion}
+	var d := {"health": health, "air": air, "hunger": hunger, "exhaustion": exhaustion}
+	if not effects.is_empty():
+		d["effects"] = effects.duplicate()
+	return d
 
 
 func from_data(d: Dictionary) -> void:
@@ -239,6 +287,10 @@ func from_data(d: Dictionary) -> void:
 	air = clampf(float(d.get("air", MAX_AIR)), 0.0, MAX_AIR)
 	hunger = clampi(int(d.get("hunger", MAX_HUNGER)), 0, MAX_HUNGER)
 	exhaustion = clampf(float(d.get("exhaustion", 0.0)), 0.0, 1.0)
+	effects.clear()
+	var ef: Dictionary = d.get("effects", {})
+	for e in ef:
+		effects[String(e)] = float(ef[e])
 	dead = false
 	changed.emit()
 

@@ -61,11 +61,22 @@ func set_stack(s: ItemStack) -> void:
 			tooltip_text += "\nToughness: +%d%%" % roundi(it.armor_toughness * 100.0)
 	elif it != null and it.attack_damage > 0:
 		tooltip_text += "\nDamage: %d" % it.attack_damage
+	var ench := Enchanting.enchants_of(s)
+	if not ench.is_empty():
+		tooltip_text += "\n" + Enchanting.describe(ench)
+	if Brewing.is_potion(s.key):
+		var pd: Array = Brewing.POTIONS[s.key]
+		tooltip_text += "\nInstant: heals 4 hearts" if float(pd[1]) == 0.0 else "\n%s (%d:%02d)" % [Brewing.EFFECT_NAMES.get(pd[0], pd[0]), int(pd[1]) / 60, int(pd[1]) % 60]
+	if s.meta.has("dmg") and it != null and it.durability > 0:
+		tooltip_text += "\nDurability: %d / %d" % [it.durability - int(s.meta["dmg"]), it.durability]
 	queue_redraw()
 
 
 ## Durability bar under worn tools and armour.
 func _draw() -> void:
+	if stack != null and not stack.is_empty() and stack.meta.has("ench"):
+		# Enchanted: a violet glow frame.
+		draw_rect(Rect2(Vector2(3, 3), size - Vector2(6, 6)), Color(0.7, 0.45, 1.0, 0.85), false, 2.0)
 	if stack == null or stack.is_empty() or not stack.meta.has("dmg"):
 		return
 	var it := ItemRegistry.get_item(stack.key)

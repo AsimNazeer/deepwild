@@ -105,6 +105,8 @@ static func build_padded(cols: Array, section: int, below_id: int, light: Array 
 				pd[row + px] = id
 				if v > 0xFFFF and render[id] == BlockDef.Render.LIQUID:
 					pl[row + px] = FluidSim.level_of(v)
+				elif v > 0xFFFF and render[id] == BlockDef.Render.SHAPE:
+					pl[row + px] = (v >> 16) & 0xFF
 				if has_lt:
 					var cx := 0 if px == 0 else (2 if px == 17 else 1)
 					var ci := row_c * 3 + cx
@@ -259,7 +261,7 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 									key |= 1 << 30  # moving liquid: the shader animates the current
 								if has_lt:
 									lk = _flat_light(plt[pi + nofs], emit[b])
-						elif r != BlockDef.Render.CROSS and opaque[nb] == 0 and not (cull_self[b] == 1 and nb == b):
+						elif r != BlockDef.Render.CROSS and r != BlockDef.Render.SHAPE and opaque[nb] == 0 and not (cull_self[b] == 1 and nb == b):
 							var q := pi + nofs
 							var s_um := opaque[pd[q - su]]
 							var s_up := opaque[pd[q + su]]
@@ -338,6 +340,7 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 							(key & 0xFFFF) - 1, aob, normal, tint, top_drop, flow, lk)
 					u += w
 	_emit_plants(pd, pbio, has_bio, bufs[1], plt if has_lt else PackedByteArray())
+	_emit_shapes(pd, pl if has_pl else PackedByteArray(), bufs, plt if has_lt else PackedByteArray())
 	var out := []
 	for b in bufs:
 		out.append(b.to_arrays())
@@ -386,6 +389,92 @@ static func _emit_plants(pd: PackedInt32Array, pbio: PackedByteArray, has_bio: b
 						buf.uv2s.append(Vector2(layer, bl + (4.0 if k >= 2 else 0.0)))
 					for k in IDX_CW:
 						buf.indices.append(base + k)
+
+
+## Slabs, stairs, fences and doors: their boxes, with faces on the cell
+## edge hidden when an opaque block covers them. Flat cell light, no AO.
+static func _emit_shapes(pd: PackedInt32Array, pl: PackedByteArray, bufs: Array, plt: PackedByteArray) -> void:
+	var render := BlockRegistry.render_tbl
+	var opaque := BlockRegistry.opaque_tbl
+	var ftex := BlockRegistry.face_tex
+	var has_lt := plt.size() == pd.size()
+	var has_pl := pl.size() == pd.size()
+	var strides := [1, P2, P]
+	for y in 16:
+		for z in 16:
+			var row := (y + 1) * P2 + (z + 1) * P + 1
+			for x in 16:
+				var pi := row + x
+				var b := pd[pi]
+				if b == 0 or render[b] != BlockDef.Render.SHAPE:
+					continue
+				var sh := BlockShapes.shape_tbl[b]
+				var st := pl[pi] if has_pl else 0
+				var conn := 0
+				if sh == BlockShapes.Shape.FENCE:
+					var nbs := [pi - P, pi + 1, pi + P, pi - 1]
+					for f in 4:
+						if BlockShapes.connects_to(pd[nbs[f]]):
+							conn |= 1 << f
+				var lk := _flat_light(plt[pi], LightEngine.emit_tbl[b]) if has_lt else LIGHT_FULL
+				var buf: Buf = bufs[BlockRegistry.surface_tbl[b]]
+				var o := Vector3(x, y, z)
+				for box: AABB in BlockShapes.boxes(sh, st, conn):
+					var mn := box.position
+					var mx := box.position + box.size
+					for face in 6:
+						var axis := face >> 1
+						var sg := 1 if (face & 1) == 0 else -1
+						var edge := mx[axis] if sg > 0 else mn[axis]
+						var on_edge := (sg > 0 and edge >= 0.999) or (sg < 0 and edge <= 0.001)
+						if on_edge and opaque[pd[pi + sg * int(strides[axis])]] == 1:
+							continue
+						var ua := 2
+						var va := 1
+						if axis == 1:
+							ua = 0
+							va = 2
+						elif axis == 2:
+							ua = 0
+							va = 1
+						var flk := lk
+						if on_edge and has_lt:
+							flk = _flat_light(plt[pi + sg * int(strides[axis])], LightEngine.emit_tbl[b])
+						_emit_box_face(buf, axis, ua, va, sg, o[axis] + edge,
+								o[ua] + mn[ua], o[va] + mn[va], o[ua] + mx[ua], o[va] + mx[va],
+								ftex[b * 6 + face], Vector3(VC.FACE_NORMALS[face]), flk)
+
+
+static func _emit_box_face(buf: Buf, axis: int, ua: int, va: int, sg: int, plane: float,
+		u0: float, v0: float, u1: float, v1: float, layer: int, normal: Vector3, lk: int) -> void:
+	var p0 := Vector3()
+	p0[axis] = plane
+	p0[ua] = u0
+	p0[va] = v0
+	var p1 := p0
+	p1[ua] = u1
+	var p2 := p1
+	p2[va] = v1
+	var p3 := p0
+	p3[va] = v1
+	var base := buf.verts.size()
+	buf.verts.append(p0)
+	buf.verts.append(p1)
+	buf.verts.append(p2)
+	buf.verts.append(p3)
+	buf.uvs.append(_uv(axis, sg, u0, v0))
+	buf.uvs.append(_uv(axis, sg, u1, v0))
+	buf.uvs.append(_uv(axis, sg, u1, v1))
+	buf.uvs.append(_uv(axis, sg, u0, v1))
+	for corner in 4:
+		var l := (lk >> (corner * 12)) & 0xFFF
+		buf.colors.append(Color(1, 1, 1, (l & 63) / 60.0))
+		buf.normals.append(normal)
+		buf.uv2s.append(Vector2(layer, (l >> 6) / 60.0))
+	var s_uv := 1 if axis == 2 else -1
+	var idx: Array[int] = IDX_CCW if s_uv * sg > 0 else IDX_CW
+	for i in idx:
+		buf.indices.append(base + i)
 
 
 static func _uv(axis: int, sg: int, u: float, v: float) -> Vector2:

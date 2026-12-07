@@ -65,6 +65,7 @@ static func create(p_def: MobRegistry.MobDef, p_world: VoxelWorld, p_drops: Node
 	m.world = p_world
 	m.drops_root = p_drops
 	m.body = VoxelBody.new(p_world, p_def.half_width, p_def.height)
+	m.body.step_height = 0.6
 	m.body.position = pos
 	m.position = pos
 	m.vitals.max_health = p_def.max_health

@@ -889,6 +889,87 @@
    "base": "#b03a3a",
    "second": "#8a6a44",
    "var": 0.06
+  },
+  "oak_door": {
+   "pattern": "door",
+   "base": "#b08a55",
+   "second": "#3a2a1a",
+   "var": 0.06
+  },
+  "birch_door": {
+   "pattern": "door",
+   "base": "#d1bd83",
+   "second": "#3a2a1a",
+   "var": 0.05
+  },
+  "spruce_door": {
+   "pattern": "door",
+   "base": "#7a5a38",
+   "second": "#3a2a1a",
+   "var": 0.06
+  },
+  "jungle_door": {
+   "pattern": "door",
+   "base": "#a8724a",
+   "second": "#3a2a1a",
+   "var": 0.06
+  },
+  "acacia_door": {
+   "pattern": "door",
+   "base": "#b0603a",
+   "second": "#3a2a1a",
+   "var": 0.06
+  },
+  "dark_oak_door": {
+   "pattern": "door",
+   "base": "#4a3420",
+   "second": "#3a2a1a",
+   "var": 0.06
+  },
+  "cherry_door": {
+   "pattern": "door",
+   "base": "#e2b6ac",
+   "second": "#3a2a1a",
+   "var": 0.05
+  },
+  "mangrove_door": {
+   "pattern": "door",
+   "base": "#7a302a",
+   "second": "#3a2a1a",
+   "var": 0.06
+  },
+  "anvil_top": {
+   "pattern": "stone_bricks",
+   "base": "#4a4a50",
+   "second": "#2a2a30",
+   "var": 0.08
+  },
+  "anvil_side": {
+   "pattern": "noise",
+   "base": "#45454c",
+   "var": 0.08
+  },
+  "enchant_top": {
+   "pattern": "table_top",
+   "base": "#3a2458",
+   "second": "#d83a4a",
+   "var": 0.08
+  },
+  "enchant_side": {
+   "pattern": "table_side",
+   "base": "#2a1a40",
+   "second": "#5ee0d8",
+   "var": 0.08
+  },
+  "brewing_top": {
+   "pattern": "noise",
+   "base": "#c8b070",
+   "var": 0.1
+  },
+  "brewing_side": {
+   "pattern": "noise",
+   "base": "#7a7a80",
+   "var": 0.08
   }
  },
  "blocks": [
@@ -2012,6 +2093,519 @@
    "hardness": 0.4,
    "tool": "axe",
    "sound": "cloth"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "oak_planks",
+   "render": "shape",
+   "key": "oak_stairs",
+   "name": "Oak Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "oak_planks",
+   "render": "shape",
+   "key": "oak_slab",
+   "name": "Oak Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "oak_planks",
+   "render": "shape",
+   "key": "oak_fence",
+   "name": "Oak Fence",
+   "shape": "fence"
+  },
+  {
+   "hardness": 3.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "oak_door",
+   "render": "shape",
+   "key": "oak_door",
+   "name": "Oak Door",
+   "shape": "door"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "birch_planks",
+   "render": "shape",
+   "key": "birch_stairs",
+   "name": "Birch Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "birch_planks",
+   "render": "shape",
+   "key": "birch_slab",
+   "name": "Birch Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "birch_planks",
+   "render": "shape",
+   "key": "birch_fence",
+   "name": "Birch Fence",
+   "shape": "fence"
+  },
+  {
+   "hardness": 3.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "birch_door",
+   "render": "shape",
+   "key": "birch_door",
+   "name": "Birch Door",
+   "shape": "door"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "spruce_planks",
+   "render": "shape",
+   "key": "spruce_stairs",
+   "name": "Spruce Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "spruce_planks",
+   "render": "shape",
+   "key": "spruce_slab",
+   "name": "Spruce Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "spruce_planks",
+   "render": "shape",
+   "key": "spruce_fence",
+   "name": "Spruce Fence",
+   "shape": "fence"
+  },
+  {
+   "hardness": 3.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "spruce_door",
+   "render": "shape",
+   "key": "spruce_door",
+   "name": "Spruce Door",
+   "shape": "door"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "jungle_planks",
+   "render": "shape",
+   "key": "jungle_stairs",
+   "name": "Jungle Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "jungle_planks",
+   "render": "shape",
+   "key": "jungle_slab",
+   "name": "Jungle Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "jungle_planks",
+   "render": "shape",
+   "key": "jungle_fence",
+   "name": "Jungle Fence",
+   "shape": "fence"
+  },
+  {
+   "hardness": 3.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "jungle_door",
+   "render": "shape",
+   "key": "jungle_door",
+   "name": "Jungle Door",
+   "shape": "door"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "acacia_planks",
+   "render": "shape",
+   "key": "acacia_stairs",
+   "name": "Acacia Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "acacia_planks",
+   "render": "shape",
+   "key": "acacia_slab",
+   "name": "Acacia Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "acacia_planks",
+   "render": "shape",
+   "key": "acacia_fence",
+   "name": "Acacia Fence",
+   "shape": "fence"
+  },
+  {
+   "hardness": 3.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "acacia_door",
+   "render": "shape",
+   "key": "acacia_door",
+   "name": "Acacia Door",
+   "shape": "door"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "dark_oak_planks",
+   "render": "shape",
+   "key": "dark_oak_stairs",
+   "name": "Dark Oak Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "dark_oak_planks",
+   "render": "shape",
+   "key": "dark_oak_slab",
+   "name": "Dark Oak Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "dark_oak_planks",
+   "render": "shape",
+   "key": "dark_oak_fence",
+   "name": "Dark Oak Fence",
+   "shape": "fence"
+  },
+  {
+   "hardness": 3.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "dark_oak_door",
+   "render": "shape",
+   "key": "dark_oak_door",
+   "name": "Dark Oak Door",
+   "shape": "door"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "cherry_planks",
+   "render": "shape",
+   "key": "cherry_stairs",
+   "name": "Cherry Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "cherry_planks",
+   "render": "shape",
+   "key": "cherry_slab",
+   "name": "Cherry Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "cherry_planks",
+   "render": "shape",
+   "key": "cherry_fence",
+   "name": "Cherry Fence",
+   "shape": "fence"
+  },
+  {
+   "hardness": 3.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "cherry_door",
+   "render": "shape",
+   "key": "cherry_door",
+   "name": "Cherry Door",
+   "shape": "door"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "mangrove_planks",
+   "render": "shape",
+   "key": "mangrove_stairs",
+   "name": "Mangrove Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "mangrove_planks",
+   "render": "shape",
+   "key": "mangrove_slab",
+   "name": "Mangrove Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "mangrove_planks",
+   "render": "shape",
+   "key": "mangrove_fence",
+   "name": "Mangrove Fence",
+   "shape": "fence"
+  },
+  {
+   "hardness": 3.0,
+   "tool": "axe",
+   "sound": "wood",
+   "tex": "mangrove_door",
+   "render": "shape",
+   "key": "mangrove_door",
+   "name": "Mangrove Door",
+   "shape": "door"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "cobblestone",
+   "key": "cobblestone_stairs",
+   "name": "Cobblestone Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "cobblestone",
+   "key": "cobblestone_slab",
+   "name": "Cobblestone Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "stone",
+   "key": "stone_stairs",
+   "name": "Stone Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "stone",
+   "key": "stone_slab",
+   "name": "Stone Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "stone_bricks",
+   "key": "stone_bricks_stairs",
+   "name": "Stone Bricks Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "stone_bricks",
+   "key": "stone_bricks_slab",
+   "name": "Stone Bricks Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "bricks",
+   "key": "bricks_stairs",
+   "name": "Bricks Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "bricks",
+   "key": "bricks_slab",
+   "name": "Bricks Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 0.8,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "sandstone",
+   "key": "sandstone_stairs",
+   "name": "Sandstone Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 0.8,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "sandstone",
+   "key": "sandstone_slab",
+   "name": "Sandstone Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "dark_bricks",
+   "key": "dark_bricks_stairs",
+   "name": "Dark Bricks Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "dark_bricks",
+   "key": "dark_bricks_slab",
+   "name": "Dark Bricks Slab",
+   "shape": "slab"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "mossy_cobblestone",
+   "key": "mossy_cobblestone_stairs",
+   "name": "Mossy Cobblestone Stairs",
+   "shape": "stairs"
+  },
+  {
+   "hardness": 2.0,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone",
+   "render": "shape",
+   "tex": "mossy_cobblestone",
+   "key": "mossy_cobblestone_slab",
+   "name": "Mossy Cobblestone Slab",
+   "shape": "slab"
+  },
+  {
+   "key": "anvil",
+   "name": "Anvil",
+   "tex_top": "anvil_top",
+   "tex_side": "anvil_side",
+   "tex_bottom": "anvil_side",
+   "render": "shape",
+   "shape": "anvil",
+   "hardness": 5.0,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "sound": "stone"
+  },
+  {
+   "key": "enchanting_table",
+   "name": "Enchanting Table",
+   "tex_top": "enchant_top",
+   "tex_side": "enchant_side",
+   "tex_bottom": "obsidian",
+   "render": "shape",
+   "shape": "table",
+   "hardness": 5.0,
+   "tool": "pickaxe",
+   "min_tier": 1,
+   "light": 7,
+   "sound": "stone"
+  },
+  {
+   "key": "brewing_stand",
+   "name": "Brewing Stand",
+   "tex_top": "brewing_top",
+   "tex_side": "brewing_side",
+   "tex_bottom": "brewing_side",
+   "render": "shape",
+   "shape": "stand",
+   "hardness": 0.8,
+   "tool": "pickaxe",
+   "sound": "stone"
   }
  ]
 }

@@ -419,6 +419,13 @@ func _run_phase8() -> void:
 	while t < 5.0 and p.bobber != null and not p.bobber.in_water:
 		await _wait(0.1)
 		t += 0.1
+	if p.bobber != null:
+		var bp := p.bobber.position
+		_log("float at %s (player %s), block here %s, below %s" % [str(bp - Vector3(base.x, sy, base.z)), str(p.body.position - Vector3(base.x, sy, base.z)),
+				BlockRegistry.get_def(w.get_block(floori(bp.x), floori(bp.y), floori(bp.z))).key,
+				BlockRegistry.get_def(w.get_block(floori(bp.x), floori(bp.y) - 1, floori(bp.z))).key])
+	else:
+		_log("no float")
 	_check(p.bobber != null and p.bobber.in_water, "the float lands in the water")
 	if p.bobber != null:
 		p.bobber.wait_left = 0.2
@@ -465,7 +472,224 @@ func _run_phase8() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 9 (building shapes, anvil, enchanting, potions): -- --dw-demo=<dir> --dw-phase9
+func _run_phase9() -> void:
+	WorldStorage.delete_world("P9_World")
+	var folder := WorldStorage.create_world("P9 World", 5151, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 9)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	g.time_frozen = true
+	g.time_of_day = 0.42
+	g.mobs.enabled = false
+	g.weather.set_state(Weather.CLEAR, 9999.0)
+	g.weather.rain = 0.0
+	for m in g.mobs.mobs():
+		m.queue_free()
+	var base := Vector3i(floori(p.body.position.x), 0, floori(p.body.position.z))
+	var sy := w.surface_y(base.x, base.z)
+	var grass := BlockRegistry.id_of("grass")
+	for x in range(-9, 10):
+		for z in range(-9, 10):
+			for yy in range(sy + 1, sy + 14):
+				w.set_block(base.x + x, yy, base.z + z, 0)
+			w.set_block(base.x + x, sy, base.z + z, grass)
+			for yy in range(sy - 3, sy):
+				w.set_block(base.x + x, yy, base.z + z, BlockRegistry.id_of("dirt"))
+	var Y := sy + 1
+	var id := func(k: String) -> int: return BlockRegistry.id_of(k)
+	# A small stone-brick house with an oak door and a stair roof edge.
+	for x in range(-3, 4):
+		for z in range(-8, -3):
+			var wall := x == -3 or x == 3 or z == -8 or z == -4
+			for yy in range(Y, Y + 3):
+				w.set_block(base.x + x, yy, base.z + z, id.call("stone_bricks") if wall else 0)
+			w.set_block(base.x + x, Y + 3, base.z + z, id.call("oak_planks"))
+	for x in range(-4, 5):
+		w.set_raw(base.x + x, Y + 3, base.z - 3, id.call("oak_stairs") | (0 << 16))
+	var door := Vector3i(base.x, Y, base.z - 4)
+	w.set_raw(door.x, door.y, door.z, id.call("oak_door") | (2 << 16))
+	w.set_raw(door.x, door.y + 1, door.z, id.call("oak_door") | ((2 | 8) << 16))
+	# A fenced pen and a staircase up onto a platform.
+	for x in range(4, 9):
+		for z in range(-8, -3):
+			if x == 4 or x == 8 or z == -8 or z == -4:
+				w.set_block(base.x + x, Y, base.z + z, id.call("oak_fence"))
+	for k in 3:
+		var sz := base.z - 1 - k
+		for yy in range(Y, Y + k):
+			w.set_block(base.x - 7, yy, sz, id.call("cobblestone"))
+			w.set_block(base.x - 6, yy, sz, id.call("cobblestone"))
+		w.set_raw(base.x - 7, Y + k, sz, id.call("cobblestone_stairs") | (0 << 16))
+		w.set_raw(base.x - 6, Y + k, sz, id.call("cobblestone_stairs") | (0 << 16))
+	# Slabs: a low path, top slabs, and every wood fence.
+	for x in range(-2, 3):
+		w.set_raw(base.x + x, Y, base.z - 1, id.call("stone_bricks_slab"))
+		w.set_raw(base.x + x, Y + 2, base.z - 2, id.call("birch_slab") | (1 << 16))
+	var woods := ["oak", "birch", "spruce", "jungle", "acacia", "dark_oak", "cherry", "mangrove"]
+	for i in woods.size():
+		w.set_block(base.x - 8 + i * 2, Y, base.z + 8, id.call(woods[i] + "_fence"))
+		w.set_raw(base.x - 8 + i * 2, Y, base.z + 7, id.call(woods[i] + "_door") | (2 << 16))
+		w.set_raw(base.x - 8 + i * 2, Y + 1, base.z + 7, id.call(woods[i] + "_door") | ((2 | 8) << 16))
+	# The three new stations.
+	var anvil := Vector3i(base.x + 3, Y, base.z + 2)
+	w.set_block(anvil.x, anvil.y, anvil.z, id.call("anvil"))
+	w.set_block(base.x + 5, Y, base.z + 2, id.call("enchanting_table"))
+	w.set_block(base.x + 7, Y, base.z + 2, id.call("brewing_stand"))
+	await _wait(3.0)
+	p.frozen = true
+	p.spawn_at(Vector3(base.x + 0.5, Y + 0.01, base.z + 5.5))
+	p.yaw = 0.0
+	p.pitch = -0.2
+	await _wait(1.0)
+	await _shot("p9_build")
+	p.spawn_at(Vector3(base.x + 5.5, Y + 0.01, base.z + 5.5))
+	p.pitch = -0.45
+	await _wait(0.5)
+	await _shot("p9_stations")
+	# Walk up the stairs (no jumping): body steps from stair to stair.
+	p.spawn_at(Vector3(base.x - 6.0, Y + 0.01, base.z + 1.5))
+	p.yaw = 0.0
+	var top_y := p.body.position.y
+	for i in 90:
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1)})
+		if p.body.on_ground:
+			top_y = maxf(top_y, p.body.position.y)
+	p.body.position.y = top_y
+	_check(top_y >= Y + 2.4, "walks up three stairs without jumping (highest footing %.2f, ground %d)" % [top_y, Y])
+	# Door: closed it blocks, opened you can walk through.
+	p.spawn_at(Vector3(door.x + 0.5, Y + 0.01, door.z + 2.5))
+	p.yaw = 0.0
+	for i in 90:
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1)})
+	_check(p.body.position.z > door.z + 0.4, "closed door blocks the way (z %.2f)" % (p.body.position.z - door.z))
+	p.toggle_door(door)
+	await _wait(0.3)
+	for i in 90:
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1)})
+	_check(p.body.position.z < door.z, "open door lets you in (z %.2f)" % (p.body.position.z - door.z))
+	# Anvil through the crosshair.
+	var inv := p.inventory
+	inv.clear()
+	var worn := ItemStack.new("diamond_sword", 1)
+	worn.meta["dmg"] = 900
+	inv.set_slot(0, worn)
+	inv.add_item("diamond", 3)
+	inv.add_item("abyssite_ingot", 2)
+	inv.add_item("lapis", 20)
+	inv.add_item("iron_pickaxe", 1)
+	inv.add_item("water_bottle", 1)
+	inv.add_item("glass_bottle", 4)
+	inv.add_item("blast_spores", 2)
+	inv.add_item("glowgill", 2)
+	p.spawn_at(Vector3(anvil.x + 0.5, Y + 0.01, anvil.z + 2.3))
+	p.yaw = 0.0
+	p.pitch = -0.55
+	p._update_interaction(0.0, {})
+	_check(p.target != null and p.target.block == anvil, "crosshair on the anvil")
+	p._update_interaction(0.0, {"use_pressed": true})
+	await _wait(0.3)
+	var scr: InventoryScreen = g.hud.inventory_screen
+	_check(scr.visible and scr.station == InventoryScreen.Station.ANVIL, "using the anvil opens its screen")
+	scr.work[0] = inv.get_slot(0)
+	inv.set_slot(0, null)
+	for i in Inventory.SIZE:
+		var st := inv.get_slot(i)
+		if st != null and st.key == "diamond":
+			scr.work[1] = st
+			inv.set_slot(i, null)
+	scr._refresh()
+	await _wait(0.3)
+	await _shot("p9_anvil")
+	scr._take_anvil()
+	_check(scr.held != null and not scr.held.meta.has("dmg"), "diamonds mend the sword")
+	var sword: ItemStack = scr.held
+	scr.held = null
+	scr.work[0] = sword
+	for i in Inventory.SIZE:
+		var st2 := inv.get_slot(i)
+		if st2 != null and st2.key == "abyssite_ingot":
+			scr.work[1] = st2
+			inv.set_slot(i, null)
+	scr._refresh()
+	scr._take_anvil()
+	_check(scr.held != null and scr.held.key == "abyssite_sword", "abyssite ingot upgrades it to an Abyssite Sword")
+	inv.add_item(scr.held.key, 1, scr.held.meta)
+	scr.held = null
+	scr.close()
+	# Enchanting table.
+	g.hud._on_station_opened("enchanting_table", Vector3i(base.x + 5, Y, base.z + 2))
+	await _wait(0.2)
+	_check(scr.visible and scr.station == InventoryScreen.Station.ENCHANT, "enchanting table screen")
+	for i in Inventory.SIZE:
+		var st3 := inv.get_slot(i)
+		if st3 != null and st3.key == "abyssite_sword":
+			scr.work[0] = st3
+			inv.set_slot(i, null)
+		elif st3 != null and st3.key == "lapis":
+			scr.work[1] = st3
+			inv.set_slot(i, null)
+	scr._refresh()
+	await _wait(0.3)
+	await _shot("p9_enchant")
+	_check(scr.choose_offer(2), "3-lapis enchantment chosen")
+	scr.close()
+	_check(inv.count_of("abyssite_sword") == 1, "enchanted sword back in the bag")
+	# Brewing stand.
+	g.hud._on_station_opened("brewing_stand", Vector3i(base.x + 7, Y, base.z + 2))
+	await _wait(0.2)
+	inv.remove_item("water_bottle", 1)
+	scr.work[0] = ItemStack.new("water_bottle", 1)
+	scr.work[1] = ItemStack.new("water_bottle", 1)
+	scr.work[3] = ItemStack.new("glowgill", 1)
+	scr._refresh()
+	scr.start_brew()
+	await _wait(2.0)
+	await _shot("p9_brewing")
+	await _wait(3.6)
+	_check(scr.work[0] != null and scr.work[0].key == "potion_night_sight", "5 seconds later: Potions of Night Sight")
+	scr.close()
+	# Night sight at midnight.
+	g.time_of_day = 0.0
+	p.spawn_at(Vector3(base.x + 0.5, Y + 0.01, base.z + 5.5))
+	p.yaw = 0.0
+	p.pitch = -0.1
+	await _wait(1.5)
+	await _shot("p9_night")
+	for i in Inventory.SIZE:
+		var st4 := inv.get_slot(i)
+		if st4 != null and st4.key == "potion_night_sight":
+			inv.selected = i if i < Inventory.HOTBAR_SIZE else inv.selected
+			if i >= Inventory.HOTBAR_SIZE:
+				inv.set_slot(inv.selected, st4)
+				inv.set_slot(i, null)
+			break
+	_check(p.drink_potion() and p.vitals.has_effect("night_sight"), "drank Night Sight")
+	await _wait(1.5)
+	await _shot("p9_night_sight")
+	# Enchantments survive saving.
+	g.time_of_day = 0.42
+	_check(g.save_game(), "world saves")
+	var d: Dictionary = p.to_data()
+	var inv2 := Inventory.new()
+	inv2.from_data(d["inventory"])
+	var kept := false
+	for i in Inventory.SIZE:
+		var st5 := inv2.get_slot(i)
+		if st5 != null and st5.key == "abyssite_sword" and not Enchanting.enchants_of(st5).is_empty():
+			kept = true
+	_check(kept, "the enchanted Abyssite Sword is saved")
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 func _run() -> void:
+	if "--dw-phase9" in OS.get_cmdline_user_args():
+		await _run_phase9()
+		return
 	if "--dw-phase8" in OS.get_cmdline_user_args():
 		await _run_phase8()
 		return

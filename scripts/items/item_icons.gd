@@ -182,6 +182,25 @@ static func draw(img: Image, shape: String, c: Color, c2: Color) -> bool:
 				for x in [4, 5, 26, 27]:
 					img.set_pixel(x, y, Color("6e4e2c"))
 			_outline_pass(img, dark)
+		"bottle":
+			# Glass outline; c = liquid colour (alpha 0 = empty).
+			var glass := Color(0.85, 0.92, 1.0, 0.55)
+			for y in range(14, 29):
+				for x in range(8, 25):
+					if Vector2((x - 16) / 8.5, (y - 21) / 7.5).length() < 1.0:
+						var liquid := c.a > 0.0 and y > 16
+						img.set_pixel(x, y, (hi if (x < 13 and y < 22) else c) if liquid else glass)
+			for y in range(6, 15):
+				for x in range(14, 19):
+					img.set_pixel(x, y, glass)
+			for x in range(13, 20):
+				img.set_pixel(x, 5, Color("8a6a44"))
+				img.set_pixel(x, 6, Color("8a6a44"))
+			_outline_pass(img, Color(0.25, 0.3, 0.4))
+		"scrap":
+			_blob(img, Vector2(16, 17), 9.0, c, c.lightened(0.25), 5)
+			for i in 6:
+				_put(img, 11 + i * 2, 13 + (i % 3) * 3, Color("d8a040"))
 		_:
 			return false
 	return true

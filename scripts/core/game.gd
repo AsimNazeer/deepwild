@@ -469,6 +469,12 @@ func _update_daylight() -> void:
 			min_light = 0.12
 			daylight = 0.2
 		world.set_daylight(daylight, min_light)
+		# Night Sight potion: everything is lit well enough to see (fades
+		# out over the last 5 seconds).
+		var nv := 0.0
+		if player != null and player.vitals.has_effect("night_sight"):
+			nv = clampf(float(player.vitals.effects["night_sight"]) / 5.0, 0.0, 1.0)
+		world.set_night_vision(nv)
 		world.set_sky_colors(sky_mat.sky_top_color, sky_mat.sky_horizon_color)
 
 

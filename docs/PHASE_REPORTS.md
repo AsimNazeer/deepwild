@@ -432,3 +432,49 @@ Two-copy multiplayer test still passes (host and joiner 0 failed).
 **Not done**: snow does not pile up and water does not freeze; no shears
 (woolhorns drop wool when killed); fishing catches are not checked by the
 host in multiplayer (a joiner's catch is added on their side).
+
+## Phase 9 report (equipment and building) - 2026-12-07
+
+**Done and tested**
+* Building shapes. Stairs and slabs for all 8 woods and 7 stones, fences
+  and doors for all 8 woods. Stairs turn to face away from you and go
+  upside down when placed high; two matching slabs make a full block; you
+  walk up stairs and slabs without jumping. Fences join up and can't be
+  jumped. Doors are two blocks tall and open with right-click. What you
+  see is what you bump into and what you can click.
+* Abyssite. Abyssal Debris (Emberdeep, needs a diamond pickaxe) smelts into
+  Abyssite Scrap; 4 scrap + 4 gold ingots make an Abyssite Ingot. At the
+  Anvil an ingot turns diamond gear into Abyssite gear, keeping its wear and
+  enchantments. Best tools and armour in the game.
+* Anvil. Mend tools and armour with their material, join two worn items
+  (their enchantments merge), upgrade diamond to Abyssite.
+* Enchanting Table. Three offers for 1, 2 or 3 Lapis; eight original
+  enchantments: Swiftcut, Steadfast, Bounty, Keen, Flame Edge, Warding,
+  Featherfall, Lure. Enchanted items get a violet frame; tooltips show
+  enchantments and durability.
+* Potions. Glass bottles (filled at water) and a Brewing Stand: Healing,
+  Regeneration, Swiftness, Strength, Fire Guard, Night Sight and Water
+  Breathing. Active effects and their time left show at the top right and
+  are saved with the player.
+
+**Checks**: 653 automated checks pass (new: shapes, collision, step-up,
+doors, slab merging, Abyssite recipes and stats, anvil mending/joining/
+upgrade, enchant offers and their effects in play, brewing, every potion
+effect, effect saving, the three station screens). `--dw-phase9`
+play-through in the real game PASS: walked up stairs without jumping,
+closed door blocks and open door lets you in, anvil opened through the
+crosshair, sword mended and upgraded to Abyssite, enchanted for 3 Lapis,
+Night Sight brewed in 5 seconds and drunk at midnight, enchanted sword
+saved. Screenshots in docs/screenshots/phase9_*.
+
+**Bug found and fixed while re-testing Phase 8**: on a slow frame the
+fishing float could fly over a narrow strip of water and land on the far
+bank (it moves up to 13 metres a second). It now flies in small steps, so
+it always lands in the water it passes; a new test checks this at slow
+frame rates. Night Sight first only brightened caves and did nothing
+outdoors at night; it now lights all terrain evenly and fades out in its
+last 5 seconds.
+
+**Not done**: the Brewing Stand only brews while its screen is open; there
+is no experience/level cost for enchanting (Lapis only); stairs do not form
+corner shapes; no trapdoors or fence gates.

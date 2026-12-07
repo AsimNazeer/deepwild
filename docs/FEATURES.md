@@ -137,6 +137,18 @@ How to play together: one player opens a world and presses **Open to others** in
 | Beds | Done | Bed (3 wool + 3 planks). Right-click sets your respawn point (kept if you die elsewhere; lost if the bed is broken). At night or in a storm you can sleep (not with hostile creatures within 8 blocks) and wake at morning with the storm gone; in multiplayer everyone must be in bed |
 | Snow cover, ice forming | Not done | Snow falls as particles only |
 
+## Phase 9: Equipment and building (done 2026-12-07)
+| Feature | Status | Notes |
+|---|---|---|
+| Stairs and slabs | Done | 8 woods + cobblestone, stone, stone bricks, bricks, sandstone, dark bricks, mossy cobblestone. Stairs face away from you, upside down when placed on a ceiling or the top half of a side; slabs go low or high; two matching slabs make the full block. You walk up stairs and slabs without jumping |
+| Fences | Done | 8 woods; join to each other and to solid blocks; 1.5 blocks high so they can't be jumped |
+| Doors | Done | 8 woods; two blocks tall, right-click opens and closes, breaking either half removes both |
+| Abyssite tier | Done | Abyssal Debris (Emberdeep, diamond pickaxe) smelts to Abyssite Scrap; 4 scrap + 4 gold ingots = Abyssite Ingot. Diamond gear + an ingot at the Anvil becomes Abyssite gear (keeps wear and enchantments): tier 6, faster, 3200 uses, sword 9; armour = diamond points + 4% toughness per piece |
+| Anvil | Done | 7 iron ingots. Mend with the item's material (a quarter per unit), join two of the same item (wear adds up +12%, enchantments merge, equal levels go up one), upgrade diamond to Abyssite |
+| Enchanting | Done | Enchanting Table (diamond x2, obsidian x4, lapis). Three offers paid with 1, 2 or 3 Lapis, new offers after each enchant. Swiftcut (mine faster), Steadfast (wears slower), Bounty (extra gems/dust from ore), Keen (+1.5 damage per level), Flame Edge (sets on fire), Warding (4% less damage per level, armour), Featherfall (boots), Lure (rod). Enchanted items have a violet frame; tooltips list enchantments and durability |
+| Potions | Done | Glass Bottle (3 glass = 3), fill at water. Brewing Stand (ember quartz + 3 cobblestone): up to 3 water bottles + 1 ingredient, 5 seconds while the stand is open. Healing (Glimmer Crystal), Regeneration (Speckled Egg), Swiftness (Skyshard), Strength (Blast Spores), Fire Guard (Ember Quartz), Night Sight (Glowgill), Water Breathing (Silverfin). Effects show top right with time left and are saved |
+| Brewing while away | Not done | The stand only brews while its screen is open; items go back to your bag when you close it |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

@@ -15,6 +15,7 @@ const TOOL_MATERIALS := [
 	["gold", "Gold", 1, 12.0, 33, 4, "f2cf4a"],
 	["diamond", "Diamond", 4, 8.0, 1561, 7, "5ee0d8"],
 	["emerald", "Emerald", 5, 9.5, 2400, 8, "3ccf6a"],
+	["abyssite", "Abyssite", 6, 10.5, 3200, 9, "5a4a78"],
 ]
 const TOOL_TYPES := [["pickaxe", "Pickaxe"], ["axe", "Axe"], ["shovel", "Shovel"], ["sword", "Sword"], ["hoe", "Hoe"]]
 
@@ -27,6 +28,7 @@ const ARMOR_MATERIALS := [
 	["gold", "Gold", [2, 5, 3, 1], 7, "f2cf4a"],
 	["diamond", "Diamond", [3, 8, 6, 3], 33, "5ee0d8"],
 	["emerald", "Emerald", [3, 8, 6, 3], 45, "3ccf6a", 0.025],
+	["abyssite", "Abyssite", [3, 8, 6, 3], 50, "5a4a78", 0.04],
 ]
 const ARMOR_PIECES := [["helmet", "Helmet", 11], ["chestplate", "Chestplate", 16],
 		["leggings", "Leggings", 15], ["boots", "Boots", 13]]
@@ -48,6 +50,8 @@ const MATERIALS := [
 	["brick", "Brick", "brick", "b0573e"],
 	["sungrain_seeds", "Sungrain Seeds", "seeds", "c8b060"],
 	["sungrain", "Sungrain", "grain", "e0c050"],
+	["abyssite_scrap", "Abyssite Scrap", "scrap", "4a3a5a"],
+	["abyssite_ingot", "Abyssite Ingot", "ingot", "5a4a78"],
 ]
 
 ## Food: key, name, hunger points (20 = full bar), icon shape, colour.
@@ -149,6 +153,26 @@ static func register_all() -> void:
 	st.icon_shape = "striker"
 	st.icon_color = Color("d8d8dc")
 	ItemRegistry.register(st)
+	# Bottles and potions.
+	for b in [["glass_bottle", "Glass Bottle", Color(0, 0, 0, 0)], ["water_bottle", "Water Bottle", Color("3a6ad8")]]:
+		var bt := ItemDef.new()
+		bt.key = b[0]
+		bt.display_name = b[1]
+		bt.kind = ItemDef.Kind.MATERIAL
+		bt.max_stack = 16 if b[0] == "glass_bottle" else 1
+		bt.icon_shape = "bottle"
+		bt.icon_color = b[2]
+		ItemRegistry.register(bt)
+	for pk in Brewing.POTIONS:
+		var pd: Array = Brewing.POTIONS[pk]
+		var po := ItemDef.new()
+		po.key = pk
+		po.display_name = pd[2]
+		po.kind = ItemDef.Kind.MATERIAL
+		po.max_stack = 1
+		po.icon_shape = "bottle"
+		po.icon_color = Color(pd[3])
+		ItemRegistry.register(po)
 	for k in EDIBLE_DROPS:
 		var it := ItemRegistry.get_item(k)
 		if it != null:

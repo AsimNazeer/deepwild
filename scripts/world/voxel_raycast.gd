@@ -32,7 +32,17 @@ static func cast(world, origin: Vector3, dir: Vector3, max_dist: float, hit_liqu
 		var id: int = world.get_block(pos.x, pos.y, pos.z)
 		if id > 0:
 			var d := BlockRegistry.get_def(id)
-			if d.targetable or (hit_liquids and d.render == BlockDef.Render.LIQUID \
+			if d.render == BlockDef.Render.SHAPE:
+				# Only the shape's boxes count; the rest of the cell is open.
+				var hit := BlockShapes.ray_boxes(origin, dir, BlockShapes.world_boxes(world, pos.x, pos.y, pos.z, id))
+				if not hit.is_empty() and float(hit[0]) <= max_dist:
+					var hs := Hit.new()
+					hs.block = pos
+					hs.normal = hit[1]
+					hs.id = id
+					hs.distance = hit[0]
+					return hs
+			elif d.targetable or (hit_liquids and d.render == BlockDef.Render.LIQUID \
 					and FluidSim.is_source(world.get_raw(pos.x, pos.y, pos.z))):
 				var h := Hit.new()
 				h.block = pos

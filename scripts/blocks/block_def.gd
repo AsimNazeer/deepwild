@@ -2,13 +2,15 @@ class_name BlockDef
 extends RefCounted
 ## Immutable description of one block type. Loaded from data/blocks.json.
 
-enum Render { NONE, CUBE, CUTOUT, LIQUID, CROSS }
+enum Render { NONE, CUBE, CUTOUT, LIQUID, CROSS, SHAPE }
 enum Tint { NONE, GRASS, FOLIAGE }
 
 var id: int = 0
 var key: String = ""
 var display_name: String = ""
 var render: int = Render.CUBE
+## BlockShapes.Shape for Render.SHAPE blocks.
+var shape: int = 0
 ## Collides with entities.
 var solid: bool = true
 ## Fully hides neighbouring faces and contributes to ambient occlusion.

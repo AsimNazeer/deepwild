@@ -106,20 +106,34 @@ var _attack_cd := 0.0
 var _eye := EYE_HEIGHT
 var _selection: MeshInstance3D
 var _sel_mat: ShaderMaterial
+## Changes after each enchanting, so the table offers new choices.
+var enchant_seed := 1
 
 
 func setup(p_world: VoxelWorld, p_drops_root: Node3D, mode: String) -> void:
 	world = p_world
 	drops_root = p_drops_root
 	body = VoxelBody.new(world, 0.3, 1.8)
+	body.step_height = 0.6
 	vitals.damaged.connect(_on_damaged)
 	vitals.died.connect(_on_died)
 	vitals.armor_hit.connect(_on_armor_hit)
-	inventory.changed.connect(func():
-		vitals.defense = inventory.armor_points()
-		vitals.toughness = inventory.armor_toughness())
+	inventory.changed.connect(_on_inventory_changed)
 	_rng.randomize()
 	set_game_mode(mode)
+
+
+## Armour stats and armour enchantments (Warding, Featherfall).
+func _on_inventory_changed() -> void:
+	vitals.defense = inventory.armor_points()
+	vitals.toughness = inventory.armor_toughness()
+	var ward := 0
+	var feather := 0
+	for a in inventory.armor:
+		ward += Enchanting.level(a, "warding")
+		feather += Enchanting.level(a, "featherfall")
+	vitals.warding = minf(0.64, ward * 0.04)
+	vitals.featherfall = minf(0.6, feather * 0.15)
 
 
 func _ready() -> void:
@@ -297,6 +311,8 @@ func simulate(dt: float, inp: Dictionary) -> void:
 		speed = SNEAK_SPEED
 	elif sprinting:
 		speed = SPRINT_SPEED
+	if vitals.has_effect("swiftness"):
+		speed *= 1.2
 	# Hunger: resting costs least, walking more, running most.
 	var moving := wish.length_squared() > 0.01
 	vitals.activity = 3.0 if sprinting else (1.4 if moving else 1.0)
@@ -424,11 +440,15 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 	var held := _selected_item_def()
 	if inp.get("use_pressed", false) and target != null and not inp.get("sneak", false):
 		var tkey := BlockRegistry.get_def(target.id).key
+		if BlockShapes.shape_of(target.id) == BlockShapes.Shape.DOOR:
+			toggle_door(target.block)
+			_update_selection_box()
+			return
 		if tkey == "bed":
 			use_bed(target.block)
 			_update_selection_box()
 			return
-		if tkey in ["workbench", "furnace", "lit_furnace", "chest"]:
+		if tkey in ["workbench", "furnace", "lit_furnace", "chest", "anvil", "enchanting_table", "brewing_stand"]:
 			station_opened.emit("furnace" if tkey == "lit_furnace" else tkey, target.block)
 			eat_progress = 0.0
 			_update_selection_box()
@@ -519,6 +539,7 @@ func reel_in() -> String:
 
 func _cast_line() -> void:
 	bobber = FishingBobber.cast_from(self, world, eye_position(), look_direction())
+	bobber.lure = Enchanting.level(inventory.get_selected(), "lure")
 	var parent: Node = drops_root if drops_root != null else get_parent()
 	parent.add_child(bobber)
 	Sfx.play("cast", eye_position(), -4.0)
@@ -535,6 +556,10 @@ func held_key() -> String:
 func use_special(held: ItemDef) -> bool:
 	if held == null:
 		return false
+	if Brewing.is_potion(held.key):
+		return drink_potion()
+	if held.key == "glass_bottle":
+		return fill_bottle()
 	if held.tool_type == "rod":
 		if bobber != null and is_instance_valid(bobber):
 			reel_in()
@@ -567,6 +592,29 @@ func use_special(held: ItemDef) -> bool:
 				inventory.remove_from_slot(inventory.selected, 1)
 			return true
 	return false
+
+
+## Drinks the potion in hand; the empty bottle stays in hand.
+func drink_potion() -> bool:
+	var s := inventory.get_selected()
+	if s == null or not Brewing.drink(s.key, vitals):
+		return false
+	Sfx.play("eat", eye_position(), -2.0, 0.8)
+	notice.emit("Drank %s" % ItemRegistry.get_item(s.key).display_name)
+	if not is_creative():
+		_swap_selected("glass_bottle")
+	return true
+
+
+## Glass bottle at water: becomes a Water Bottle (the water stays).
+func fill_bottle() -> bool:
+	var reach := REACH_CREATIVE if is_creative() else REACH_SURVIVAL
+	var hit := VoxelRaycast.cast(world, eye_position(), look_direction(), reach, true)
+	if hit == null or hit.id != BlockRegistry.WATER:
+		return false
+	Sfx.play("bobber", Vector3(hit.block) + Vector3(0.5, 0.8, 0.5), -4.0)
+	_swap_selected("water_bottle")
+	return true
 
 
 ## Slot of the food to eat with the Eat key: the selected item if it is
@@ -609,6 +657,8 @@ func use_selected_tool(amount: int = 1) -> void:
 	var it := ItemRegistry.get_item(s.key)
 	if it == null or not it.is_tool() or it.durability <= 0:
 		return
+	if Enchanting.skips_wear(s, _rng):
+		return
 	var dmg := int(s.meta.get("dmg", 0)) + amount
 	if dmg >= it.durability:
 		inventory.set_slot(inventory.selected, null)
@@ -623,6 +673,8 @@ func _on_armor_hit(amount: int) -> void:
 	for i in 4:
 		var s: ItemStack = inventory.armor[i]
 		if s == null:
+			continue
+		if Enchanting.skips_wear(s, _rng):
 			continue
 		var it := ItemRegistry.get_item(s.key)
 		var dmg := int(s.meta.get("dmg", 0)) + wear
@@ -651,7 +703,11 @@ func _mine(dt: float) -> void:
 		mine_block = target.block
 		mine_progress = 0.0
 	var tool := _selected_item_def()
-	mine_progress += dt / MiningRules.break_time(def, tool)
+	var swift := Enchanting.level(inventory.get_selected(), "swiftcut")
+	var bt := MiningRules.break_time(def, tool)
+	if swift > 0 and tool != null and tool.tool_type == def.tool:
+		bt /= 1.0 + 0.25 * swift
+	mine_progress += dt / bt
 	_chip_timer -= dt
 	if _chip_timer <= 0.0 and drops_root != null:
 		_chip_timer = 0.18
@@ -678,8 +734,14 @@ func break_block(p: Vector3i) -> bool:
 	var def := BlockRegistry.get_def(id)
 	if not MiningRules.can_break(def):
 		return false
+	var door_st := (world.get_raw(p.x, p.y, p.z) >> 16) & 0xFF if def.shape == BlockShapes.Shape.DOOR else -1
 	if not world.set_block(p.x, p.y, p.z, BlockRegistry.AIR):
 		return false
+	if door_st >= 0:
+		# The other half of the door goes too (one door item drops).
+		var oy := p.y - 1 if (door_st & 8) != 0 else p.y + 1
+		if world.get_block(p.x, oy, p.z) == id:
+			world.set_block(p.x, oy, p.z, BlockRegistry.AIR)
 	blocks_broken += 1
 	Sfx.block("break", id, Vector3(p) + Vector3(0.5, 0.5, 0.5))
 	if drops_root != null:
@@ -701,7 +763,12 @@ func break_block(p: Vector3i) -> bool:
 	if not is_creative() and MiningRules.can_harvest(def, tool):
 		var drop_key := def.key if def.drop == "" else def.drop
 		if drop_key != "none" and ItemRegistry.exists(drop_key):
-			_spawn_drop(p, drop_key, def.drop_count)
+			var n := def.drop_count
+			# Bounty: ores that drop a gem or dust sometimes give more.
+			var bounty := Enchanting.level(inventory.get_selected(), "bounty")
+			if bounty > 0 and def.key.ends_with("_ore") and drop_key != def.key:
+				n += _rng.randi_range(0, bounty)
+			_spawn_drop(p, drop_key, n)
 	return true
 
 
@@ -723,6 +790,9 @@ func place_block_at_target() -> bool:
 	var it := ItemRegistry.get_item(stack.key)
 	if it == null or it.block_id < 0:
 		return false
+	var sdef := BlockRegistry.get_def(it.block_id)
+	if sdef.render == BlockDef.Render.SHAPE:
+		return _place_shape(it.block_id, sdef)
 	var p := target.block + target.normal
 	var existing := world.get_block(p.x, p.y, p.z)
 	if existing < 0 or p.y < 0 or p.y >= VC.WORLD_HEIGHT:
@@ -738,6 +808,66 @@ func place_block_at_target() -> bool:
 	Sfx.block("place", it.block_id, Vector3(p) + Vector3(0.5, 0.5, 0.5))
 	if not is_creative():
 		inventory.remove_from_slot(inventory.selected, 1)
+	return true
+
+
+## Slabs, stairs, fences and doors: orientation from the look direction
+## and the clicked spot; two slabs make a full block; doors are two high.
+func _place_shape(id: int, sdef: BlockDef) -> bool:
+	var hit_pt := eye_position() + look_direction() * target.distance
+	var frac := hit_pt.y - floorf(hit_pt.y)
+	# Slab on a matching slab: becomes the full block.
+	if sdef.shape == BlockShapes.Shape.SLAB and target.id == id:
+		var st := (world.get_raw(target.block.x, target.block.y, target.block.z) >> 16) & 1
+		if (st == 0 and target.normal == Vector3i.UP) or (st == 1 and target.normal == Vector3i.DOWN):
+			var full := BlockRegistry.get_by_key(sdef.tex_names[0])
+			if full != null and full.render == BlockDef.Render.CUBE:
+				world.set_block(target.block.x, target.block.y, target.block.z, full.id)
+				_after_place(id, target.block)
+				return true
+	var p := target.block + target.normal
+	var existing := world.get_block(p.x, p.y, p.z)
+	if existing < 0 or p.y < 0 or p.y >= VC.WORLD_HEIGHT - 1:
+		return false
+	if not BlockRegistry.get_def(existing).replaceable:
+		return false
+	if body.intersects_block(p) and sdef.shape != BlockShapes.Shape.DOOR:
+		return false
+	var state := BlockShapes.place_state(sdef.shape, look_direction(), target.normal, frac)
+	if sdef.shape == BlockShapes.Shape.DOOR:
+		var above := world.get_block(p.x, p.y + 1, p.z)
+		if above < 0 or not BlockRegistry.get_def(above).replaceable:
+			return false
+		if not BlockRegistry.solid_tbl[world.get_block(p.x, p.y - 1, p.z) if world.get_block(p.x, p.y - 1, p.z) > 0 else 0]:
+			return false
+		world.set_raw(p.x, p.y, p.z, id | (state << 16))
+		world.set_raw(p.x, p.y + 1, p.z, id | ((state | 8) << 16))
+	elif not world.set_raw(p.x, p.y, p.z, id | (state << 16)):
+		return false
+	_after_place(id, p)
+	return true
+
+
+func _after_place(id: int, p: Vector3i) -> void:
+	blocks_placed += 1
+	Sfx.block("place", id, Vector3(p) + Vector3(0.5, 0.5, 0.5))
+	if not is_creative():
+		inventory.remove_from_slot(inventory.selected, 1)
+
+
+## Opens or closes a door (both halves).
+func toggle_door(p: Vector3i) -> bool:
+	var raw := world.get_raw(p.x, p.y, p.z)
+	var id := raw & 0xFFFF
+	if BlockShapes.shape_of(id) != BlockShapes.Shape.DOOR:
+		return false
+	var st := (raw >> 16) & 0xFF
+	var base_y := p.y - 1 if (st & 8) != 0 else p.y
+	for yy in [base_y, base_y + 1]:
+		var r2 := world.get_raw(p.x, yy, p.z)
+		if (r2 & 0xFFFF) == id:
+			world.set_raw(p.x, yy, p.z, id | ((((r2 >> 16) & 0xFF) ^ 4) << 16))
+	Sfx.play("place_wood", Vector3(p) + Vector3(0.5, 0.5, 0.5), -2.0, 1.3 if (st & 4) == 0 else 0.9)
 	return true
 
 
@@ -852,10 +982,17 @@ func attack_mob(m) -> bool:
 	var it := _selected_item_def()
 	if it != null and it.attack_damage > 0:
 		dmg = it.attack_damage
+	var held_s := inventory.get_selected()
+	dmg += roundi(1.5 * Enchanting.level(held_s, "keen"))
+	if vitals.has_effect("strength"):
+		dmg += 3
+	var flame := Enchanting.level(held_s, "flame_edge")
 	if is_creative():
 		dmg = 1000
 	vitals.add_exhaustion(0.08)
 	var hit: bool = m.hurt(dmg, body.position, "player")
+	if hit and flame > 0 and "vitals" in m and m.vitals is Vitals:
+		m.vitals.burning = maxf(m.vitals.burning, 4.0 * flame)
 	if hit and it != null and it.is_tool():
 		use_selected_tool(1 if it.tool_type == "sword" else 2)
 	return hit
@@ -951,6 +1088,7 @@ func to_data() -> Dictionary:
 		"bed": [bed_pos.x, bed_pos.y, bed_pos.z, bed_dim] if bed_pos != Vector3i.MIN else [],
 		"inventory": inventory.to_data(),
 		"stats": {"broken": blocks_broken, "placed": blocks_placed},
+		"enchant_seed": enchant_seed,
 	}
 
 
@@ -971,6 +1109,7 @@ func from_data(d: Dictionary) -> bool:
 		bed_pos = Vector3i(int(bd[0]), int(bd[1]), int(bd[2]))
 		bed_dim = String(bd[3])
 	inventory.from_data(d.get("inventory", {}))
+	enchant_seed = int(d.get("enchant_seed", 1))
 	var st: Dictionary = d.get("stats", {})
 	blocks_broken = int(st.get("broken", 0))
 	blocks_placed = int(st.get("placed", 0))

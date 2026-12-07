@@ -74,6 +74,17 @@ static func make(tex_name: String, spec: Dictionary) -> Image:
 			for x in range(3, 13):
 				img.set_pixel(x, 7, second)
 				img.set_pixel(x, 14, second)
+		"door":
+			# Planks with a dark frame, two sunk panels and a metal handle.
+			_planks(img, rng, base, v)
+			_frame(img, second)
+			for r in [Rect2i(3, 2, 10, 5), Rect2i(3, 9, 10, 5)]:
+				for y in range(r.position.y, r.end.y):
+					for x in range(r.position.x, r.end.x):
+						var edge: bool = y == r.position.y or x == r.position.x
+						img.set_pixel(x, y, _shade(img.get_pixel(x, y), 0.7 if edge else 0.88))
+			img.set_pixel(12, 8, Color("c8c8d0"))
+			img.set_pixel(12, 7, Color("8a8a90"))
 		"chest":
 			# Plank box with a dark lid seam and a metal latch.
 			_planks(img, rng, base, v)
