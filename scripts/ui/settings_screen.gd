@@ -157,6 +157,16 @@ func _build_graphics(box: VBoxContainer) -> void:
 		if game != null and game.get("sun") != null:
 			game.sun.shadow_enabled = on
 		_changed())
+	var fh := _row(box, "Frame limit")
+	var fo := OptionButton.new()
+	for f in [["No limit", 0], ["60 FPS", 60], ["30 FPS (battery saver)", 30]]:
+		fo.add_item(f[0], f[1])
+	fo.selected = maxi(0, fo.get_item_index(int(_s().get("fps_limit", 0))))
+	fo.item_selected.connect(func(i: int):
+		_s().fps_limit = fo.get_item_id(i)
+		Graphics.apply_fps_limit()
+		_changed())
+	fh.add_child(fo)
 	_check(box, "Show FPS and position (F3)", bool(_s().get("show_fps", false)), func(on: bool):
 		_s().show_fps = on
 		if game != null and game.hud != null:

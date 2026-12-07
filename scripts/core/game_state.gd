@@ -26,6 +26,8 @@ var settings := {
 	"sound_volume": 1.0,
 	"ambience_volume": 0.7,
 	"invert_y": false,
+	## Frame cap: 0 = none, 30 (battery saver) or 60.
+	"fps_limit": 0,
 	## Menu language: en, ur or es (see Lang).
 	"language": "en",
 	## Rebound keys: action -> [codes] (see InputSetup.apply_custom).
@@ -58,7 +60,10 @@ func _ready() -> void:
 		settings["shadows"] = false
 		settings["fov"] = 80.0
 		settings["graphics"] = "low"
+		# Phones: 60 FPS at most (saves battery and heat).
+		settings["fps_limit"] = 60
 	load_settings()
+	Graphics.apply_fps_limit()
 	InputSetup.apply_custom(settings.get("keys", {}))
 	Lang.apply(String(settings.get("language", "en")))
 	for a in OS.get_cmdline_user_args():

@@ -10,6 +10,8 @@ extends Node3D
 
 const HOSTILE_CAP := 24
 const PASSIVE_CAP := 12
+## Phones keep fewer monsters around at once.
+var hostile_cap := 16 if OS.has_feature("mobile") else HOSTILE_CAP
 const SPAWN_MIN := 24.0
 const SPAWN_MAX := 56.0
 const DESPAWN_FAR := 96.0
@@ -159,7 +161,7 @@ func try_spawn() -> Array:
 	var rule := ""
 	var y := -1
 	var roll := _rng.randf()
-	if not peaceful and count(true) < HOSTILE_CAP and (dimension == "emberdeep" or dimension == "hollow_reach"):
+	if not peaceful and count(true) < hostile_cap and (dimension == "emberdeep" or dimension == "hollow_reach"):
 		# Their own creatures, day and night, on open ground or in caves.
 		var r2 := "ember" if dimension == "emberdeep" else "hollow"
 		if _surface_ok(x, sy, z) and roll < 0.5:
@@ -168,7 +170,7 @@ func try_spawn() -> Array:
 			y = _find_cave_spot(x, z, sy)
 		if y >= 0:
 			rule = r2
-	elif not peaceful and count(true) < HOSTILE_CAP:
+	elif not peaceful and count(true) < hostile_cap:
 		if dimension == "overworld" or dimension == "skylands":
 			pass
 		else:
@@ -194,7 +196,7 @@ func try_spawn() -> Array:
 		return []
 	var out := []
 	var n := _rng.randi_range(def.group_size.x, def.group_size.y)
-	var cap := HOSTILE_CAP if def.hostile else PASSIVE_CAP
+	var cap := hostile_cap if def.hostile else PASSIVE_CAP
 	for i in n:
 		if count(def.hostile) >= cap:
 			break

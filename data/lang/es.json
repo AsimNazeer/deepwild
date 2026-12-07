@@ -122,5 +122,8 @@
  "(touch controls change when a world is opened)": "(los controles táctiles cambian al abrir un mundo)",
  "Choose the language of menus and screens.": "Elige el idioma de los menús y pantallas.",
  "Item and creature names stay in English for now.": "Los nombres de objetos y criaturas siguen en inglés por ahora.",
- "Controller: left stick moves the pointer in menus, A clicks, X right-clicks, B goes back.": "Mando: el stick izquierdo mueve el puntero en menús, A pulsa, X clic derecho, B vuelve."
+ "Controller: left stick moves the pointer in menus, A clicks, X right-clicks, B goes back.": "Mando: el stick izquierdo mueve el puntero en menús, A pulsa, X clic derecho, B vuelve.",
+ "Frame limit": "Límite de fotogramas",
+ "No limit": "Sin límite",
+ "30 FPS (battery saver)": "30 FPS (ahorro de batería)"
 }

@@ -122,5 +122,8 @@
  "(touch controls change when a world is opened)": "(ٹچ کنٹرول دنیا کھلنے پر بدلتے ہیں)",
  "Choose the language of menus and screens.": "مینو اور اسکرینوں کی زبان چنیں۔",
  "Item and creature names stay in English for now.": "چیزوں اور جانداروں کے نام ابھی انگریزی میں ہیں۔",
- "Controller: left stick moves the pointer in menus, A clicks, X right-clicks, B goes back.": "کنٹرولر: مینو میں بائیں اسٹک سے اشارہ ہلائیں، A کلک، X دایاں کلک، B واپس۔"
+ "Controller: left stick moves the pointer in menus, A clicks, X right-clicks, B goes back.": "کنٹرولر: مینو میں بائیں اسٹک سے اشارہ ہلائیں، A کلک، X دایاں کلک، B واپس۔",
+ "Frame limit": "فریم کی حد",
+ "No limit": "کوئی حد نہیں",
+ "30 FPS (battery saver)": "30 ایف پی ایس (بیٹری کی بچت)"
 }

@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -3589,3 +3589,38 @@ func test_performance_bits() -> void:
 	Perf.frame()
 	check(Perf.report()[0][0] == "x" and Perf.report()[0][1] >= 2.0 and Perf.summary().begins_with("ms/frame"), "frame profiler adds up time")
 	_free_arena(a)
+
+
+class GfxGame:
+	extends Node
+	var world = null
+	var sun = null
+	var env = null
+	var ambient = null
+
+
+func test_phone_settings() -> void:
+	var gs: Node = root.get_node_or_null("GameState")
+	var saved: Dictionary = gs.settings.duplicate(true)
+	var g := GfxGame.new()
+	root.add_child(g)
+	Graphics.choose("low")
+	Graphics.apply(g)
+	check(is_equal_approx(root.scaling_3d_scale, 0.75), "low draws the world at 75% resolution")
+	Graphics.choose("high")
+	Graphics.apply(g)
+	check(is_equal_approx(root.scaling_3d_scale, 1.0), "high draws at full resolution")
+	gs.settings["fps_limit"] = 30
+	Graphics.apply_fps_limit()
+	check(Engine.max_fps == 30, "battery saver caps at 30 FPS")
+	gs.settings["fps_limit"] = 0
+	Graphics.apply_fps_limit()
+	check(Engine.max_fps == 0, "no limit")
+	var sp := MobSpawner.new()
+	check(sp.hostile_cap == MobSpawner.HOSTILE_CAP, "desktop keeps 24 monsters")
+	sp.free()
+	g.free()
+	gs.settings = saved
+	gs.save_settings()
+	Engine.max_fps = 0
+	root.scaling_3d_scale = 1.0

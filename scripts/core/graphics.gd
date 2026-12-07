@@ -9,10 +9,10 @@ const PRESETS := ["low", "medium", "high", "ultra"]
 const NAMES := {"low": "Low", "medium": "Medium", "high": "High", "ultra": "Ultra"}
 
 const TABLE := {
-	"low":    {"render_distance": 4,  "shadows": false, "wind": 0.0, "waves": 0.0, "particles": 0.5, "ambient_fx": false, "msaa": 0, "glow": false, "shadow_splits": 2},
-	"medium": {"render_distance": 6,  "shadows": false, "wind": 1.0, "waves": 0.6, "particles": 1.0, "ambient_fx": true,  "msaa": 0, "glow": false, "shadow_splits": 2},
-	"high":   {"render_distance": 8,  "shadows": true,  "wind": 1.0, "waves": 1.0, "particles": 1.0, "ambient_fx": true,  "msaa": 2, "glow": true,  "shadow_splits": 2},
-	"ultra":  {"render_distance": 12, "shadows": true,  "wind": 1.0, "waves": 1.0, "particles": 1.5, "ambient_fx": true,  "msaa": 4, "glow": true,  "shadow_splits": 4},
+	"low":    {"render_distance": 4,  "shadows": false, "wind": 0.0, "waves": 0.0, "particles": 0.5, "ambient_fx": false, "msaa": 0, "glow": false, "shadow_splits": 2, "scale_3d": 0.75},
+	"medium": {"render_distance": 6,  "shadows": false, "wind": 1.0, "waves": 0.6, "particles": 1.0, "ambient_fx": true,  "msaa": 0, "glow": false, "shadow_splits": 2, "scale_3d": 0.9},
+	"high":   {"render_distance": 8,  "shadows": true,  "wind": 1.0, "waves": 1.0, "particles": 1.0, "ambient_fx": true,  "msaa": 2, "glow": true,  "shadow_splits": 2, "scale_3d": 1.0},
+	"ultra":  {"render_distance": 12, "shadows": true,  "wind": 1.0, "waves": 1.0, "particles": 1.5, "ambient_fx": true,  "msaa": 4, "glow": true,  "shadow_splits": 4, "scale_3d": 1.0},
 }
 
 
@@ -74,3 +74,12 @@ static func apply(game: Node) -> void:
 			4: vp.msaa_3d = Viewport.MSAA_4X
 			2: vp.msaa_3d = Viewport.MSAA_2X
 			_: vp.msaa_3d = Viewport.MSAA_DISABLED
+		# Draw the 3D world at a lower resolution on low/medium (big saving
+		# on phones); menus and the HUD stay sharp.
+		vp.scaling_3d_scale = float(v.get("scale_3d", 1.0))
+	apply_fps_limit()
+
+
+## Frame cap from settings ("fps_limit": 0 = none, 30 or 60).
+static func apply_fps_limit() -> void:
+	Engine.max_fps = int(_gs().settings.get("fps_limit", 0))
