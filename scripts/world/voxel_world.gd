@@ -15,6 +15,7 @@ signal column_loaded(coord: Vector2i)
 
 const MAX_GEN_TASKS := 4
 const MAX_MESH_TASKS := 4
+const MAX_LIGHT_TASKS := 3
 const APPLY_BUDGET_USEC := 5000
 const UNLOAD_MARGIN := 2
 
@@ -34,6 +35,8 @@ var mat_cutout: ShaderMaterial
 var mat_water: ShaderMaterial
 var mat_lava: ShaderMaterial
 var fluids: FluidSim
+## False in dimensions under a rock ceiling (Emberdeep): no sky light at all.
+var has_sky := true
 
 var _mutex := Mutex.new()
 var _gen_results: Array = []
@@ -49,6 +52,12 @@ var _mesh_inflight := 0
 var _tasks: Array[int] = []
 var _below_id := 0
 var _shutting_down := false
+var _light_results: Array = []
+var _light_queue: Array[Vector2i] = []
+var _light_pending: Dictionary = {}
+var _relight: Dictionary = {}
+var _light_inflight := 0
+var _light_seq := 0
 
 
 func setup(p_seed: int, p_type: int, p_storage: WorldStorage, p_render_distance: int,
@@ -62,6 +71,8 @@ func setup(p_seed: int, p_type: int, p_storage: WorldStorage, p_render_distance:
 	storage = p_storage
 	render_distance = clampi(p_render_distance, 2, 32)
 	_below_id = BlockRegistry.id_of("bedrock")
+	has_sky = dimension != "emberdeep"
+	LightEngine.init_tables()
 	mat_opaque = _make_material("res://shaders/voxel_opaque.gdshader")
 	mat_cutout = _make_material("res://shaders/voxel_cutout.gdshader")
 	mat_water = _make_material("res://shaders/voxel_water.gdshader")
@@ -74,6 +85,27 @@ func _make_material(shader_path: String) -> ShaderMaterial:
 	m.shader = load(shader_path)
 	m.set_shader_parameter("block_tex", BlockRegistry.texture_array)
 	return m
+
+
+## Daylight 0 (night) .. 1 (noon) and the darkest the world may get; the
+## terrain shaders mix sky light, block light and these.
+func set_daylight(daylight: float, min_light: float) -> void:
+	for m in [mat_opaque, mat_cutout, mat_water, mat_lava]:
+		m.set_shader_parameter("daylight", daylight)
+		m.set_shader_parameter("min_light", min_light)
+
+
+## Sky colours mirrored by the water.
+func set_sky_colors(top: Color, horizon: Color) -> void:
+	mat_water.set_shader_parameter("sky_top", top)
+	mat_water.set_shader_parameter("sky_horizon", horizon)
+
+
+## Graphics preset knobs for the terrain shaders.
+func set_shader_quality(wind: float, waves: float) -> void:
+	for m in [mat_opaque, mat_cutout, mat_water, mat_lava]:
+		m.set_shader_parameter("wind_strength", wind)
+	mat_water.set_shader_parameter("wave_quality", waves)
 
 
 ## Pushes fog settings to every terrain material.
@@ -103,6 +135,8 @@ func tick() -> void:
 	_collect_finished_tasks()
 	_dispatch_gen()
 	_apply_gen_results()
+	_dispatch_light()
+	_apply_light_results()
 	_dispatch_mesh()
 	_apply_mesh_results()
 
@@ -114,7 +148,9 @@ func update_streaming(pos: Vector3) -> void:
 	if c == center:
 		return
 	center = c
-	var load_r := render_distance + 1
+	# Meshing needs the 3x3 neighbours lit, and lighting needs their 3x3
+	# neighbours generated: load two columns past the render distance.
+	var load_r := render_distance + 2
 	var lim := (load_r + 0.5) * (load_r + 0.5)
 	var wanted: Array[Vector2i] = []
 	for dz in range(-load_r, load_r + 1):
@@ -132,6 +168,7 @@ func update_streaming(pos: Vector3) -> void:
 		if (cc - c).length_squared() > unload_lim:
 			_unload(cc)
 	for cc in columns.keys():
+		_try_request_light(cc)
 		_try_request_mesh(cc)
 	_mesh_queue_dirty = true
 
@@ -177,8 +214,10 @@ func _gen_task(cc: Vector2i) -> void:
 		bios = res[1]
 	var stats := ChunkColumn.compute_stats(blocks)
 	var unsettled := FluidSim.find_unsettled(blocks)
+	var hm := LightEngine.heightmap_fast(blocks, stats.slice(0, VC.SECTION_COUNT), has_sky)
+	var emits := LightEngine.find_emitters(blocks, stats.slice(0, VC.SECTION_COUNT))
 	_mutex.lock()
-	_gen_results.append([cc, blocks, stats, bios, unsettled])
+	_gen_results.append([cc, blocks, stats, bios, unsettled, hm, emits])
 	_mutex.unlock()
 
 
@@ -194,7 +233,9 @@ func _apply_gen_results() -> void:
 		if col == null:
 			continue
 		col.set_data(r[1], r[2], r[3])
-		var unload_r := render_distance + 1 + UNLOAD_MARGIN + 0.5
+		col.heightmap = r[5]
+		col.emitters = r[6]
+		var unload_r := render_distance + 2 + UNLOAD_MARGIN + 0.5
 		if (cc - center).length_squared() > unload_r * unload_r:
 			columns.erase(cc)
 			continue
@@ -210,7 +251,169 @@ func _apply_gen_results() -> void:
 				fluids.schedule(lp, FluidSim.delay_for(raw & 0xFFFF) + (i % 7))
 		for dz in range(-1, 2):
 			for dx in range(-1, 2):
-				_try_request_mesh(cc + Vector2i(dx, dz))
+				_try_request_light(cc + Vector2i(dx, dz))
+
+
+# ---------------------------------------------------------------- lighting
+
+func _try_request_light(cc: Vector2i) -> void:
+	var col: ChunkColumn = columns.get(cc)
+	if col == null or col.lit or col.state != ChunkColumn.State.READY or _light_pending.has(cc):
+		return
+	var r := render_distance + 1.5
+	if (cc - center).length_squared() > r * r or not _neighbours_ready(cc):
+		return
+	_light_pending[cc] = true
+	_light_queue.append(cc)
+
+
+## Re-lights the columns an edit at (x, y, z) can reach (light spreads 15).
+func _queue_relight(x: int, z: int) -> void:
+	var cx := x >> 4
+	var cz := z >> 4
+	var lx := x & 15
+	var lz := z & 15
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var ex := 0 if dx == 0 else (lx + 1 if dx < 0 else 16 - lx)
+			var ez := 0 if dz == 0 else (lz + 1 if dz < 0 else 16 - lz)
+			if ex + ez > 15:
+				continue
+			var cc := Vector2i(cx + dx, cz + dz)
+			var col: ChunkColumn = columns.get(cc)
+			if col != null and col.lit:
+				_relight[cc] = true
+
+
+func _dispatch_light() -> void:
+	# Edits first: they re-light already visible columns.
+	if not _relight.is_empty():
+		for cc: Vector2i in _relight.keys():
+			var col: ChunkColumn = columns.get(cc)
+			if col == null or not col.lit:
+				_relight.erase(cc)
+				continue
+			if col.light_inflight:
+				continue  # picked up again when the running job finishes
+			if _start_light(cc):
+				_relight.erase(cc)
+	if _light_queue.is_empty():
+		return
+	if _light_queue.size() > 1:
+		var c := center
+		_light_queue.sort_custom(func(a: Vector2i, b: Vector2i): return (a - c).length_squared() < (b - c).length_squared())
+	while _light_inflight < MAX_LIGHT_TASKS and not _light_queue.is_empty():
+		var cc: Vector2i = _light_queue.pop_front()
+		_light_pending.erase(cc)
+		var col: ChunkColumn = columns.get(cc)
+		if col == null or col.lit or col.light_inflight:
+			continue
+		_start_light(cc)
+
+
+func _start_light(cc: Vector2i) -> bool:
+	var col: ChunkColumn = columns.get(cc)
+	var cols := []
+	var hms := []
+	var emits := []
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var n: ChunkColumn = columns.get(cc + Vector2i(dx, dz))
+			if n == null or n.state != ChunkColumn.State.READY:
+				return false
+			cols.append(n.blocks)
+			hms.append(n.heightmap.duplicate())
+			emits.append(n.emitters.duplicate())
+	_light_seq += 1
+	col.light_version = _light_seq
+	col.light_inflight = true
+	_light_inflight += 1
+	_tasks.append(WorkerThreadPool.add_task(_light_task.bind(cc, _light_seq, cols, hms, emits), false, "chunk light"))
+	return true
+
+
+func _light_task(cc: Vector2i, version: int, cols: Array, hms: Array, emits: Array) -> void:
+	var res := LightEngine.compute(cols, hms, emits)
+	_mutex.lock()
+	_light_results.append([cc, version, res[0], res[1], hms[4]])
+	_mutex.unlock()
+
+
+func _apply_light_results() -> void:
+	_mutex.lock()
+	var results := _light_results
+	_light_results = []
+	_mutex.unlock()
+	for r in results:
+		_light_inflight -= 1
+		var cc: Vector2i = r[0]
+		var col: ChunkColumn = columns.get(cc)
+		if col == null or col.light_version != r[1]:
+			continue
+		col.light_inflight = false
+		var was_lit := col.lit
+		var old_sky := col.sky_light
+		var old_blk := col.block_light
+		var old_hm := col.light_hm
+		col.light_hm = r[4]
+		col.sky_light = r[2]
+		col.block_light = r[3]
+		col.lit = true
+		if not was_lit:
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					_try_request_mesh(cc + Vector2i(dx, dz))
+		else:
+			_remesh_light_changes(col, old_sky, old_blk, old_hm)
+
+
+## Remeshes the sections whose light changed after a re-light.
+func _remesh_light_changes(col: ChunkColumn, old_sky: PackedByteArray, old_blk: PackedByteArray, old_hm: PackedInt32Array) -> void:
+	if not col.mesh_requested:
+		return
+	var changed := PackedByteArray()
+	changed.resize(VC.SECTION_COUNT)
+	if old_hm != col.light_hm:
+		for i in 256:
+			var a := old_hm[i] if i < old_hm.size() else -1
+			var b := col.light_hm[i]
+			if a != b:
+				for s in range(clampi(mini(a, b) - 1, 0, 255) >> 4, (clampi(maxi(a, b) + 1, 0, 255) >> 4) + 1):
+					changed[s] = 1
+	for s in VC.SECTION_COUNT:
+		if changed[s] == 1:
+			continue
+		var a0 := s * VC.SECTION_VOLUME
+		var a1 := a0 + VC.SECTION_VOLUME
+		if old_sky.size() != col.sky_light.size() or old_sky.slice(a0, a1) != col.sky_light.slice(a0, a1) \
+				or old_blk.slice(a0, a1) != col.block_light.slice(a0, a1):
+			changed[s] = 1
+	for s in VC.SECTION_COUNT:
+		if changed[s] == 0:
+			continue
+		for ss in range(maxi(s - 1, 0), mini(s + 2, VC.SECTION_COUNT)):
+			var key := Vector3i(col.coord.x, ss, col.coord.y)
+			if not _urgent_pending.has(key):
+				_urgent_pending[key] = true
+				_mesh_urgent.append(key)
+
+
+## Light at a world cell: Vector2i(sky, block), each 0..15. Unloaded or
+## unlit cells report full sky light.
+func light_at(x: int, y: int, z: int) -> Vector2i:
+	var col: ChunkColumn = columns.get(Vector2i(x >> 4, z >> 4))
+	if col == null or not col.lit:
+		return Vector2i(15, 0)
+	return LightEngine.sample(col.sky_light, col.block_light, col.light_hm, x & 15, y, z & 15)
+
+
+func _neighbours_lit(cc: Vector2i) -> bool:
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var n: ChunkColumn = columns.get(cc + Vector2i(dx, dz))
+			if n == null or n.state != ChunkColumn.State.READY or not n.lit:
+				return false
+	return true
 
 
 func _neighbours_ready(cc: Vector2i) -> bool:
@@ -226,7 +429,7 @@ func _try_request_mesh(cc: Vector2i) -> void:
 	var col: ChunkColumn = columns.get(cc)
 	if col == null or col.mesh_requested or col.state != ChunkColumn.State.READY:
 		return
-	if not _in_render_range(cc) or not _neighbours_ready(cc):
+	if not _in_render_range(cc) or not _neighbours_lit(cc):
 		return
 	col.mesh_requested = true
 	for s in VC.SECTION_COUNT:
@@ -293,28 +496,34 @@ func _start_mesh(key: Vector3i) -> void:
 		return
 	var cols := []
 	var bios := []
+	var skies := []
+	var blks := []
+	var hms := []
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
 			var n: ChunkColumn = columns.get(cc + Vector2i(dx, dz))
-			if n == null or n.state != ChunkColumn.State.READY:
+			if n == null or n.state != ChunkColumn.State.READY or not n.lit:
 				# Neighbour went away; retried when it is loaded again.
 				col.mesh_requested = false
 				return
 			cols.append(n.blocks)
 			bios.append(n.biomes)
+			skies.append(n.sky_light)
+			blks.append(n.block_light)
+			hms.append(n.light_hm)
 	if col.biomes.is_empty():
 		bios = []
 	col.sec_version[s] += 1
 	_mesh_inflight += 1
-	_tasks.append(WorkerThreadPool.add_task(_mesh_task.bind(key, col.sec_version[s], cols, bios), false, "chunk mesh"))
+	_tasks.append(WorkerThreadPool.add_task(_mesh_task.bind(key, col.sec_version[s], cols, bios, [skies, blks, hms]), false, "chunk mesh"))
 
 
-func _mesh_task(key: Vector3i, version: int, cols: Array, bios: Array) -> void:
-	var padded := ChunkMesher.build_padded(cols, key.y, _below_id)
+func _mesh_task(key: Vector3i, version: int, cols: Array, bios: Array, light: Array = []) -> void:
+	var padded := ChunkMesher.build_padded(cols, key.y, _below_id, light)
 	var pbio := PackedByteArray()
 	if bios.size() == 9:
 		pbio = ChunkMesher.build_padded_biomes(bios)
-	var arrays := ChunkMesher.build(padded[0], padded[1], pbio)
+	var arrays := ChunkMesher.build(padded[0], padded[1], pbio, padded[2])
 	_mutex.lock()
 	_mesh_results.append([key, version, arrays])
 	_mutex.unlock()
@@ -452,6 +661,7 @@ func set_raw(x: int, y: int, z: int, raw: int) -> bool:
 	if old_raw == raw:
 		return false
 	_mark_dirty_around(x, y, z)
+	_update_light_sources(col, x, y, z, old_raw & 0xFFFF, raw & 0xFFFF)
 	var p := Vector3i(x, y, z)
 	if fluids != null:
 		fluids.notify_changed(p)
@@ -460,6 +670,42 @@ func set_raw(x: int, y: int, z: int, raw: int) -> bool:
 	if old != id:
 		block_changed.emit(p, old, id)
 	return true
+
+
+## Keeps the height map and emitter list in step with an edit and queues a
+## re-light when the edit can change light (opacity or glow changed).
+func _update_light_sources(col: ChunkColumn, x: int, y: int, z: int, old: int, id: int) -> void:
+	if old == id:
+		return
+	var pt := LightEngine.pass_tbl
+	var et := LightEngine.emit_tbl
+	var opaque := BlockRegistry.opaque_tbl
+	if pt[old] == pt[id] and et[old] == et[id] and opaque[old] == opaque[id]:
+		return
+	var lx := x & 15
+	var lz := z & 15
+	if col.heightmap.size() == 256:
+		LightEngine.update_height(col.heightmap, col.blocks, lx, lz, y)
+	var i := lx | (lz << 4) | (y << 8)
+	if et[old] > 0:
+		var at := col.emitters.find(i)
+		if at >= 0:
+			col.emitters.remove_at(at)
+	if et[id] > 0 and col.emitters.find(i) < 0:
+		col.emitters.append(i)
+	if pt[id] == 1:
+		# A hole next to lava exposes it: count it as a light source.
+		for d: Vector3i in VC.FACE_NORMALS:
+			var nx := x + d.x
+			var ny := y + d.y
+			var nz := z + d.z
+			var nid := get_block(nx, ny, nz)
+			if nid > 0 and et[nid] > 0 and pt[nid] == 0 and BlockRegistry.render_tbl[nid] == BlockDef.Render.LIQUID:
+				var ncol := get_column(Vector2i(nx >> 4, nz >> 4))
+				var ni := (nx & 15) | ((nz & 15) << 4) | (ny << 8)
+				if ncol != null and ncol.emitters.find(ni) < 0:
+					ncol.emitters.append(ni)
+	_queue_relight(x, z)
 
 
 func _mark_dirty_around(x: int, y: int, z: int) -> void:
@@ -524,6 +770,7 @@ func debug_stats() -> Dictionary:
 		"meshes": meshes,
 		"gen_queue": _gen_queue.size(),
 		"mesh_queue": _mesh_queue.size(),
+		"light_queue": _light_queue.size(),
 		"tasks": _tasks.size(),
 	}
 
@@ -531,4 +778,5 @@ func debug_stats() -> Dictionary:
 ## True when everything within render distance is generated and meshed.
 func is_idle() -> bool:
 	return _gen_queue.is_empty() and _mesh_queue.is_empty() and _mesh_urgent.is_empty() \
-			and _gen_inflight == 0 and _mesh_inflight == 0
+			and _gen_inflight == 0 and _mesh_inflight == 0 \
+			and _light_queue.is_empty() and _relight.is_empty() and _light_inflight == 0

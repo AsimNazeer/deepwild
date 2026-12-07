@@ -230,7 +230,88 @@ func _run_phase4() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 5 screens (lighting, water, night): -- --dw-demo=<dir> --dw-phase5
+func _run_phase5() -> void:
+	WorldStorage.delete_world("P5_World")
+	var folder := WorldStorage.create_world("P5 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 5)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	g.time_frozen = true
+	g.time_of_day = 0.42
+	p.frozen = true
+	p.pitch = -0.15
+	await _wait(1.5)
+	await _shot("p5_day")
+	g.time_of_day = 0.255
+	await _wait(1.0)
+	await _shot("p5_sunrise")
+	# A pool in front of the player for the water shot.
+	var o := Vector3i(floori(p.body.position.x), floori(p.body.position.y) - 1, floori(p.body.position.z))
+	var water := BlockRegistry.id_of("water")
+	var stone := BlockRegistry.id_of("stone")
+	for x in range(-6, 7):
+		for z in range(-14, -3):
+			for y in range(-2, 5):
+				w.set_block(o.x + x, o.y + y, o.z + z, 0)
+			w.set_block(o.x + x, o.y - 3, o.z + z, stone)
+			w.set_block(o.x + x, o.y - 2, o.z + z, water)
+			w.set_block(o.x + x, o.y - 1, o.z + z, water)
+	g.time_of_day = 0.4
+	p.yaw = 0.0
+	p.pitch = -0.25
+	await _wait(2.5)
+	await _shot("p5_water")
+	# Night with torches around the pool.
+	var torch := BlockRegistry.id_of("torch")
+	for t in [Vector3i(-7, 0, -4), Vector3i(7, 0, -4), Vector3i(-7, 0, -10), Vector3i(7, 0, -10), Vector3i(0, 0, -2)]:
+		var tp: Vector3i = o + t
+		w.set_block(tp.x, tp.y - 1, tp.z, stone)
+		w.set_block(tp.x, tp.y, tp.z, torch)
+	g.time_of_day = 0.02
+	await _wait(0.2)
+	_check(await _wait_ready(60.0), "torches lit")
+	_check(w.light_at(o.x, o.y, o.z - 2).y >= 13, "a torch lights the ground beside it (%d)" % w.light_at(o.x, o.y, o.z - 2).y)
+	await _wait(1.0)
+	await _shot("p5_night_torches")
+	# Underground room: dark, then a sky shaft and torches.
+	var c := Vector3i(o.x + 30, 0, o.z)
+	var top := w.surface_y(c.x, c.z)
+	c.y = top - 24
+	for x in range(-6, 7):
+		for z in range(-6, 7):
+			for y in range(-1, 6):
+				var edge := absi(x) == 6 or absi(z) == 6 or y == -1 or y == 5
+				w.set_block(c.x + x, c.y + y, c.z + z, stone if edge else 0)
+	g.time_of_day = 0.42
+	p.spawn_at(Vector3(c.x + 0.5, c.y, c.z + 4.5))
+	p.yaw = 0.0
+	p.pitch = -0.2
+	_check(await _wait_ready(60.0), "room lit")
+	_check(w.light_at(c.x, c.y + 1, c.z) == Vector2i(0, 0), "a sealed room is dark")
+	await _wait(1.0)
+	await _shot("p5_cave_dark")
+	for y in range(c.y + 5, top + 2):
+		for x in range(-5, -3):
+			for z in range(-5, -3):
+				w.set_block(c.x + x, y, c.z + z, 0)
+	w.set_block(c.x + 3, c.y, c.z - 3, torch)
+	w.set_block(c.x - 2, c.y, c.z + 1, torch)
+	_check(await _wait_ready(60.0), "room re-lit")
+	_check(w.light_at(c.x - 4, c.y + 1, c.z - 4).x >= 13, "sunlight pours down the shaft (%d)" % w.light_at(c.x - 4, c.y + 1, c.z - 4).x)
+	await _wait(1.0)
+	await _shot("p5_cave_lit")
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 func _run() -> void:
+	if "--dw-phase5" in OS.get_cmdline_user_args():
+		await _run_phase5()
+		return
 	if "--dw-phase4" in OS.get_cmdline_user_args():
 		await _run_phase4()
 		return

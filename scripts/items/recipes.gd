@@ -79,6 +79,8 @@ static func init() -> void:
 	shaped("furnace", 1, ["CCC", "C C", "CCC"], {"C": "#cobble"})
 	shaped("chest", 1, ["PPP", "P P", "PPP"], {"P": "#planks"})
 	shapeless_recipe("rift_striker", 1, ["iron_ingot", "coal"])
+	shaped("torch", 4, ["C", "S"], {"C": "coal", "S": "stick"})
+	shaped("torch", 4, ["C", "S"], {"C": "charcoal", "S": "stick"})
 	shaped("bucket", 1, ["I I", " I "], {"I": "iron_ingot"})
 	# Building blocks.
 	shaped("stone_bricks", 4, ["SS", "SS"], {"S": "stone"})

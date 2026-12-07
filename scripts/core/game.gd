@@ -200,7 +200,7 @@ func travel_to(dim: String) -> void:
 
 
 func _fill_creative_hotbar() -> void:
-	var keys := ["grass", "dirt", "stone", "cobblestone", "oak_planks", "oak_log", "glass", "bricks", "glowstone_lamp"]
+	var keys := ["grass", "dirt", "stone", "cobblestone", "oak_planks", "oak_log", "glass", "torch", "glowstone_lamp"]
 	for i in keys.size():
 		player.inventory.set_slot(i, ItemStack.new(keys[i], 64))
 
@@ -274,6 +274,17 @@ func _update_daylight() -> void:
 	if world != null:
 		var rd := float(world.render_distance) * 16.0
 		world.set_fog(sky_mat.sky_horizon_color, rd * fog_near, rd * 1.0)
+		# Emberdeep has no sky light at all, so its rock needs a floor.
+		var min_light := 0.0
+		var daylight := day
+		if dimension == "emberdeep":
+			min_light = 0.5
+			daylight = 0.0
+		elif dimension == "hollow_reach":
+			min_light = 0.12
+			daylight = 0.2
+		world.set_daylight(daylight, min_light)
+		world.set_sky_colors(sky_mat.sky_top_color, sky_mat.sky_horizon_color)
 
 
 func _process(delta: float) -> void:

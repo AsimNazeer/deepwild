@@ -810,6 +810,11 @@
    "base": "#7a3cd8",
    "second": "#e0c8ff",
    "var": 0.1
+  },
+  "torch": {
+   "pattern": "torch",
+   "base": "#8a6234",
+   "second": "#ffcf4a"
   }
  },
  "blocks": [
@@ -1824,6 +1829,17 @@
    "item": false,
    "light": 11,
    "sound": "glass"
+  },
+  {
+   "key": "torch",
+   "name": "Torch",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "light": 14,
+   "sound": "wood",
+   "replaceable": false
   }
  ]
 }

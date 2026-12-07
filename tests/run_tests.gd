@@ -39,6 +39,7 @@ func _run_all() -> void:
 		"test_dimension_gens", "test_dimension_world", "test_touch_controls", "test_springs_and_flow_flag",
 		"test_recipes", "test_tools_and_tiers", "test_furnace", "test_hunger", "test_armor", "test_phase4_player", "test_crafting_screen",
 		"test_chests", "test_rifts", "test_mob_saving",
+		"test_light_engine", "test_light_mesher", "test_light_in_world",
 	]
 	for t in tests:
 		_current = t
@@ -1504,7 +1505,7 @@ func test_springs_and_flow_flag() -> void:
 	var arr: Array = ChunkMesher.build(pd, pl, PackedByteArray())
 	var water_surf: Array = arr[2]
 	var uv2: PackedVector2Array = water_surf[Mesh.ARRAY_TEX_UV2] if water_surf.size() > Mesh.ARRAY_TEX_UV2 and water_surf[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
-	check(uv2.size() > 0 and uv2[0].y == 1.0, "flowing water faces carry the flow flag")
+	check(uv2.size() > 0 and uv2[0].y >= 2.0, "flowing water faces carry the flow flag")
 
 
 # ------------------------------------------------------------------ Phase 4
@@ -1941,3 +1942,160 @@ func test_mob_saving() -> void:
 	sp._on_column_loaded(cc)
 	check(not sp.stash.has(cc), "it comes back when the area loads")
 	_free_arena(a)
+
+
+# ------------------------------------------------------------------ Phase 5
+
+## Nine solid stone columns up to y = 60 for light tests.
+func _light_region() -> Array:
+	var stone := BlockRegistry.id_of("stone")
+	var cols := []
+	for ci in 9:
+		var b := PackedInt32Array()
+		b.resize(VC.COLUMN_VOLUME)
+		for i in 61 * 256:
+			b[i] = stone
+		cols.append(b)
+	return cols
+
+
+func _light_run(cols: Array) -> Array:
+	var hms := []
+	var ems := []
+	for c: PackedInt32Array in cols:
+		hms.append(LightEngine.heightmap(c))
+		ems.append(LightEngine.find_emitters(c))
+	return LightEngine.compute(cols, hms, ems) + [hms[4]]
+
+
+func test_light_engine() -> void:
+	LightEngine.init_tables()
+	var cols := _light_region()
+	var centre: PackedInt32Array = cols[4]
+	# A sealed pocket at y 50..52 and a shaft at (2, z 8) open to the sky.
+	for x in range(2, 14):
+		for y in range(50, 53):
+			centre[VC.index(x, y, 8)] = 0
+	for y in range(50, 61):
+		centre[VC.index(2, y, 8)] = 0
+	cols[4] = centre
+	var r := _light_run(cols)
+	var sky: PackedByteArray = r[0]
+	var blk: PackedByteArray = r[1]
+	var hm: PackedInt32Array = r[2]
+	check(hm[2 | (8 << 4)] == 49 and hm[5 | (8 << 4)] == 60, "height map follows the shaft (%d, %d)" % [hm[2 | (8 << 4)], hm[5 | (8 << 4)]])
+	var s := func(x: int, y: int, z: int) -> int: return LightEngine.sample(sky, blk, hm, x, y, z).x
+	check(s.call(2, 51, 8) == 15, "the shaft is open sky")
+	check(s.call(3, 51, 8) == 14 and s.call(5, 51, 8) == 12, "sky light fades into the tunnel (%d, %d)" % [s.call(3, 51, 8), s.call(5, 51, 8)])
+	check(s.call(13, 51, 8) == 4, "far end of the tunnel is dim (%d)" % s.call(13, 51, 8))
+	check(s.call(5, 30, 5) == 0, "solid rock is dark")
+	check(s.call(5, 70, 5) == 15, "open air is fully lit")
+	# A glow lamp in a sealed pocket lights it.
+	cols = _light_region()
+	centre = cols[4]
+	for x in range(4, 12):
+		for y in range(20, 23):
+			centre[VC.index(x, y, 4)] = 0
+	centre[VC.index(4, 21, 4)] = BlockRegistry.id_of("glowstone_lamp")
+	cols[4] = centre
+	r = _light_run(cols)
+	sky = r[0]
+	blk = r[1]
+	hm = r[2]
+	var b := func(x: int, y: int, z: int) -> int: return LightEngine.sample(sky, blk, hm, x, y, z).y
+	check(b.call(5, 21, 4) == 14 and b.call(8, 21, 4) == 11, "block light fades from the lamp (%d, %d)" % [b.call(5, 21, 4), b.call(8, 21, 4)])
+	check(LightEngine.sample(sky, blk, hm, 8, 21, 4).x == 0, "the pocket gets no sky light")
+	check(b.call(8, 30, 4) == 0, "light does not pass through rock")
+	# A lamp in the west neighbour lights the centre column through a gap.
+	cols = _light_region()
+	var west: PackedInt32Array = cols[3]
+	centre = cols[4]
+	for x in range(12, 16):
+		west[VC.index(x, 30, 3)] = 0
+	west[VC.index(12, 30, 3)] = BlockRegistry.id_of("glowstone_lamp")
+	for x in range(0, 4):
+		centre[VC.index(x, 30, 3)] = 0
+	cols[3] = west
+	cols[4] = centre
+	r = _light_run(cols)
+	check(LightEngine.sample(r[0], r[1], r[2], 0, 30, 3).y == 11, "light crosses column borders (%d)" % LightEngine.sample(r[0], r[1], r[2], 0, 30, 3).y)
+	# Height map edits.
+	var hm2 := LightEngine.heightmap(centre)
+	centre[VC.index(1, 90, 1)] = BlockRegistry.id_of("stone")
+	LightEngine.update_height(hm2, centre, 1, 1, 90)
+	check(hm2[1 | 16] == 90, "placing a block raises the height map")
+	centre[VC.index(1, 90, 1)] = 0
+	LightEngine.update_height(hm2, centre, 1, 1, 90)
+	check(hm2[1 | 16] == 60, "removing it lowers it again")
+	var t0 := Time.get_ticks_usec()
+	_light_run(_light_region())
+	print("      light one column: %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+
+
+func test_light_mesher() -> void:
+	# One stone block in a dark padded section with one lit cell above it.
+	var P := ChunkMesher.P
+	var pd := PackedInt32Array()
+	pd.resize(P * P * P)
+	var plt := PackedByteArray()
+	plt.resize(P * P * P)
+	var pi := 9 * P * P + 9 * P + 9
+	pd[pi] = BlockRegistry.id_of("stone")
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			plt[pi + P * P + dz * P + dx] = 0x0E  # above: no sky, block light 14
+	var arr: Array = ChunkMesher.build(pd, PackedByteArray(), PackedByteArray(), plt)
+	var op: Array = arr[0]
+	check(op.size() > 0, "lit block meshed")
+	var cols: PackedColorArray = op[Mesh.ARRAY_COLOR]
+	var uv2: PackedVector2Array = op[Mesh.ARRAY_TEX_UV2]
+	var normals: PackedVector3Array = op[Mesh.ARRAY_NORMAL]
+	var top_blk := 0.0
+	var side_sky := 1.0
+	for i in normals.size():
+		if normals[i].y > 0.5:
+			top_blk = maxf(top_blk, uv2[i].y)
+		else:
+			side_sky = minf(side_sky, cols[i].a)
+	check(absf(top_blk - 14.0 / 15.0) < 0.01, "top face carries block light (%.2f)" % top_blk)
+	check(side_sky == 0.0, "dark sides carry no sky light")
+	# Without light data everything is fully sky lit.
+	arr = ChunkMesher.build(pd)
+	cols = arr[0][Mesh.ARRAY_COLOR]
+	check(cols[0].a == 1.0, "unlit meshes default to daylight")
+
+
+func test_light_in_world() -> void:
+	var w := _make_world(4242, 2)
+	w.focus_position = Vector3(8, 80, 8)
+	check(_pump(w), "lit world streams")
+	var col := w.get_column(Vector2i(0, 0))
+	check(col != null and col.lit and col.sky_light.size() == VC.COLUMN_VOLUME, "columns get lit")
+	var y := w.surface_y(8, 8)
+	check(w.light_at(8, y + 2, 8).x == 15, "surface is in daylight")
+	check(w.light_at(8, 3, 8).x == 0, "deep rock is dark")
+	# Dig a sealed room deep down and light it with a lamp.
+	var stone := BlockRegistry.id_of("stone")
+	for x in range(2, 9):
+		for yy in range(10, 14):
+			for z in range(2, 9):
+				var edge := x == 2 or x == 8 or z == 2 or z == 8 or yy == 10 or yy == 13
+				w.set_block(x, yy, z, stone if edge else 0)
+	_pump(w, 10000)
+	check(w.light_at(5, 11, 5) == Vector2i(0, 0), "a sealed room is pitch dark")
+	w.set_block(3, 11, 3, BlockRegistry.id_of("glowstone_lamp"))
+	_pump(w, 10000)
+	check(w.light_at(4, 11, 3).y == 14, "a lamp lights the room (%d)" % w.light_at(4, 11, 3).y)
+	w.set_block(3, 11, 3, 0)
+	_pump(w, 10000)
+	check(w.light_at(4, 11, 3).y == 0, "removing it makes the room dark again")
+	# Roof over the open sky: a block high above casts sky shade below it.
+	var yy2 := w.surface_y(12, 12)
+	for x in range(10, 15):
+		for z in range(10, 15):
+			w.set_block(x, yy2 + 4, z, stone)
+	_pump(w, 10000)
+	var under := w.light_at(12, yy2 + 1, 12).x
+	check(under < 15 and under >= 10, "a roof shades the ground under it (%d)" % under)
+	w.queue_free()
+	w.wait_all_tasks()

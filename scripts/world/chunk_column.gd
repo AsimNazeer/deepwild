@@ -17,6 +17,17 @@ var mesh_requested := false
 var modified := false
 ## Biome id per (x, z): index x | z << 4. Empty for pre-biome worlds.
 var biomes := PackedByteArray()
+## Lighting (Phase 5). `heightmap` = highest opaque y per (x, z); sky light
+## is 15 above it. `sky_light` / `block_light` are 65536 bytes once lit.
+var heightmap := PackedInt32Array()
+## The height map the current light arrays were computed with.
+var light_hm := PackedInt32Array()
+var emitters := PackedInt32Array()
+var sky_light := PackedByteArray()
+var block_light := PackedByteArray()
+var lit := false
+var light_version := 0
+var light_inflight := false
 
 
 func _init(c: Vector2i) -> void:

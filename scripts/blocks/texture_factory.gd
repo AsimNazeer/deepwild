@@ -113,6 +113,16 @@ static func make(tex_name: String, spec: Dictionary) -> Image:
 		"flower":
 			_clear(img)
 			_flower(img, rng, base, second)
+		"torch":
+			# A short stick with a bright flame on top (cross render).
+			_clear(img)
+			for y in range(7, SIZE):
+				img.set_pixel(7, y, _shade(base, 1.0 + rng.randf_range(-v, v)))
+				img.set_pixel(8, y, _shade(base, 0.8))
+			var flame := [[7, 2, "fff4c0"], [8, 2, "ffe08a"], [6, 3, "ffb347"], [7, 3, "fff4c0"], [8, 3, "fff4c0"], [9, 3, "ffb347"],
+					[6, 4, "ff9a2e"], [7, 4, "ffe08a"], [8, 4, "ffe08a"], [9, 4, "ff9a2e"], [7, 5, "ff9a2e"], [8, 5, "ffb347"], [7, 6, "4a3018"], [8, 6, "4a3018"]]
+			for f in flame:
+				img.set_pixel(f[0], f[1], Color(f[2]))
 		"mushroom_plant":
 			_clear(img)
 			_mushroom_plant(img, base, second)

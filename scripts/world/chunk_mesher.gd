@@ -12,6 +12,10 @@ extends RefCounted
 ## * Liquids: the top layer is lowered according to its flow level.
 ## * Plants (CROSS render) are two diagonal quads.
 ## * Four surfaces: 0 opaque, 1 cutout (leaves/glass/plants), 2 water, 3 lava.
+## * Lighting (Phase 5): every vertex gets smooth sky and block light, the
+##   average of the four open cells around that corner of the face. Sky light
+##   goes in COLOR.a, block light in UV2.y (liquids add 2.0 there when the
+##   liquid is moving). Faces only merge when their light is uniform.
 
 const P := 18      # padded edge (16 + 1 on each side)
 const P2 := 324    # P * P
@@ -21,6 +25,8 @@ const IDX_CW: Array[int] = [0, 1, 2, 0, 2, 3]
 const IDX_CW_FLIP: Array[int] = [0, 1, 3, 1, 2, 3]
 const IDX_CCW: Array[int] = [0, 2, 1, 0, 3, 2]
 const IDX_CCW_FLIP: Array[int] = [0, 3, 1, 1, 3, 2]
+## Packed corner light for "full daylight, no block light" (4 x sky 60).
+const LIGHT_FULL := 0x03C03C03C03C
 
 
 class Buf:
@@ -51,13 +57,19 @@ static func liquid_drop(level: int) -> float:
 
 
 ## Copies the section plus a 1-voxel border from the 3x3 column neighbourhood.
-## Returns [ids: PackedInt32Array 18^3, liquid_levels: PackedByteArray 18^3].
-## `cols[(dz + 1) * 3 + (dx + 1)]`.
-static func build_padded(cols: Array, section: int, below_id: int) -> Array:
+## Returns [ids: PackedInt32Array 18^3, liquid_levels: PackedByteArray 18^3,
+## light: PackedByteArray 18^3 (sky << 4 | block), empty without `light`].
+## `cols[(dz + 1) * 3 + (dx + 1)]`. `light` is [skies, blocks, heightmaps],
+## each an Array of 9 in the same order.
+static func build_padded(cols: Array, section: int, below_id: int, light: Array = []) -> Array:
 	var pd := PackedInt32Array()
 	pd.resize(P * P2)
 	var pl := PackedByteArray()
 	pl.resize(P * P2)
+	var plt := PackedByteArray()
+	var has_lt := light.size() == 3
+	if has_lt:
+		plt.resize(P * P2)
 	var render := BlockRegistry.render_tbl
 	var y0 := section * 16 - 1
 	for py in P:
@@ -68,6 +80,9 @@ static func build_padded(cols: Array, section: int, below_id: int) -> Array:
 				pd[base + i] = below_id
 			continue
 		if wy >= VC.WORLD_HEIGHT:
+			if has_lt:
+				for i in P2:
+					plt[base + i] = 0xF0
 			continue
 		var yoff := wy << 8
 		for pz in P:
@@ -90,7 +105,19 @@ static func build_padded(cols: Array, section: int, below_id: int) -> Array:
 				pd[row + px] = id
 				if v > 0xFFFF and render[id] == BlockDef.Render.LIQUID:
 					pl[row + px] = FluidSim.level_of(v)
-	return [pd, pl]
+				if has_lt:
+					var cx := 0 if px == 0 else (2 if px == 17 else 1)
+					var ci := row_c * 3 + cx
+					var li := ((px - 1) & 15) | (lz << 4)
+					var hm: PackedInt32Array = light[2][ci]
+					var sk: PackedByteArray = light[0][ci]
+					var bl: PackedByteArray = light[1][ci]
+					var s := 15
+					if wy <= hm[li]:
+						s = sk[li | yoff] if sk.size() == VC.COLUMN_VOLUME else 0
+					var b := bl[li | yoff] if bl.size() == VC.COLUMN_VOLUME else 0
+					plt[row + px] = (s << 4) | b
+	return [pd, pl, plt]
 
 
 ## Biome ids for the 18x18 padded column area. `bios` mirrors `cols`.
@@ -117,9 +144,55 @@ static func _tint(tint: int, biome: int) -> Color:
 	return BlockRegistry.ICON_TINT[tint]
 
 
+## Smooth light for the four corners of a face that looks into cell `q`.
+## Each corner is the average of up to four open cells (like the AO), as
+## sky * 4 (6 bits) | block * 4 (6 bits) << 6; corner k sits at bits 12k.
+static func _corner_light(plt: PackedByteArray, pd: PackedInt32Array, opaque: PackedByteArray, q: int, su: int, sv: int, glow: int) -> int:
+	var c := plt[q]
+	var cs := c >> 4
+	var cb := c & 15
+	var out := 0
+	var shift := 0
+	for k in 4:
+		var du := su if (k == 1 or k == 2) else -su
+		var dv := sv if k >= 2 else -sv
+		var s := cs
+		var b := cb
+		var n := 1
+		var o1 := opaque[pd[q + du]]
+		var o2 := opaque[pd[q + dv]]
+		if o1 == 0:
+			var l := plt[q + du]
+			s += l >> 4
+			b += l & 15
+			n += 1
+		if o2 == 0:
+			var l := plt[q + dv]
+			s += l >> 4
+			b += l & 15
+			n += 1
+		if (o1 == 0 or o2 == 0) and opaque[pd[q + du + dv]] == 0:
+			var l := plt[q + du + dv]
+			s += l >> 4
+			b += l & 15
+			n += 1
+		var s4 := (s * 4 + (n >> 1)) / n
+		var b4 := maxi((b * 4 + (n >> 1)) / n, glow * 4)
+		out |= (s4 | (b4 << 6)) << shift
+		shift += 12
+	return out
+
+
+## Uniform corner light from one packed cell value (sky << 4 | block).
+static func _flat_light(l: int, glow: int = 0) -> int:
+	var one := ((l >> 4) * 4) | (maxi(l & 15, glow) * 4 << 6)
+	return one | (one << 12) | (one << 24) | (one << 36)
+
+
 ## Returns one array-of-arrays per surface ([] when that surface is empty).
-## `pl` (liquid levels) and `pbio` (padded biomes) may be empty.
-static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(), pbio: PackedByteArray = PackedByteArray()) -> Array:
+## `pl` (liquid levels), `pbio` (padded biomes) and `plt` (padded light) may
+## be empty; without light every face is fully sky lit.
+static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(), pbio: PackedByteArray = PackedByteArray(), plt: PackedByteArray = PackedByteArray()) -> Array:
 	var bufs: Array[Buf] = [Buf.new(), Buf.new(), Buf.new(), Buf.new()]
 	var render := BlockRegistry.render_tbl
 	var opaque := BlockRegistry.opaque_tbl
@@ -129,8 +202,16 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 	var surf_tbl := BlockRegistry.surface_tbl
 	var has_pl := pl.size() == pd.size()
 	var has_bio := pbio.size() == P * P
-	var mask := PackedInt32Array()
+	var has_lt := plt.size() == pd.size()
+	var emit := LightEngine.emit_tbl
+	if emit.size() != render.size():
+		LightEngine.init_tables()
+		emit = LightEngine.emit_tbl
+	var sway := LightEngine.sway_tbl
+	var mask := PackedInt64Array()
 	mask.resize(256)
+	var lmask := PackedInt64Array()
+	lmask.resize(256)
 	var strides := [1, P2, P]
 	for face in 6:
 		var axis := face >> 1
@@ -158,6 +239,7 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 					var pi := row_base + u * su
 					var b := pd[pi]
 					var key := 0
+					var lk := LIGHT_FULL
 					if b != 0:
 						var r := render[b]
 						var nb := pd[pi + nofs]
@@ -175,6 +257,8 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 								key = (ftex[b * 6 + face] + 1) | (0xFF << 16) | (surf_tbl[b] << 24) | (top << 26) | (lvl << 27)
 								if has_pl and pl[pi] != 0:
 									key |= 1 << 30  # moving liquid: the shader animates the current
+								if has_lt:
+									lk = _flat_light(plt[pi + nofs], emit[b])
 						elif r != BlockDef.Render.CROSS and opaque[nb] == 0 and not (cull_self[b] == 1 and nb == b):
 							var q := pi + nofs
 							var s_um := opaque[pd[q - su]]
@@ -191,9 +275,14 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 								if has_bio:
 									bio = pbio[(pi % P2)]
 								key |= (tint_tbl[b] << 30) | ((bio + 1) << 32)
+							if sway[b] == 1:
+								key |= 1 << 48
+							if has_lt:
+								lk = _corner_light(plt, pd, opaque, q, su, sv, emit[b])
 						if key != 0:
 							any = true
 					mask[n] = key
+					lmask[n] = lk
 					n += 1
 			if not any:
 				continue
@@ -206,16 +295,18 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 						u += 1
 						continue
 					var aob := (key >> 16) & 0xFF
+					var lk := lmask[v * 16 + u]
 					var w := 1
 					var h := 1
-					if aob == 0xFF or aob == 0 or aob == 0x55 or aob == 0xAA:
-						while u + w < 16 and mask[v * 16 + u + w] == key:
+					var l_uniform := lk == (lk & 0xFFF) * 0x001001001001
+					if l_uniform and (aob == 0xFF or aob == 0 or aob == 0x55 or aob == 0xAA):
+						while u + w < 16 and mask[v * 16 + u + w] == key and lmask[v * 16 + u + w] == lk:
 							w += 1
 						var blocked := false
 						while v + h < 16 and not blocked:
 							var row := (v + h) * 16 + u
 							for k in w:
-								if mask[row + k] != key:
+								if mask[row + k] != key or lmask[row + k] != lk:
 									blocked = true
 									break
 							if not blocked:
@@ -239,20 +330,23 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 					if surf_i >= 2:
 						flow = float((key >> 30) & 1)
 						tt = 0
+					elif (key >> 48) & 1 == 1:
+						flow = 4.0  # leaves: UV2.y + 8 tells the shader to sway
 					if tt != 0:
 						tint = _tint(tt, ((key >> 32) & 0xFF) - 1) if has_bio else BlockRegistry.ICON_TINT[tt]
 					_emit(bufs[surf_i], axis, ua, va, sg, p, u, v, w, h,
-							(key & 0xFFFF) - 1, aob, normal, tint, top_drop, flow)
+							(key & 0xFFFF) - 1, aob, normal, tint, top_drop, flow, lk)
 					u += w
-	_emit_plants(pd, pbio, has_bio, bufs[1])
+	_emit_plants(pd, pbio, has_bio, bufs[1], plt if has_lt else PackedByteArray())
 	var out := []
 	for b in bufs:
 		out.append(b.to_arrays())
 	return out
 
 
-static func _emit_plants(pd: PackedInt32Array, pbio: PackedByteArray, has_bio: bool, buf: Buf) -> void:
+static func _emit_plants(pd: PackedInt32Array, pbio: PackedByteArray, has_bio: bool, buf: Buf, plt: PackedByteArray = PackedByteArray()) -> void:
 	var render := BlockRegistry.render_tbl
+	var has_lt := plt.size() == pd.size()
 	for y in 16:
 		for z in 16:
 			var row := (y + 1) * P2 + (z + 1) * P + 1
@@ -265,6 +359,13 @@ static func _emit_plants(pd: PackedInt32Array, pbio: PackedByteArray, has_bio: b
 				if tt != 0:
 					tint = _tint(tt, pbio[(z + 1) * P + x + 1]) if has_bio else BlockRegistry.ICON_TINT[tt]
 				var layer := float(BlockRegistry.face_tex[b * 6])
+				var sky := 1.0
+				var bl := 0.0
+				if has_lt:
+					var l := plt[row + x]
+					sky = (l >> 4) / 15.0
+					bl = maxf((l & 15) / 15.0, LightEngine.emit_tbl[b] / 15.0)
+				# Plants sway in the wind: UV2.y + 4 marks the top vertices.
 				var i := 0.12
 				var j := 0.88
 				for diag in 2:
@@ -281,8 +382,8 @@ static func _emit_plants(pd: PackedInt32Array, pbio: PackedByteArray, has_bio: b
 					buf.uvs.append(Vector2(0.001, 0.001))
 					for k in 4:
 						buf.normals.append(Vector3.UP)
-						buf.colors.append(tint)
-						buf.uv2s.append(Vector2(layer, 0.0))
+						buf.colors.append(Color(tint.r, tint.g, tint.b, sky))
+						buf.uv2s.append(Vector2(layer, bl + (4.0 if k >= 2 else 0.0)))
 					for k in IDX_CW:
 						buf.indices.append(base + k)
 
@@ -297,7 +398,7 @@ static func _uv(axis: int, sg: int, u: float, v: float) -> Vector2:
 
 static func _emit(buf: Buf, axis: int, ua: int, va: int, sg: int, plane: float,
 		u0: int, v0: int, w: int, h: int, layer: int, aob: int, normal: Vector3,
-		tint: Color, top_drop: float, flow: float = 0.0) -> void:
+		tint: Color, top_drop: float, flow: float = 0.0, lk: int = LIGHT_FULL) -> void:
 	var p0 := Vector3()
 	p0[axis] = plane
 	p0[ua] = u0
@@ -321,11 +422,14 @@ static func _emit(buf: Buf, axis: int, ua: int, va: int, sg: int, plane: float,
 	var a1 := (aob >> 2) & 3
 	var a2 := (aob >> 4) & 3
 	var a3 := (aob >> 6) & 3
+	var corner := 0
 	for a in [a0, a1, a2, a3]:
 		var c: float = AO_CURVE[a]
-		buf.colors.append(Color(tint.r * c, tint.g * c, tint.b * c, 1.0))
+		var l := (lk >> (corner * 12)) & 0xFFF
+		corner += 1
+		buf.colors.append(Color(tint.r * c, tint.g * c, tint.b * c, (l & 63) / 60.0))
 		buf.normals.append(normal)
-		buf.uv2s.append(Vector2(layer, flow))
+		buf.uv2s.append(Vector2(layer, (l >> 6) / 60.0 + flow * 2.0))
 	# Godot treats clockwise triangles as front faces. For corner order
 	# p0..p3, cross(p1-p0, p2-p0) points along (U x V); that is -A for the
 	# X and Y axes and +A for Z. Flip winding when it would face inward.
