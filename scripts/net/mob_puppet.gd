@@ -39,6 +39,9 @@ func _ready() -> void:
 	model.name = "Model"
 	add_child(model)
 	model.build(def)
+	var el := EntityLight.new()
+	el.name = "Light"
+	add_child(el)
 
 
 ## Host state: flags bit 0 dead, bit 1 burning, bits 2-3 hurt counter,
@@ -53,13 +56,18 @@ func push(pos: Vector3, yaw: float, p_pitch: float, flags: int) -> void:
 	pitch = p_pitch
 	burning = (flags & FLAG_BURNING) != 0
 	attack = float((flags >> 4) & 0xFF) / 255.0
-	fuse = float((flags >> 12) & 0xFF) / 255.0
+	var new_fuse := float((flags >> 12) & 0xFF) / 255.0
+	if fuse <= 0.0 and new_fuse > 0.0:
+		Sfx.play("fuse", pos + Vector3(0, 0.8, 0))
+	fuse = new_fuse
 	var seq := (flags >> 2) & 3
 	if _hurt_seq >= 0 and seq != _hurt_seq and model != null:
 		model.flash()
+		Sfx.play("mob_hurt", pos + Vector3(0, def.height * 0.6, 0), 0.0, clampf(1.9 / maxf(def.height, 0.5), 0.6, 1.8))
 	_hurt_seq = seq
 	if (flags & FLAG_DEAD) != 0 and not vitals.dead:
 		vitals.dead = true
+		Sfx.play("mob_death", pos + Vector3(0, def.height * 0.5, 0))
 		if model != null:
 			model.start_death()
 

@@ -88,6 +88,72 @@ static func ensure_actions() -> void:
 		InputMap.action_add_event(action, ev)
 
 
+## Actions the player may rebind in Settings > Controls, with labels.
+const REBINDABLE := [
+	["move_forward", "Forward"], ["move_back", "Back"], ["move_left", "Left"], ["move_right", "Right"],
+	["jump", "Jump / swim up"], ["sneak", "Sneak / fly down"], ["sprint", "Sprint"],
+	["attack", "Mine / attack"], ["use", "Use / place"], ["pick_block", "Pick block"],
+	["inventory", "Inventory"], ["drop_item", "Drop item"], ["eat", "Eat"], ["chat", "Chat"],
+	["toggle_debug", "Show FPS / info"],
+]
+
+
+## Replaces the keyboard/mouse keys of rebound actions (gamepad keeps its
+## buttons). `custom`: action -> [codes]; a code is a physical key code, or
+## a mouse button as -1 - button index.
+static func apply_custom(custom: Dictionary) -> void:
+	for action in custom:
+		if not InputMap.has_action(action):
+			continue
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventKey or ev is InputEventMouseButton:
+				InputMap.action_erase_event(action, ev)
+		for code in custom[action]:
+			InputMap.action_add_event(action, event_for(int(code)))
+
+
+static func event_for(code: int) -> InputEvent:
+	if code < 0:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = -1 - code
+		return mb
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	return ev
+
+
+## The code for a key or mouse event (see apply_custom), or 0.
+static func code_of(ev: InputEvent) -> int:
+	if ev is InputEventKey:
+		return int(ev.physical_keycode if ev.physical_keycode != 0 else ev.keycode)
+	if ev is InputEventMouseButton:
+		return -1 - int(ev.button_index)
+	return 0
+
+
+static func code_name(code: int) -> String:
+	if code < 0:
+		match -1 - code:
+			MOUSE_BUTTON_LEFT: return "Left mouse"
+			MOUSE_BUTTON_RIGHT: return "Right mouse"
+			MOUSE_BUTTON_MIDDLE: return "Middle mouse"
+			MOUSE_BUTTON_WHEEL_UP: return "Wheel up"
+			MOUSE_BUTTON_WHEEL_DOWN: return "Wheel down"
+		return "Mouse %d" % (-1 - code)
+	return OS.get_keycode_string(code)
+
+
+## Current keyboard/mouse codes of an action.
+static func codes(action: String) -> Array:
+	var out := []
+	if InputMap.has_action(action):
+		for ev in InputMap.action_get_events(action):
+			var c := code_of(ev)
+			if c != 0:
+				out.append(c)
+	return out
+
+
 static func _ensure(action: String) -> void:
 	if InputMap.has_action(action):
 		InputMap.action_erase_events(action)

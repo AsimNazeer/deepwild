@@ -29,6 +29,7 @@ static func slot(selected: bool = false) -> StyleBoxFlat:
 
 
 static func button(b: Button) -> void:
+	b.pressed.connect(Sfx.ui_click)
 	var normal := panel(8, Color(0.14, 0.18, 0.23, 0.95))
 	normal.set_content_margin_all(10)
 	var hover := panel(8, Color(0.18, 0.25, 0.31, 0.98))
@@ -56,3 +57,19 @@ static func label(text: String, size: int = 16, color: Color = TEXT) -> Label:
 	l.add_theme_constant_override("shadow_offset_x", 1)
 	l.add_theme_constant_override("shadow_offset_y", 1)
 	return l
+
+
+static var _unchecked_icon: ImageTexture
+
+## A visible outlined box for unticked check boxes (the default one is
+## nearly invisible on the dark panels).
+static func unchecked_icon() -> ImageTexture:
+	if _unchecked_icon == null:
+		var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		for i in 16:
+			for t in 2:
+				for p in [Vector2i(i, t), Vector2i(i, 15 - t), Vector2i(t, i), Vector2i(15 - t, i)]:
+					img.set_pixelv(p, Color(0.8, 0.85, 0.9))
+		_unchecked_icon = ImageTexture.create_from_image(img)
+	return _unchecked_icon

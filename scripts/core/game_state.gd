@@ -20,7 +20,17 @@ var settings := {
 	## Multiplayer name and the last address joined.
 	"player_name": "",
 	"join_address": "127.0.0.1",
+	## Sound (0..1).
+	"master_volume": 1.0,
+	"music_volume": 0.6,
+	"sound_volume": 1.0,
+	"ambience_volume": 0.7,
+	"invert_y": false,
+	## Rebound keys: action -> [codes] (see InputSetup.apply_custom).
+	"keys": {},
 }
+## Sounds, ambience and music (child "Audio").
+var audio: Sfx
 var current_world := ""
 ## Multiplayer session (Phase 6), always present at /root/GameState/Net.
 var net: NetSession
@@ -47,6 +57,10 @@ func _ready() -> void:
 		settings["fov"] = 80.0
 		settings["graphics"] = "low"
 	load_settings()
+	InputSetup.apply_custom(settings.get("keys", {}))
+	audio = Sfx.new()
+	audio.name = "Audio"
+	add_child(audio)
 	if String(settings.player_name) == "":
 		settings.player_name = "Player%d" % (randi() % 900 + 100)
 	net.player_name = NetSession.clean_name(settings.player_name)
@@ -71,6 +85,10 @@ func _ready() -> void:
 			var nt: Node = load("res://tools/net_test_driver.gd").new()
 			nt.name = "NetTestDriver"
 			add_child(nt)
+		elif a.begins_with("--dw-ui-shot="):
+			var shots: Node = load("res://tools/ui_shot_driver.gd").new()
+			shots.name = "UiShotDriver"
+			add_child(shots)
 		elif a.begins_with("--dw-demo="):
 			# Automated visual play-through (tools/demo_driver.gd).
 			var demo: Node = load("res://tools/demo_driver.gd").new()

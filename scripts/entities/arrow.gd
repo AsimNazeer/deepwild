@@ -27,6 +27,7 @@ static func fire(parent: Node, p_world: VoxelWorld, from: Vector3, vel: Vector3,
 	parent.add_child(a)
 	a.global_position = from
 	a._orient()
+	Sfx.play("bow", from, -3.0, randf_range(0.9, 1.1))
 	var net := NetSession.active()
 	if net != null and net.is_host():
 		net.sync.arrow_fired(from, vel)
@@ -103,6 +104,7 @@ func step(dt: float) -> void:
 		if hit != null and BlockRegistry.solid_tbl[hit.id] == 1:
 			global_position = from + (to - from).normalized() * maxf(hit.distance - 0.05, 0.0)
 			stuck = true
+			Sfx.play("arrow_hit", global_position, -4.0)
 			return
 	global_position = to
 	_orient()

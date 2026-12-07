@@ -71,6 +71,7 @@ static func show_fx(parent: Node, center: Vector3) -> void:
 	parent.add_child(fx)
 	fx.global_position = center
 	Fx.explosion(parent, center)
+	Sfx.play("explosion", center, 4.0, randf_range(0.85, 1.05))
 
 
 func _ready() -> void:

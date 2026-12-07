@@ -56,7 +56,14 @@ var pitch := 0.0
 var input_enabled := true
 ## Frozen players are not simulated (used while the spawn area loads).
 var frozen := false
+var _step_dist := 0.0
+var _hit_toggle := false
+var _was_in_water := false
+## Sneak key held this frame (quieter steps).
+var sneaking_now := false
 var mouse_sensitivity := 0.0025
+## Settings: look up by moving the mouse down.
+var invert_y := false
 
 var target: VoxelRaycast.Hit
 var mine_block := Vector3i(0, -999, 0)
@@ -159,7 +166,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= event.relative.x * mouse_sensitivity
-		pitch = clampf(pitch - event.relative.y * mouse_sensitivity, -1.55, 1.55)
+		pitch = clampf(pitch - event.relative.y * mouse_sensitivity * (-1.0 if invert_y else 1.0), -1.55, 1.55)
 	elif event.is_action_pressed("hotbar_next"):
 		inventory.selected += 1
 	elif event.is_action_pressed("hotbar_prev"):
@@ -213,7 +220,7 @@ func _process(dt: float) -> void:
 	var look: Vector2 = inp.get("look", Vector2.ZERO)
 	if look != Vector2.ZERO:
 		yaw -= look.x * STICK_LOOK_SPEED * dt
-		pitch = clampf(pitch + look.y * STICK_LOOK_SPEED * dt, -1.55, 1.55)
+		pitch = clampf(pitch + look.y * STICK_LOOK_SPEED * dt * (-1.0 if invert_y else 1.0), -1.55, 1.55)
 	if dead:
 		_update_camera(dt, {})
 		return
@@ -226,6 +233,9 @@ func _process(dt: float) -> void:
 
 
 func simulate(dt: float, inp: Dictionary) -> void:
+	if body.in_water and not _was_in_water and body.velocity.y < -4.0:
+		Sfx.play("splash", body.position, -2.0, randf_range(0.9, 1.1))
+	_was_in_water = body.in_water
 	var mv: Vector2 = inp.get("move", Vector2.ZERO)
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
@@ -234,6 +244,7 @@ func simulate(dt: float, inp: Dictionary) -> void:
 		wish = wish.normalized()
 	var jump: bool = inp.get("jump", false)
 	var sneak: bool = inp.get("sneak", false)
+	sneaking_now = sneak
 	var sprint: bool = inp.get("sprint", false)
 	var v := body.velocity
 	if flying:
@@ -293,7 +304,9 @@ func simulate(dt: float, inp: Dictionary) -> void:
 	body.velocity = v
 	var was_ground := body.on_ground
 	var before := body.position
+	var fall_v := body.velocity.y
 	body.move(dt)
+	_footsteps(was_ground, before, fall_v)
 	# Just left the water and still pressed against the bank: keep scrambling
 	# up so a block one higher than the water surface can be climbed.
 	if _water_exit_timer > 0.0:
@@ -310,6 +323,22 @@ func simulate(dt: float, inp: Dictionary) -> void:
 			body.velocity.y = 0.0
 			body.position.y = before.y
 			body.on_ground = true
+
+
+## Footstep sounds from the block underfoot, and a thud when landing.
+func _footsteps(was_ground: bool, before: Vector3, fall_v: float) -> void:
+	if not body.on_ground:
+		return
+	var under := world.get_block(floori(body.position.x), floori(body.position.y - 0.1), floori(body.position.z))
+	if not was_ground:
+		if fall_v < -7.0:
+			Sfx.block("step", under, body.position, 2.0)
+			_step_dist = 0.0
+		return
+	_step_dist += Vector2(body.position.x - before.x, body.position.z - before.z).length()
+	if _step_dist >= (2.3 if sprinting else 1.8):
+		_step_dist = 0.0
+		Sfx.block("step", under, body.position, -8.0 if sneaking_now else -3.0)
 
 
 ## Sprint latch: Ctrl or a double tap of forward starts it; it ends when you
@@ -437,7 +466,10 @@ func _eat(dt: float, food: ItemDef, slot: int = -1) -> void:
 	if vitals.hunger >= Vitals.MAX_HUNGER:
 		eat_progress = 0.0
 		return
+	var eat_before := eat_progress
 	eat_progress += dt / EAT_TIME
+	if int(eat_before * 4.0) != int(eat_progress * 4.0):
+		Sfx.play("eat", eye_position(), -4.0, randf_range(0.9, 1.15))
 	if eat_progress >= 1.0:
 		eat_progress = 0.0
 		if vitals.eat(food.food):
@@ -501,6 +533,9 @@ func _mine(dt: float) -> void:
 	_chip_timer -= dt
 	if _chip_timer <= 0.0 and drops_root != null:
 		_chip_timer = 0.18
+		_hit_toggle = not _hit_toggle
+		if _hit_toggle:
+			Sfx.block("hit", target.id, Vector3(target.block) + Vector3(0.5, 0.5, 0.5), -4.0)
 		Fx.mining_chips(drops_root, world, target.block, target.normal, target.id)
 	if mine_progress >= 1.0:
 		break_block(target.block)
@@ -524,6 +559,7 @@ func break_block(p: Vector3i) -> bool:
 	if not world.set_block(p.x, p.y, p.z, BlockRegistry.AIR):
 		return false
 	blocks_broken += 1
+	Sfx.block("break", id, Vector3(p) + Vector3(0.5, 0.5, 0.5))
 	if drops_root != null:
 		Fx.block_break(drops_root, world, p, id)
 	vitals.add_exhaustion(0.02)
@@ -574,6 +610,7 @@ func place_block_at_target() -> bool:
 	if not world.set_block(p.x, p.y, p.z, it.block_id):
 		return false
 	blocks_placed += 1
+	Sfx.block("place", it.block_id, Vector3(p) + Vector3(0.5, 0.5, 0.5))
 	if not is_creative():
 		inventory.remove_from_slot(inventory.selected, 1)
 	return true
@@ -724,6 +761,7 @@ static func _ray_box(o: Vector3, d: Vector3, mn: Vector3, mx: Vector3) -> float:
 
 func _on_damaged(amount: int, cause: String, from: Vector3) -> void:
 	hurt_tilt = 0.12
+	Sfx.play("hurt", eye_position(), 0.0, randf_range(0.92, 1.05))
 	if from != Vector3.INF:
 		var away := body.position - from
 		away.y = 0.0
@@ -764,6 +802,7 @@ func respawn() -> void:
 
 
 func on_item_picked(key: String, count: int) -> void:
+	Sfx.play("pickup", body.position + Vector3(0, 1, 0), -8.0, randf_range(0.9, 1.3))
 	item_picked.emit(key, count)
 
 

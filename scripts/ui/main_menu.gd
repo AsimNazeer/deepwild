@@ -13,6 +13,7 @@ var _caves: CheckBox
 var _structures: CheckBox
 var _play_btn: Button
 var _del_btn: Button
+var _restore_btn: Button
 var _dup_btn: Button
 var _confirm: ConfirmationDialog
 var _info: Label
@@ -39,10 +40,10 @@ func _ready() -> void:
 	outer.add_theme_constant_override("separation", 18)
 	outer.offset_left = 60
 	outer.offset_right = -60
-	outer.offset_top = 40
-	outer.offset_bottom = -30
+	outer.offset_top = 24
+	outer.offset_bottom = -20
 	add_child(outer)
-	var title := UiStyle.label("DEEPWILD", 64, UiStyle.ACCENT)
+	var title := UiStyle.label("DEEPWILD", 54, UiStyle.ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	outer.add_child(title)
 	var sub := UiStyle.label("Explore. Dig. Build. Survive.", 20, UiStyle.TEXT_DIM)
@@ -80,15 +81,23 @@ func _ready() -> void:
 	_host_btn.tooltip_text = "Play this world and let others on your network join"
 	_dup_btn = _button("Duplicate", _duplicate_selected, bh)
 	_del_btn = _button("Delete", _ask_delete, bh)
+	_restore_btn = _button("Restore backup", _restore_selected, bh)
+	_restore_btn.tooltip_text = "Opens the newest automatic backup of this world as a new world"
 
 	# --- create world
 	var rp := PanelContainer.new()
 	rp.add_theme_stylebox_override("panel", UiStyle.panel(12))
 	rp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(rp)
+	# Scrolls on small windows so the multiplayer row and footer stay visible.
+	var rscroll := ScrollContainer.new()
+	rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rp.add_child(rscroll)
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 10)
-	rp.add_child(rv)
+	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rscroll.add_child(rv)
 	rv.add_child(UiStyle.label("Create a new world", 24))
 	rv.add_child(UiStyle.label("World name", 15, UiStyle.TEXT_DIM))
 	_name = LineEdit.new()
@@ -126,10 +135,12 @@ func _ready() -> void:
 	_terrain.selected = 1
 	opts.add_child(_terrain)
 	_caves = CheckBox.new()
+	_caves.add_theme_icon_override("unchecked", UiStyle.unchecked_icon())
 	_caves.text = "Caves"
 	_caves.button_pressed = true
 	opts.add_child(_caves)
 	_structures = CheckBox.new()
+	_structures.add_theme_icon_override("unchecked", UiStyle.unchecked_icon())
 	_structures.text = "Structures"
 	_structures.button_pressed = true
 	opts.add_child(_structures)
@@ -172,6 +183,7 @@ func _ready() -> void:
 	var ver := UiStyle.label("v%s  ·  Godot %s" % [ProjectSettings.get_setting("application/config/version"), Engine.get_version_info().string], 13, UiStyle.TEXT_DIM)
 	ver.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(ver)
+	_button("Settings", _open_settings, foot)
 	_button("Quit", func(): get_tree().quit(), foot)
 
 	_confirm = ConfirmationDialog.new()
@@ -214,7 +226,9 @@ func _update_buttons() -> void:
 	_host_btn.disabled = w.is_empty()
 	_dup_btn.disabled = w.is_empty()
 	_del_btn.disabled = w.is_empty()
-	_info.text = "" if w.is_empty() else "Seed %s  ·  folder %s" % [str(WorldStorage.seed_of(w)), w.folder]
+	var nb := 0 if w.is_empty() else WorldStorage.backups_of(w.folder).size()
+	_restore_btn.disabled = nb == 0
+	_info.text = "" if w.is_empty() else "Seed %s  ·  folder %s  ·  %d backup(s)" % [str(WorldStorage.seed_of(w)), w.folder, nb]
 
 
 func _host_selected() -> void:
@@ -286,6 +300,18 @@ func _delete_selected() -> void:
 		_reload()
 
 
+func _restore_selected() -> void:
+	var w := _selected()
+	if w.is_empty():
+		return
+	var list := WorldStorage.backups_of(w.folder)
+	if list.is_empty():
+		return
+	var folder := WorldStorage.restore_backup(list[-1])
+	_reload()
+	_info.text = "Backup restored as a new world: %s" % folder if folder != "" else "That backup could not be read"
+
+
 func _duplicate_selected() -> void:
 	var w := _selected()
 	if w.is_empty():
@@ -293,3 +319,20 @@ func _duplicate_selected() -> void:
 	var folder := WorldStorage.duplicate_world(w.folder, "%s (copy)" % w.get("name", w.folder))
 	if folder != "":
 		_reload()
+
+
+var _settings: SettingsScreen
+
+
+func _open_settings() -> void:
+	if _settings == null:
+		_settings = SettingsScreen.new()
+		_settings.name = "Settings"
+		add_child(_settings)
+	_settings.open(null)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _settings != null and _settings.visible and event.is_action_pressed("pause"):
+		_settings.close()
+		get_viewport().set_input_as_handled()

@@ -19,6 +19,7 @@ var _help_timer := 14.0
 var _loading: Label
 var _mine_bar: ProgressBar
 var inventory_screen: InventoryScreen
+var settings_screen: SettingsScreen
 var _pause: Control
 var _rd_label: Label
 var _rd_slider: HSlider
@@ -286,7 +287,7 @@ func _build_pause() -> void:
 	var t := UiStyle.label("Game paused", 28)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	for spec in [["Resume", _close_pause], ["Save world", _on_save], ["Toggle survival / creative", _on_toggle_mode], ["", _on_toggle_difficulty], ["Save and quit to title", _on_quit]]:
+	for spec in [["Resume", _close_pause], ["Settings (graphics, sound, controls)", _open_settings], ["Save world", _on_save], ["Toggle survival / creative", _on_toggle_mode], ["", _on_toggle_difficulty], ["Save and quit to title", _on_quit]]:
 		var b := Button.new()
 		b.text = spec[0]
 		UiStyle.button(b)
@@ -332,6 +333,27 @@ func _build_pause() -> void:
 	slider.value_changed.connect(_on_render_distance)
 	v.add_child(slider)
 	_update_rd_label()
+
+
+func _open_settings() -> void:
+	if settings_screen == null:
+		settings_screen = SettingsScreen.new()
+		settings_screen.name = "Settings"
+		add_child(settings_screen)
+		settings_screen.closed.connect(_on_settings_closed)
+	_pause.visible = false
+	settings_screen.open(game)
+
+
+func _on_settings_closed() -> void:
+	_update_gfx_button()
+	_rd_slider.set_value_no_signal(world.render_distance)
+	_update_rd_label()
+	_open_overlay(_pause)
+
+
+func set_debug_visible(on: bool) -> void:
+	_debug.visible = on
 
 
 func _update_gfx_button() -> void:
@@ -437,7 +459,7 @@ func _refresh_mode() -> void:
 
 
 func is_overlay_open() -> bool:
-	return inventory_screen.visible or _pause.visible or (_death != null and _death.visible) \
+	return inventory_screen.visible or _pause.visible or (settings_screen != null and settings_screen.visible) or (_death != null and _death.visible) \
 			or (chat_input != null and chat_input.visible)
 
 
@@ -527,7 +549,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		open_chat()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("pause"):
-		if inventory_screen.visible:
+		if settings_screen != null and settings_screen.visible:
+			settings_screen.close()
+		elif inventory_screen.visible:
 			inventory_screen.close()
 		elif _pause.visible:
 			_close_pause()

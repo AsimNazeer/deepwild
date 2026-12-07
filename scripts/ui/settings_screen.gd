@@ -1,0 +1,275 @@
+class_name SettingsScreen
+extends Control
+## Settings (Phase 7), opened from the title screen and the pause menu.
+## Tabs: Graphics, Sound, Controls. Every change is saved at once and, in a
+## running game, applied straight away.
+
+signal closed
+
+## The running game (null on the title screen).
+var game: Node = null
+var _waiting_action := ""
+var _bind_buttons := {}
+var _rd_label: Label
+var _rd_slider: HSlider
+var _preset: OptionButton
+var _shadows: CheckBox
+var _tabs: TabContainer
+
+
+func _gs() -> Node:
+	return get_tree().root.get_node("GameState")
+
+
+func _s() -> Dictionary:
+	return _gs().settings
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.05, 0.9)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiStyle.panel(14))
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left = 40
+	panel.offset_right = -40
+	panel.offset_top = 24
+	panel.offset_bottom = -24
+	add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	panel.add_child(v)
+	var title := UiStyle.label("Settings", 28)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	_tabs = TabContainer.new()
+	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_tabs)
+	_build_graphics(_page("Graphics"))
+	_build_sound(_page("Sound"))
+	_build_controls(_page("Controls"))
+	var back := Button.new()
+	back.text = "Done"
+	UiStyle.button(back)
+	back.pressed.connect(close)
+	v.add_child(back)
+
+
+func _page(name_: String) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.name = name_
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tabs.add_child(sc)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 8)
+	sc.add_child(box)
+	return box
+
+
+func open(p_game: Node = null) -> void:
+	game = p_game
+	visible = true
+	_refresh_bindings()
+
+
+func close() -> void:
+	_waiting_action = ""
+	_gs().save_settings()
+	visible = false
+	closed.emit()
+
+
+# ------------------------------------------------------------------ helpers
+
+func _row(parent: Node, text: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var l := UiStyle.label(text, 17)
+	l.custom_minimum_size = Vector2(280, 0)
+	h.add_child(l)
+	parent.add_child(h)
+	return h
+
+
+func _slider(parent: Node, text: String, lo: float, hi: float, step: float, value: float, fmt: String, cb: Callable) -> HSlider:
+	var h := _row(parent, text)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = step
+	s.value = value
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.custom_minimum_size = Vector2(200, 28)
+	var val := UiStyle.label(fmt % value, 16, UiStyle.TEXT_DIM)
+	val.custom_minimum_size = Vector2(70, 0)
+	s.value_changed.connect(func(x: float):
+		val.text = fmt % x
+		cb.call(x))
+	h.add_child(s)
+	h.add_child(val)
+	return s
+
+
+func _check(parent: Node, text: String, on: bool, cb: Callable) -> CheckBox:
+	var c := CheckBox.new()
+	c.text = text
+	c.button_pressed = on
+	c.add_theme_font_size_override("font_size", 17)
+	c.add_theme_icon_override("unchecked", UiStyle.unchecked_icon())
+	c.toggled.connect(func(x: bool): cb.call(x))
+	parent.add_child(c)
+	return c
+
+
+func _changed() -> void:
+	_gs().save_settings()
+
+
+# ------------------------------------------------------------------ graphics
+
+func _build_graphics(box: VBoxContainer) -> void:
+	var h := _row(box, "Quality preset")
+	_preset = OptionButton.new()
+	for p in Graphics.PRESETS:
+		_preset.add_item(Graphics.NAMES[p])
+	_preset.selected = Graphics.PRESETS.find(Graphics.current())
+	_preset.item_selected.connect(_on_preset)
+	h.add_child(_preset)
+	box.add_child(UiStyle.label("A preset sets everything below; you can then change single options.", 14, UiStyle.TEXT_DIM))
+	_rd_slider = _slider(box, "Render distance (chunks)", 2, 16, 1, float(_s().render_distance), "%d", func(x: float):
+		_s().render_distance = int(x)
+		if game != null:
+			game.world.set_render_distance(int(x))
+		_changed())
+	_slider(box, "Field of view", 60, 110, 1, float(_s().fov), "%d°", func(x: float):
+		_s().fov = x
+		if game != null:
+			game.player.base_fov = x
+		_changed())
+	_shadows = _check(box, "Shadows", bool(_s().shadows), func(on: bool):
+		_s().shadows = on
+		if game != null and game.get("sun") != null:
+			game.sun.shadow_enabled = on
+		_changed())
+	_check(box, "Show FPS and position (F3)", bool(_s().get("show_fps", false)), func(on: bool):
+		_s().show_fps = on
+		if game != null and game.hud != null:
+			game.hud.set_debug_visible(on)
+		_changed())
+	_check(box, "On-screen touch controls on a PC", bool(_s().get("force_touch_controls", false)), func(on: bool):
+		_s().force_touch_controls = on
+		_changed())
+	box.add_child(UiStyle.label("(touch controls change when a world is opened)", 14, UiStyle.TEXT_DIM))
+
+
+func _on_preset(i: int) -> void:
+	Graphics.choose(Graphics.PRESETS[i])
+	_rd_slider.value = float(_s().render_distance)
+	_shadows.set_pressed_no_signal(bool(_s().shadows))
+	if game != null:
+		Graphics.apply(game)
+
+
+# ------------------------------------------------------------------ sound
+
+func _build_sound(box: VBoxContainer) -> void:
+	for spec in [["master_volume", "Main volume"], ["music_volume", "Music"], ["sound_volume", "Sounds"], ["ambience_volume", "Ambience (wind, birds, caves)"]]:
+		var key: String = spec[0]
+		_slider(box, spec[1], 0, 100, 5, float(_s().get(key, 1.0)) * 100.0, "%d%%", func(x: float):
+			_s()[key] = x / 100.0
+			_gs().audio.apply_volumes()
+			_changed())
+	var test := Button.new()
+	test.text = "Play a test sound"
+	UiStyle.button(test)
+	test.pressed.connect(func(): Sfx.play("pickup"))
+	box.add_child(test)
+
+
+# ------------------------------------------------------------------ controls
+
+func _build_controls(box: VBoxContainer) -> void:
+	_slider(box, "Mouse sensitivity", 5, 100, 1, float(_s().mouse_sensitivity) / 0.0001, "%d", func(x: float):
+		_s().mouse_sensitivity = x * 0.0001
+		if game != null:
+			game.player.mouse_sensitivity = x * 0.0001
+		_changed())
+	_check(box, "Invert up/down look", bool(_s().get("invert_y", false)), func(on: bool):
+		_s().invert_y = on
+		if game != null:
+			game.player.invert_y = on
+		_changed())
+	box.add_child(UiStyle.label("Keys: click a key, then press the new key or mouse button (Esc cancels).", 14, UiStyle.TEXT_DIM))
+	for spec in InputSetup.REBINDABLE:
+		var h := _row(box, spec[1])
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(220, 0)
+		UiStyle.button(b)
+		b.pressed.connect(_start_bind.bind(spec[0]))
+		h.add_child(b)
+		_bind_buttons[spec[0]] = b
+	var reset := Button.new()
+	reset.text = "Reset all keys"
+	UiStyle.button(reset)
+	reset.pressed.connect(_reset_keys)
+	box.add_child(reset)
+	_refresh_bindings()
+
+
+func _refresh_bindings() -> void:
+	for action in _bind_buttons:
+		var b: Button = _bind_buttons[action]
+		if action == _waiting_action:
+			b.text = "Press a key..."
+			continue
+		var names := []
+		for c in InputSetup.codes(action):
+			names.append(InputSetup.code_name(c))
+		b.text = ", ".join(names) if not names.is_empty() else "(none)"
+
+
+func _start_bind(action: String) -> void:
+	_waiting_action = action
+	_refresh_bindings()
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or _waiting_action == "":
+		return
+	var code := 0
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_ESCAPE:
+			_waiting_action = ""
+			_refresh_bindings()
+			get_viewport().set_input_as_handled()
+			return
+		code = InputSetup.code_of(event)
+	elif event is InputEventMouseButton and event.pressed:
+		code = InputSetup.code_of(event)
+	if code == 0:
+		return
+	get_viewport().set_input_as_handled()
+	bind_action(_waiting_action, code)
+	_waiting_action = ""
+	_refresh_bindings()
+
+
+## Gives `action` the single key `code` (and saves it).
+func bind_action(action: String, code: int) -> void:
+	var keys: Dictionary = _s().get("keys", {})
+	keys[action] = [code]
+	_s()["keys"] = keys
+	InputSetup.apply_custom({action: [code]})
+	_changed()
+
+
+func _reset_keys() -> void:
+	_s()["keys"] = {}
+	InputSetup.ensure_actions()
+	_changed()
+	_refresh_bindings()

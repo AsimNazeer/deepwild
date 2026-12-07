@@ -87,7 +87,7 @@ Sprint: Ctrl or double-tap W latches until you stop; wider view; not possible at
 | Wind on leaves and grass | Done | Plants bend at the top, leaves shiver; strength set by the preset |
 | Particles | Done | Block-break crumbs in the block's colour, mining chips, explosion smoke and sparks, lava sparks, torch smoke; tinted by the light where they are |
 | Graphics presets | Done | Low / Medium / High / Ultra in the pause menu: render distance, shadows, wind, waves, particles, anti-aliasing, glow, shadow quality. No "Custom" screen yet (render distance slider still works on its own) |
-| Creature lighting in caves | Not started | Creatures and dropped items are still lit like the surface |
+| Creature lighting in caves | Done (Phase 7) | Creatures, dropped items and other players darken to the light where they stand (EntityLight, 4 checks a second, eased); torches and lamps light them up; tested |
 
 ## Phase 6: Multiplayer (parts 1 and 2 done 2026-12-07)
 How to play together: one player opens a world and presses **Open to others** in the pause menu (or **Host** on the main menu). The others type the host's address (shown in the pause menu, e.g. 192.168.1.20) on the main menu and press **Join**. Port 24680 (UDP), same Wi-Fi/LAN or a forwarded port.
@@ -109,15 +109,21 @@ How to play together: one player opens a world and presses **Open to others** in
 | Accounts, friends list, internet matchmaking | Not started | Needs an online service; current play is LAN / direct address |
 | Phones | Partial | Android build has the network permission; not tested on a real phone |
 
-## Phase 7: Polish and release
-| Feature | Status |
-|---|---|
-| Audio (music, ambience, footsteps, mining) | Not started |
-| Settings screen (graphics, audio, controls, language) | Partial (render distance and graphics presets in the pause menu) |
-| Region-file saves, rolling backups | Not started |
-| Android / Windows / iOS export presets, icons, store material | Partial: Windows single-file Deepwild.exe (embedded pack, booted from the exported pack on Linux; not run on Windows here); Android debug APK (arm64, v2-signed) via tools/android/build_apk.sh; icons and store material not started |
-| Privacy policy, ToS, crash reporting, analytics | Not started |
-
+## Phase 7: Polish and release (done 2026-12-07)
+| Feature | Status | Notes |
+|---|---|---|
+| Sound effects | Done | All sounds are made by the game itself (SoundSynth, no sound files): footsteps and mining per material (stone, grass, wood, sand, gravel, snow, cloth, glass), breaking, placing, hurt, creature sounds, eating, splash, explosion, fuse, bow, arrow hits, pickup, rift, menu clicks; 3D positioned; tested |
+| Music | Done | Calm generated music per dimension and for night and the menu, made in the background, with pauses between pieces |
+| Ambience | Done | Wind, breeze, water, birds by day, night insects, cave drone, lava; picked by dimension, depth and light; crossfades |
+| Settings screen | Done | Main menu and pause menu. Graphics (preset, render distance, field of view, shadows, FPS display, touch controls), Sound (master, music, sounds, ambience + test), Controls (mouse sensitivity, invert Y, rebind any key or mouse button, reset). Saved in settings.json; tested. No language choice yet (English only) |
+| Icon and splash | Done | Original crystal-stone cube icon (Windows exe icon embedded, Android launcher icons incl. adaptive), dark splash screen with the Deepwild logo |
+| Rolling backups | Done | A zip of the world when it is opened (at most every 20 min), newest 3 kept in user://backups; "Restore backup" on the main menu makes a new world "<name> (backup)"; tested |
+| Crash log | Done | Godot file logging on: user://logs/godot.log (last 5 kept) |
+| Region-file saves | Not done | Saves stay one compressed file per column (works; fine for now) |
+| Privacy policy and terms | Done | docs/PRIVACY.md and docs/TERMS.md: the game collects nothing, no accounts, no analytics |
+| Analytics / online crash reporting | Not done (on purpose) | Nothing is sent anywhere |
+| iOS export, store listings | Not done | Needs an Apple developer account and a Mac; store material needs Asim's choices |
+| Windows / Android builds | Done | Deepwild.exe (single file, icon) and debug APK (arm64). Not yet confirmed on a real phone |
 
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).

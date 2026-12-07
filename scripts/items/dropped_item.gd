@@ -71,6 +71,9 @@ func _ready() -> void:
 	add_child(pivot)
 	pivot.add_child(_mesh)
 	position = body.position
+	var el := EntityLight.new()
+	el.name = "Light"
+	add_child(el)
 
 
 func _process(dt: float) -> void:

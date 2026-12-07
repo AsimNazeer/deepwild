@@ -14,6 +14,8 @@ var _bulb: Node3D
 var _phase := 0.0
 var _flash := 0.0
 var _death := 0.0
+## Set by EntityLight: how lit the spot is (dark caves darken the colours).
+var light := 1.0
 
 
 func build(p_def: MobRegistry.MobDef) -> void:
@@ -131,7 +133,7 @@ func animate(dt: float, speed: float, attack: float, fuse: float, look_pitch: fl
 			c = c.lerp(Color(1, 1, 1), 0.7)
 		elif burning:
 			c = c.lerp(Color(1.0, 0.45, 0.1), 0.35 + 0.15 * sin(_phase * 3.0))
-		_materials[i].albedo_color = c
+		_materials[i].albedo_color = Color(c.r * light, c.g * light, c.b * light, c.a)
 	if _death > 0.0:
 		_death += dt
 		rotation.z = minf(_death * 3.5, PI * 0.5)

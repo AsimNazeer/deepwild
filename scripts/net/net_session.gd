@@ -437,6 +437,7 @@ func c_edits(ep: int, edits: PackedInt32Array) -> void:
 		var raw := edits[i + 3]
 		var why := check_edit(info, x, y, z, raw)
 		if why == "":
+			_edit_sound(w, x, y, z, raw, i)
 			w.set_raw(x, y, z, raw)
 		else:
 			edits_rejected += 1
@@ -736,6 +737,7 @@ func s_blocks(ep: int, changes: PackedInt32Array) -> void:
 		return
 	var w: VoxelWorld = game.world
 	for i in range(0, changes.size() - 3, 4):
+		_edit_sound(w, changes[i], changes[i + 1], changes[i + 2], changes[i + 3], i)
 		w.apply_remote(changes[i], changes[i + 1], changes[i + 2], changes[i + 3])
 
 
@@ -785,6 +787,25 @@ func s_correct(pos: Vector3) -> void:
 	p.body.position = pos
 	p.body.velocity = Vector3.ZERO
 	p.position = pos
+
+
+## Break/place sound for someone else's edit (before it is applied). Our own
+## predicted edits come back unchanged and stay silent; so do liquids.
+func _edit_sound(w: VoxelWorld, x: int, y: int, z: int, raw: int, i: int) -> void:
+	if i >= 16:
+		return  # a big batch (blast, flood): the first few are enough
+	var cur := w.get_raw(x, y, z)
+	if cur < 0 or (cur & 0xFFFF) == (raw & 0xFFFF):
+		return
+	var old_id := cur & 0xFFFF
+	var new_id := raw & 0xFFFF
+	if BlockRegistry.is_liquid(old_id) or BlockRegistry.is_liquid(new_id):
+		return
+	var at := Vector3(x + 0.5, y + 0.5, z + 0.5)
+	if new_id == 0:
+		Sfx.block("break", old_id, at)
+	else:
+		Sfx.block("place", new_id, at)
 
 
 # ================================================================== client helpers

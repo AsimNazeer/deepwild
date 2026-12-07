@@ -71,8 +71,16 @@ func _ready() -> void:
 	model.name = "Model"
 	add_child(model)
 	model.build(def)
+	var el := EntityLight.new()
+	el.name = "Light"
+	add_child(el)
 	vitals.damaged.connect(_on_damaged)
 	vitals.died.connect(_on_died)
+
+
+## Voice pitch: small creatures squeak higher, big ones lower.
+func mob_pitch() -> float:
+	return clampf(1.9 / maxf(def.height, 0.5), 0.6, 1.8) * randf_range(0.92, 1.08)
 
 
 ## State bits sent to joiners (see MobPuppet.push).
@@ -299,6 +307,8 @@ func _fuse_ai(dt: float) -> Vector3:
 	var to := _to_target()
 	var dist := to.length()
 	if dist < def.attack_range or (fuse > 0.0 and dist < 6.0):
+		if fuse <= 0.0:
+			Sfx.play("fuse", body.position + Vector3(0, 0.8, 0))
 		fuse += dt
 		if fuse >= FUSE_TIME:
 			detonate()
@@ -402,6 +412,7 @@ func hurt(amount: int, from: Vector3, cause: String = "player") -> bool:
 func _on_damaged(_amount: int, _cause: String, from: Vector3) -> void:
 	hurt_seq = (hurt_seq + 1) & 3
 	model.flash()
+	Sfx.play("mob_hurt", body.position + Vector3(0, def.height * 0.6, 0), 0.0, mob_pitch())
 	if from != Vector3.INF:
 		var away := body.position - from
 		away.y = 0.0
@@ -412,6 +423,7 @@ func _on_damaged(_amount: int, _cause: String, from: Vector3) -> void:
 
 func _on_died(_cause: String) -> void:
 	model.start_death()
+	Sfx.play("mob_death", body.position + Vector3(0, def.height * 0.5, 0), 0.0, mob_pitch())
 	remove_from_group("living")
 	if drops_root != null and not exploded:
 		for dr in def.drops:

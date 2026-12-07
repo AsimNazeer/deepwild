@@ -32,6 +32,7 @@ var _rift_lock := false
 ## Dimension that still needs a return portal once the player has landed.
 var _pending_return := ""
 var _saved_once := false
+var _backup_task := -1
 
 
 func _ready() -> void:
@@ -52,6 +53,8 @@ func _ready() -> void:
 			GameState.to_main_menu()
 			return
 		storage.prepare_palette(level)
+		# Rolling backup of the world as it was when opened (in the background).
+		_backup_task = WorkerThreadPool.add_task(WorldStorage.make_backup.bind(folder), false, "world backup")
 	time_of_day = float(level.get("time_of_day", 0.3))
 	_setup_environment()
 
@@ -66,6 +69,7 @@ func _ready() -> void:
 	player.name = "Player"
 	player.setup(world, drops, String(level.get("game_mode", "survival")))
 	player.mouse_sensitivity = float(GameState.settings.mouse_sensitivity)
+	player.invert_y = bool(GameState.settings.get("invert_y", false))
 	add_child(player)
 	player.base_fov = float(GameState.settings.fov)
 	player.camera.fov = player.base_fov
@@ -297,6 +301,9 @@ func travel_to(dim: String) -> void:
 	world.focus_position = player.body.position
 	_update_daylight()
 	hud.toast("Entered %s" % WorldGen.display_name(dim))
+	Sfx.play("rift")
+	if GameState.audio != null:
+		GameState.audio.reset_music(40.0)
 	if net.is_host():
 		if net.dedicated:
 			_hide_dedicated_player()
@@ -340,6 +347,7 @@ func client_travel(dim: String, at: Vector3) -> void:
 	world.focus_position = player.body.position
 	_update_daylight()
 	hud.toast("Entered %s with the group" % WorldGen.display_name(dim))
+	Sfx.play("rift")
 
 
 func _fill_creative_hotbar() -> void:
@@ -573,3 +581,9 @@ func set_game_mode(mode: String) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and world != null:
 		save_game()
+
+
+func _exit_tree() -> void:
+	if _backup_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_backup_task)
+		_backup_task = -1

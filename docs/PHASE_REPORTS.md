@@ -339,3 +339,50 @@ direct address); not yet tested between two real devices or on a phone.
 Joiners can still make items appear near themselves if they modify the game
 (the host only checks the distance), which is acceptable for play among
 friends.
+
+## Phase 7 report (polish and release) - 2026-12-07
+
+**Done and tested**
+* Sound. Every sound is made by the game itself when it starts (about half a
+  second, no sound files to license): footsteps and mining that change with
+  the material (stone, grass, wood, sand, gravel, snow, cloth, glass),
+  breaking and placing, hurt, creature sounds, eating, splashing, explosions,
+  fuses, bows and arrows, pickups, rifts and menu clicks. Sounds come from
+  where they happen in the world; other players' digging is heard too.
+* Music and ambience. Calm generated music for each dimension, for night and
+  for the menu, made in the background with pauses between pieces. Ambience
+  follows where you are: wind and birds by day, insects at night, water,
+  a low drone in caves, lava in Emberdeep, crossfading as you move.
+* Settings screen on the main menu and in the pause menu. Graphics (preset,
+  render distance, field of view, shadows, FPS display, touch controls),
+  Sound (main, music, sounds, ambience, test sound) and Controls (mouse
+  sensitivity, invert look, rebind any key or mouse button, reset to
+  defaults). Everything is saved and applied on the next start.
+* Icon and splash. An original crystal-stone cube icon in the Windows exe
+  and on Android (adaptive icon too), and a dark Deepwild splash screen.
+* Save safety. When a world is opened the game zips it in the background
+  (at most every 20 minutes, newest 3 kept). "Restore backup" on the main
+  menu opens the newest backup as a new world "<name> (backup)", so the
+  original is never overwritten. A log of the last 5 sessions is kept for
+  crash finding.
+* Creatures, dropped items and other players now darken in dark caves and
+  light up next to torches, like the terrain does.
+* Main menu fix: at 1280x720 the multiplayer row and the Settings/Quit
+  buttons were pushed off the bottom of the screen. The new-world form now
+  scrolls, so everything fits. Unticked check boxes were nearly invisible;
+  they now have a clear outline.
+* docs/PRIVACY.md and docs/TERMS.md: the game collects nothing, has no
+  accounts or analytics; multiplayer is direct between players.
+
+**Checks**: 467 automated checks pass (new: every sound is made, loops and
+volume levels, music; backup zip, keep-3, restore as a new world with its
+blocks; key and mouse rebinding, saving and reset; settings screen builds;
+items and creature colours follow the cave light). Screenshots of the menu
+and the three settings tabs are in docs/screenshots/phase7_*.png.
+`--dw-phase4` single-player play-through PASS (crafting, furnace, chest, rift there and back).
+
+**Not done**: language choice (English only); region-file saves (one file per
+column still works well); iOS build (needs a Mac and an Apple account);
+store listings; online crash reporting (left out on purpose). Sound could
+not be listened to here (no speakers in the test machine); the tests check
+the sounds are made, loop correctly and do not clip.

@@ -40,8 +40,12 @@ func _run_all() -> void:
 		"test_recipes", "test_tools_and_tiers", "test_furnace", "test_hunger", "test_armor", "test_phase4_player", "test_crafting_screen",
 		"test_chests", "test_rifts", "test_mob_saving",
 		"test_light_engine", "test_light_mesher", "test_light_in_world", "test_torch_and_fx",
-		"test_graphics_presets", "test_emeralds", "test_mp_proxy",
+		"test_graphics_presets", "test_emeralds", "test_mp_proxy", "test_sounds",
+		"test_backups", "test_settings_and_keys",
 	]
+	var only := OS.get_environment("DW_ONLY")
+	if only != "":
+		tests = Array(only.split(","))
 	for t in tests:
 		_current = t
 		var before := _fail
@@ -2145,6 +2149,24 @@ func test_light_in_world() -> void:
 				w.set_block(x, yy, z, stone if edge else 0)
 	_pump(w, 10000)
 	check(w.light_at(5, 11, 5) == Vector2i(0, 0), "a sealed room is pitch dark")
+	# Creatures and dropped items in the dark room are darkened too.
+	var di := DroppedItem.make(w, w, Vector3(5.5, 11.0, 5.5), ItemStack.new("stone", 1))
+	var el: EntityLight = di.get_node("Light")
+	for i in 40:
+		el._process(0.05)
+	var dm: StandardMaterial3D = di.get_node("Pivot").get_child(0).material_override
+	check(el.value < 0.2 and dm.albedo_color.r < 0.2, "a dropped item in a dark cave is dark (%.2f)" % el.value)
+	check(is_equal_approx(EntityLight.factor(w, Vector3(8.5, y + 2.0, 8.5)), 1.0), "things in daylight keep full colour")
+	var mm := MobModel.new()
+	w.add_child(mm)
+	mm.build(MobRegistry.get_def("rotwalker"))
+	mm.light = 0.15
+	mm.animate(0.016, 0.0, 0.0, 0.0, 0.0, false)
+	var lit_c: Color = mm.get("_base_colors")[0]
+	var got_c: Color = mm.get("_materials")[0].albedo_color
+	check(absf(got_c.r - lit_c.r * 0.15) < 0.01, "creature colours follow the light")
+	mm.queue_free()
+	di.queue_free()
 	w.set_block(3, 11, 3, BlockRegistry.id_of("glowstone_lamp"))
 	_pump(w, 10000)
 	check(w.light_at(4, 11, 3).y == 14, "a lamp lights the room (%d)" % w.light_at(4, 11, 3).y)
@@ -2284,3 +2306,92 @@ func test_mp_proxy() -> void:
 	fn.queue_free()
 	m.queue_free()
 	_free_arena(a)
+
+
+func test_sounds() -> void:
+	var t0 := Time.get_ticks_msec()
+	var bad := []
+	for k in SoundSynth.KEYS:
+		var w := SoundSynth.get_sound(k)
+		if w == null or w.data.size() < 200:
+			bad.append(k)
+	for kind in ["step", "hit", "break", "place"]:
+		for m in SoundSynth.MATERIALS:
+			var w2 := SoundSynth.get_sound("%s_%s" % [kind, m])
+			if w2 == null or w2.data.size() < 200:
+				bad.append(kind + "_" + m)
+	check(bad.is_empty(), "every sound is made (%s)" % str(bad))
+	print("      all sounds made in %d ms" % (Time.get_ticks_msec() - t0))
+	check(SoundSynth.get_sound("amb_wind").loop_mode == AudioStreamWAV.LOOP_FORWARD, "ambience loops")
+	check(SoundSynth.get_sound("click").loop_mode == AudioStreamWAV.LOOP_DISABLED, "one-shots do not loop")
+	# Loudness: nothing clips, steps are quieter than breaking.
+	var peak := func(w: AudioStreamWAV) -> int:
+		var m := 0
+		for i in range(0, w.data.size(), 2):
+			m = maxi(m, absi(w.data.decode_s16(i)))
+		return m
+	check(peak.call(SoundSynth.get_sound("explosion")) <= 32000, "no clipping")
+	check(peak.call(SoundSynth.get_sound("step_grass")) < peak.call(SoundSynth.get_sound("break_grass")), "steps quieter than breaking")
+	var t1 := Time.get_ticks_msec()
+	var mus := SoundSynth.make_music("overworld", 7, 6.0)
+	print("      6 s of music made in %d ms" % (Time.get_ticks_msec() - t1))
+	check(mus.data.size() == int(6.0 * SoundSynth.RATE) * 2 and peak.call(mus) > 1000, "music is made")
+	check(SoundSynth.make_music("emberdeep", 7, 2.0).data != SoundSynth.make_music("skylands", 7, 2.0).data, "moods sound different")
+	Sfx.play("click")  # no audio node in tests: must do nothing
+	check(true, "playing without the audio node is safe")
+
+
+func test_backups() -> void:
+	var folder := WorldStorage.create_world("Backup Zip Test", 77, "survival")
+	var st := WorldStorage.new(folder)
+	var col := PackedInt32Array()
+	col.resize(VC.COLUMN_VOLUME)
+	col.fill(3)
+	st.save_column(Vector2i(2, -1), col)
+	for p in WorldStorage.backups_of(folder):
+		DirAccess.remove_absolute(p)
+	var first := WorldStorage.make_backup(folder, true)
+	check(first != "" and FileAccess.file_exists(first), "backup zip made")
+	check(WorldStorage.make_backup(folder) == "", "no second backup within 20 minutes")
+	for i in 4:
+		WorldStorage.make_backup(folder, true)
+	check(WorldStorage.backups_of(folder).size() == 3, "only the newest 3 backups kept")
+	var newest: String = WorldStorage.backups_of(folder)[-1]
+	var restored := WorldStorage.restore_backup(newest)
+	check(restored != "" and restored != folder, "backup restored as a new world")
+	var rs := WorldStorage.new(restored)
+	check(String(rs.load_level().get("name", "")) == "Backup Zip Test (backup)", "restored world is named (backup)")
+	check(rs.has_column(Vector2i(2, -1)) and rs.load_column(Vector2i(2, -1)) == col, "restored world keeps its blocks")
+	var again := WorldStorage.restore_backup(newest)
+	check(again != restored, "restoring twice makes a second copy")
+	check(WorldStorage.restore_backup("user://no_such.zip") == "", "missing backup is refused")
+	for f in [folder, restored, again]:
+		WorldStorage.delete_world(f)
+	for p in WorldStorage.backups_of(folder):
+		DirAccess.remove_absolute(p)
+
+
+func test_settings_and_keys() -> void:
+	var gs: Node = root.get_node_or_null("GameState")
+	var saved: Dictionary = gs.settings.duplicate(true)
+	InputSetup.ensure_actions()
+	var jump_before := InputSetup.codes("jump")
+	check(not jump_before.is_empty(), "jump has a default key")
+	var ss := SettingsScreen.new()
+	root.add_child(ss)
+	check(ss.get_child_count() > 0, "settings screen builds")
+	ss.bind_action("jump", KEY_J)
+	check(InputSetup.codes("jump") == [KEY_J], "jump rebound to J")
+	check(gs.settings["keys"].get("jump") == [KEY_J], "rebinding saved in settings")
+	ss.bind_action("attack", InputSetup.code_of(InputSetup.event_for(-1 - MOUSE_BUTTON_RIGHT)))
+	check(InputSetup.codes("attack") == [-1 - MOUSE_BUTTON_RIGHT], "mouse button binding works")
+	check(InputSetup.code_name(-1 - MOUSE_BUTTON_RIGHT) == "Right mouse" and InputSetup.code_name(KEY_J) == "J", "key names shown")
+	ss.call("_reset_keys")
+	check(InputSetup.codes("jump") == jump_before and gs.settings["keys"].is_empty(), "reset restores default keys")
+	InputSetup.apply_custom({"jump": [KEY_K]})
+	check(InputSetup.codes("jump") == [KEY_K], "saved keys apply on start")
+	ss.queue_free()
+	gs.settings = saved
+	gs.save_settings()
+	InputSetup.ensure_actions()
+	InputSetup.apply_custom(gs.settings.get("keys", {}))

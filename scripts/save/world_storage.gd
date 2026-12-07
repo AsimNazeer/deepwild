@@ -9,7 +9,10 @@ extends RefCounted
 ## Chunk file: "DWC1" magic, u32 payload size, u32 raw size, zstd payload of
 ## the column's PackedInt32Array. Writes go to a .tmp file which is then
 ## renamed over the old one, so a crash mid-write never leaves a half file.
-## Phase 7 will pack chunks into region files and add rolling backups.
+##
+## Rolling backups (Phase 7): user://backups/<folder>/<time>.zip, a copy of
+## the whole world made when it is opened (at most every 20 minutes), the
+## newest 3 kept. A backup is restored as a new world, never over the old one.
 
 const ROOT := "user://worlds"
 const FORMAT_VERSION := 1
@@ -132,6 +135,104 @@ static func _remove_recursive(p: String) -> bool:
 	for sub in d.get_directories():
 		_remove_recursive(p.path_join(sub))
 	return DirAccess.remove_absolute(p) == OK
+
+
+# ------------------------------------------------------------------ backups
+
+const BACKUP_ROOT := "user://backups"
+const BACKUPS_KEPT := 3
+const BACKUP_EVERY_SEC := 20 * 60
+
+
+static func backups_of(p_folder: String) -> PackedStringArray:
+	var d := DirAccess.open(BACKUP_ROOT.path_join(p_folder))
+	if d == null:
+		return PackedStringArray()
+	var out := PackedStringArray()
+	for f in d.get_files():
+		if f.ends_with(".zip"):
+			out.append(BACKUP_ROOT.path_join(p_folder).path_join(f))
+	out.sort()
+	return out
+
+
+## Zips the world (newest 3 kept). Returns the backup path or "" (also when
+## the last backup is recent enough and `force` is false). Thread-safe.
+static func make_backup(p_folder: String, force: bool = false) -> String:
+	var src := ROOT.path_join(p_folder)
+	if not FileAccess.file_exists(src.path_join("level.json")):
+		return ""
+	var dir := BACKUP_ROOT.path_join(p_folder)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var old := backups_of(p_folder)
+	if not force and not old.is_empty():
+		var last := FileAccess.get_modified_time(old[-1])
+		if Time.get_unix_time_from_system() - last < BACKUP_EVERY_SEC:
+			return ""
+	var stamp := Time.get_datetime_string_from_system(false, false).replace(":", "").replace("-", "").replace("T", "-")
+	var out := dir.path_join("%s.zip" % stamp)
+	var n := 1
+	while FileAccess.file_exists(out):
+		out = dir.path_join("%s_%d.zip" % [stamp, n])
+		n += 1
+	var zp := ZIPPacker.new()
+	if zp.open(out) != OK:
+		return ""
+	_zip_dir(zp, src, "")
+	zp.close()
+	old = backups_of(p_folder)
+	while old.size() > BACKUPS_KEPT:
+		DirAccess.remove_absolute(old[0])
+		old.remove_at(0)
+	return out
+
+
+static func _zip_dir(zp: ZIPPacker, base: String, rel: String) -> void:
+	var d := DirAccess.open(base.path_join(rel))
+	if d == null:
+		return
+	for f in d.get_files():
+		if f.ends_with(".tmp"):
+			continue
+		var bytes := FileAccess.get_file_as_bytes(base.path_join(rel).path_join(f))
+		zp.start_file(rel.path_join(f) if rel != "" else f)
+		zp.write_file(bytes)
+		zp.close_file()
+	for sub in d.get_directories():
+		_zip_dir(zp, base, rel.path_join(sub) if rel != "" else sub)
+
+
+## Restores a backup as a new world "<name> (backup)". Returns its folder.
+static func restore_backup(zip_path: String) -> String:
+	var zr := ZIPReader.new()
+	if zr.open(zip_path) != OK:
+		return ""
+	var lvl_bytes := zr.read_file("level.json")
+	var lvl = JSON.parse_string(lvl_bytes.get_string_from_utf8())
+	if typeof(lvl) != TYPE_DICTIONARY:
+		zr.close()
+		return ""
+	var new_name := "%s (backup)" % String(lvl.get("name", "World"))
+	var base := sanitize(new_name)
+	var folder := base
+	var n := 1
+	while DirAccess.dir_exists_absolute(ROOT.path_join(folder)):
+		n += 1
+		folder = "%s_%d" % [base, n]
+	var dst := ROOT.path_join(folder)
+	DirAccess.make_dir_recursive_absolute(dst)
+	for f in zr.get_files():
+		if f.ends_with("/"):
+			continue
+		DirAccess.make_dir_recursive_absolute(dst.path_join(f.get_base_dir()))
+		var fa := FileAccess.open(dst.path_join(f), FileAccess.WRITE)
+		if fa != null:
+			fa.store_buffer(zr.read_file(f))
+			fa.close()
+	zr.close()
+	lvl["name"] = new_name
+	WorldStorage.new(folder).save_level(lvl)
+	return folder
 
 
 # ------------------------------------------------------------------ level.json

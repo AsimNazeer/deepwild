@@ -128,6 +128,9 @@ func setup(id: int, p_name: String) -> void:
 	_tag.outline_size = 10
 	_tag.position = Vector3(0, 2.25, 0)
 	add_child(_tag)
+	var el := EntityLight.new()
+	el.name = "Light"
+	add_child(el)
 
 
 func _part(size: Vector3, at: Vector3, color: Color, parent: Node3D) -> void:
