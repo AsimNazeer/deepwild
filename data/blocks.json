@@ -815,6 +815,80 @@
    "pattern": "torch",
    "base": "#8a6234",
    "second": "#ffcf4a"
+  },
+  "tilled_top": {
+   "pattern": "tilled",
+   "base": "#5e3f26",
+   "second": "#3f2816",
+   "var": 0.08
+  },
+  "sungrain_0": {
+   "pattern": "crop",
+   "stage": 0,
+   "stages": 4,
+   "base": "#5fa83a",
+   "second": "#e0c050",
+   "var": 0.1
+  },
+  "sungrain_1": {
+   "pattern": "crop",
+   "stage": 1,
+   "stages": 4,
+   "base": "#5fa83a",
+   "second": "#e0c050",
+   "var": 0.1
+  },
+  "sungrain_2": {
+   "pattern": "crop",
+   "stage": 2,
+   "stages": 4,
+   "base": "#5fa83a",
+   "second": "#e0c050",
+   "var": 0.1
+  },
+  "sungrain_3": {
+   "pattern": "crop",
+   "stage": 3,
+   "stages": 4,
+   "base": "#a8a03a",
+   "second": "#e0c050",
+   "var": 0.1
+  },
+  "sweetroot_0": {
+   "pattern": "root_crop",
+   "stage": 0,
+   "stages": 3,
+   "base": "#4f9a34",
+   "second": "#d8642a",
+   "var": 0.1
+  },
+  "sweetroot_1": {
+   "pattern": "root_crop",
+   "stage": 1,
+   "stages": 3,
+   "base": "#4f9a34",
+   "second": "#d8642a",
+   "var": 0.1
+  },
+  "sweetroot_2": {
+   "pattern": "root_crop",
+   "stage": 2,
+   "stages": 3,
+   "base": "#4f9a34",
+   "second": "#d8642a",
+   "var": 0.1
+  },
+  "bed_top": {
+   "pattern": "bed_top",
+   "base": "#b03a3a",
+   "second": "#f0ece0",
+   "var": 0.06
+  },
+  "bed_side": {
+   "pattern": "bed_side",
+   "base": "#b03a3a",
+   "second": "#8a6a44",
+   "var": 0.06
   }
  },
  "blocks": [
@@ -1840,6 +1914,104 @@
    "light": 14,
    "sound": "wood",
    "replaceable": false
+  },
+  {
+   "key": "tilled_soil",
+   "name": "Tilled Soil",
+   "tex_top": "tilled_top",
+   "tex_side": "dirt",
+   "tex_bottom": "dirt",
+   "hardness": 0.6,
+   "tool": "shovel",
+   "drop": "dirt",
+   "sound": "gravel"
+  },
+  {
+   "key": "sungrain_0",
+   "name": "Sungrain",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "drop": "none",
+   "item": false,
+   "sound": "grass"
+  },
+  {
+   "key": "sungrain_1",
+   "name": "Sungrain",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "drop": "none",
+   "item": false,
+   "sound": "grass"
+  },
+  {
+   "key": "sungrain_2",
+   "name": "Sungrain",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "drop": "none",
+   "item": false,
+   "sound": "grass"
+  },
+  {
+   "key": "sungrain_3",
+   "name": "Sungrain",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "drop": "none",
+   "item": false,
+   "sound": "grass"
+  },
+  {
+   "key": "sweetroot_0",
+   "name": "Sweetroot",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "drop": "none",
+   "item": false,
+   "sound": "grass"
+  },
+  {
+   "key": "sweetroot_1",
+   "name": "Sweetroot",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "drop": "none",
+   "item": false,
+   "sound": "grass"
+  },
+  {
+   "key": "sweetroot_2",
+   "name": "Sweetroot",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "drop": "none",
+   "item": false,
+   "sound": "grass"
+  },
+  {
+   "key": "bed",
+   "name": "Bed",
+   "tex_top": "bed_top",
+   "tex_side": "bed_side",
+   "tex_bottom": "oak_planks",
+   "hardness": 0.4,
+   "tool": "axe",
+   "sound": "cloth"
   }
  ]
 }

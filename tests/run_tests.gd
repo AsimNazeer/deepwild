@@ -42,6 +42,7 @@ func _run_all() -> void:
 		"test_light_engine", "test_light_mesher", "test_light_in_world", "test_torch_and_fx",
 		"test_graphics_presets", "test_emeralds", "test_mp_proxy", "test_sounds",
 		"test_backups", "test_settings_and_keys",
+		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -2395,3 +2396,337 @@ func test_settings_and_keys() -> void:
 	gs.save_settings()
 	InputSetup.ensure_actions()
 	InputSetup.apply_custom(gs.settings.get("keys", {}))
+
+
+func test_weather() -> void:
+	var wx := Weather.new()
+	root.add_child(wx)
+	check(Weather.current == wx, "weather registers itself")
+	check(wx.state == Weather.CLEAR and not wx.is_raining(), "starts clear")
+	wx.set_state(Weather.RAIN, 100.0)
+	for i in 30:
+		wx.step(1.0)
+	check(wx.rain > 0.99 and wx.storm == 0.0, "rain eases in over 20 s")
+	wx.set_state(Weather.THUNDER, 100.0)
+	for i in 30:
+		wx.step(1.0)
+	check(wx.storm > 0.99, "storm eases in")
+	var d := wx.to_data()
+	var wx2 := Weather.new()
+	wx2.from_data(d)
+	check(wx2.state == Weather.THUNDER and absf(wx2.time_left - wx.time_left) < 0.01 and wx2.rain == 1.0, "weather saves and loads")
+	wx2.from_data({"state": "lava"})
+	check(wx2.state == Weather.CLEAR, "bad saved weather becomes clear")
+	wx2.free()
+	# Spells end and the weather changes by itself.
+	wx.set_state(Weather.CLEAR, 1.0)
+	wx.step(2.0)
+	check(wx.is_raining() and wx.time_left >= Weather.RAIN_TIME.x - 1.0, "clear spell ends in rain or a storm")
+	wx.step(wx.time_left + 1.0)
+	check(wx.state == Weather.CLEAR and wx.time_left >= Weather.CLEAR_TIME.x - 1.0, "rain ends in a clear spell")
+	# Where rain falls: open sky in a rainy biome, not under a roof.
+	var w := _make_world(4242, 2)
+	w.focus_position = Vector3(8, 80, 8)
+	_pump(w)
+	wx.set_state(Weather.RAIN, 500.0)
+	wx.rain = 1.0
+	var y := w.surface_y(8, 8)
+	var kind := wx._kind_at(w, 8, 8)
+	check(kind in ["rain", "snow", "none", "ash"], "biome weather kind (%s)" % kind)
+	if kind == "rain":
+		check(wx.rain_at(w, Vector3(8.5, y + 1.0, 8.5)), "rain falls on open ground")
+		w.set_block(8, y + 5, 8, BlockRegistry.id_of("stone"))
+		check(not wx.rain_at(w, Vector3(8.5, y + 1.0, 8.5)), "no rain under a roof")
+	wx.rain = 0.0
+	check(not wx.rain_at(w, Vector3(8.5, y + 10.0, 8.5)), "no rain when clear")
+	# Lightning makes a bolt and a flash; sounds need no audio node.
+	wx.strike(Vector3(8.5, y + 1.0, 8.5), 30.0)
+	check(wx.flash > 0.0 and wx.get_node_or_null("Bolt") != null, "lightning strikes with a flash")
+	wx.step(1.0)
+	wx.step(1.0)
+	check(wx.flash == 0.0, "flash fades")
+	check(SoundSynth.get_sound("amb_rain").loop_mode == AudioStreamWAV.LOOP_FORWARD and SoundSynth.get_sound("thunder").data.size() > 1000, "rain and thunder sounds")
+	wx.queue_free()
+	w.queue_free()
+	w.wait_all_tasks()
+
+
+func test_farming() -> void:
+	check(ItemRegistry.exists("iron_hoe") and ItemRegistry.exists("sungrain_seeds") and ItemRegistry.exists("bread"), "hoes, seeds and loaf exist")
+	check(Recipes.find(_grid(["sungrain", "sungrain", "sungrain", "", "", "", "", "", ""]), 3) != null, "three sungrain make a loaf")
+	check(Recipes.find(_grid(["iron_ingot", "iron_ingot", "", "", "stick", "", "", "stick", ""]), 3) != null, "hoe recipe")
+	check(Recipes.smelt_result("sweetroot") == "roasted_sweetroot", "sweetroot roasts")
+	var w := _make_world(555, 2)
+	w.focus_position = Vector3(8, 80, 8)
+	_pump(w)
+	var sy := w.surface_y(8, 8)
+	var grass := BlockRegistry.id_of("grass")
+	for x in range(4, 13):
+		for z in range(4, 13):
+			for yy in range(sy + 1, sy + 8):
+				w.set_block(x, yy, z, 0)
+			w.set_block(x, sy, z, grass)
+	_pump(w, 5000)
+	var fm := Farming.new()
+	root.add_child(fm)
+	fm.setup(w)
+	var p := Player.new()
+	p.setup(w, null, "survival")
+	root.add_child(p)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 6.5))
+	p.inventory.set_slot(0, ItemStack.new("stone_hoe", 1))
+	p.inventory.set_slot(1, ItemStack.new("sungrain_seeds", 3))
+	p.inventory.selected = 0
+	p.target = VoxelRaycast.cast(w, Vector3(8.5, sy + 2.5, 8.5), Vector3.DOWN, 5.0)
+	check(p.use_special(ItemRegistry.get_item("stone_hoe")), "hoe tills grass")
+	check(w.get_block(8, sy, 8) == Farming.soil_id(), "tilled soil made")
+	check(int(p.inventory.get_slot(0).meta.get("dmg", 0)) == 1, "hoe wears")
+	check(not Farming.till(w, Vector3i(8, sy, 8)), "soil can't be tilled twice")
+	p.inventory.selected = 1
+	p.target = VoxelRaycast.cast(w, Vector3(8.5, sy + 2.5, 8.5), Vector3.DOWN, 5.0)
+	check(p.use_special(ItemRegistry.get_item("sungrain_seeds")), "seeds planted")
+	check(w.get_block(8, sy + 1, 8) == Farming.stage_id("sungrain", 0) and p.inventory.count_of("sungrain_seeds") == 2, "crop placed and one seed used")
+	check(fm.crops.has(Vector3i(8, sy + 1, 8)), "crop is tracked")
+	check(not Farming.plant(w, Vector3i(8, sy + 1, 8), "sungrain_seeds"), "can't plant on a crop")
+	check(not Farming.plant(w, Vector3i(9, sy, 8), "sungrain_seeds"), "can't plant on grass")
+	# Grow: daylight, dry soil (half speed). Simulate 40 minutes.
+	for i in 2400:
+		fm.tick(1.0)
+	var id := w.get_block(8, sy + 1, 8)
+	check(Farming.is_ripe(id), "crop ripens in daylight (stage %s)" % str(Farming.crop_info(id)))
+	# A crop in a dark sealed box does not grow.
+	Farming.till(w, Vector3i(11, sy, 11))
+	Farming.plant(w, Vector3i(11, sy, 11), "sweetroot")
+	var stone := BlockRegistry.id_of("stone")
+	for x in range(10, 13):
+		for z in range(10, 13):
+			for yy in range(sy + 1, sy + 4):
+				if not (x == 11 and z == 11 and yy == sy + 1):
+					w.set_block(x, yy, z, stone)
+	_pump(w, 10000)
+	for i in 1200:
+		fm.tick(1.0)
+	check(w.get_block(11, sy + 1, 11) == Farming.stage_id("sweetroot", 0), "no growth in the dark")
+	# Harvest a ripe crop by breaking it.
+	var before := p.inventory.count_of("sungrain")
+	p.break_block(Vector3i(8, sy + 1, 8))
+	check(p.inventory.count_of("sungrain") == before + 1 and p.inventory.count_of("sungrain_seeds") >= 3, "ripe sungrain gives grain and seeds")
+	check(not fm.crops.has(Vector3i(8, sy + 1, 8)), "harvested crop forgotten")
+	# Unripe sweetroot gives itself back; breaking the soil pops the crop.
+	var data := fm.to_data()
+	check(data.size() == 1, "crop list saves")
+	var fm2 := Farming.new()
+	fm2.from_data(data)
+	check(fm2.crops.has(Vector3i(11, sy + 1, 11)), "crop list loads")
+	fm2.free()
+	w.set_block(11, sy, 11, BlockRegistry.id_of("dirt"))
+	fm.tick(1.0)
+	check(w.get_block(11, sy + 1, 11) == 0, "crop pops off without soil")
+	# Tall grass sometimes gives seeds.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var seeds := 0
+	for i in 1000:
+		for e in Farming.wild_drops("tall_grass", rng):
+			if e[0] == "sungrain_seeds":
+				seeds += 1
+	check(seeds > 70 and seeds < 180, "tall grass drops seeds about 12%% of the time (%d/1000)" % seeds)
+	p.queue_free()
+	fm.queue_free()
+	w.queue_free()
+	w.wait_all_tasks()
+
+
+func test_animals() -> void:
+	for k in ["woolhorn", "bristleboar", "hopkit", "pebblehen"]:
+		var d := MobRegistry.get_def(k)
+		check(d != null and not d.hostile and not d.food.is_empty() and "surface_day_grass" in d.spawn_rules, "%s is a grass animal with a food" % k)
+	check(ItemRegistry.get_icon("speckled_egg") != null and ItemRegistry.get_icon("feather") != null, "egg and feather icons")
+	check(Recipes.smelt_result("raw_boar") == "cooked_boar" and ItemRegistry.get_item("cooked_boar").is_food(), "boar meat cooks")
+	var a := _mob_arena(9011)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var drops: Node3D = a[3]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 2.5))
+	# Holding its food tempts it closer.
+	var w1 := sp.spawn("woolhorn", Vector3(8.5, sy + 1.01, 9.5))
+	p.inventory.set_slot(0, ItemStack.new("sungrain", 10))
+	p.inventory.selected = 0
+	var d0 := w1.body.position.distance_to(p.body.position)
+	for i in 120:
+		w1.update(1.0 / 30.0)
+	check(w1.body.position.distance_to(p.body.position) < d0 - 2.0, "woolhorn follows sungrain (%.1f -> %.1f)" % [d0, w1.body.position.distance_to(p.body.position)])
+	# Feeding two makes them fall in love and have a baby.
+	check(w1.feed("sungrain") and w1.love > 0.0, "fed woolhorn falls in love")
+	check(not w1.feed("sungrain"), "can't feed one already in love")
+	check(not w1.feed("sweetroot"), "wrong food refused")
+	var w2 := sp.spawn("woolhorn", Vector3(11.5, sy + 1.01, 8.5))
+	w2.feed("sungrain")
+	var before := sp.mobs().size()
+	var t := 0.0
+	while t < 15.0 and sp.mobs().size() == before:
+		w1.update(1.0 / 30.0)
+		w2.update(1.0 / 30.0)
+		t += 1.0 / 30.0
+	check(sp.mobs().size() == before + 1, "a baby is born (%.1f s)" % t)
+	var baby: Mob = null
+	for m in sp.mobs():
+		if m.is_baby():
+			baby = m
+	check(baby != null and is_equal_approx(baby.model.scale.x, Mob.BABY_SCALE), "baby is small")
+	check(w1.love == 0.0 and w1.breed_cd > 0.0 and not w1.feed("sungrain"), "parents rest before breeding again")
+	check((baby.net_flags() >> 20) & 1 == 1, "joiners are told it is a baby")
+	# Babies save, grow up faster when fed, and grow up in time.
+	var data := MobSpawner.mob_data(baby)
+	check(float(data.get("b", 0.0)) > 0.0, "baby state is saved")
+	var left := baby.baby_left
+	baby.feed("sungrain")
+	check(baby.baby_left < left, "feeding a baby speeds growth")
+	for i in 700:
+		baby.update(1.0)
+	check(not baby.is_baby() and is_equal_approx(baby.model.scale.x, 1.0), "baby grows up")
+	# Pebblehens lay eggs.
+	var hen := sp.spawn("pebblehen", Vector3(5.5, sy + 1.01, 12.5))
+	hen._lay_t = 0.01
+	var n0 := drops.get_child_count()
+	hen.update(1.0 / 30.0)
+	var egg := false
+	for c in drops.get_children():
+		if c is DroppedItem and c.stack.key == "speckled_egg":
+			egg = true
+	check(egg, "pebblehen lays an egg")
+	# Hopkits run from a player without food.
+	p.inventory.set_slot(0, null)
+	for other in root.get_tree().get_nodes_in_group("player"):
+		if other != p:
+			other.remove_from_group("player")  # leftovers from earlier tests
+	var hop := sp.spawn("hopkit", Vector3(8.5, sy + 1.01, 5.5))
+	var hd0 := hop.body.position.distance_to(p.body.position)
+	for i in 60:
+		hop.update(1.0 / 30.0)
+	check(hop.body.position.distance_to(p.body.position) > hd0 + 1.0, "hopkit runs away")
+	# Feeding through the player's right-click.
+	var w3 := sp.spawn("woolhorn", Vector3(8.5, sy + 1.01, 4.5))
+	w3.update(0.0)
+	p.inventory.set_slot(0, ItemStack.new("sungrain", 3))
+	for m in sp.mobs():
+		if m != w3:
+			m.body.position.x += 30.0
+			m.position = m.body.position
+	p.spawn_at(Vector3(8.5, sy + 1.0, 2.5))
+	p.yaw = PI
+	p.pitch = -0.3
+	p.target = VoxelRaycast.cast(w, p.eye_position(), p.look_direction(), 5.0)
+	if p.mob_in_sight() == w3:
+		check(p.use_special(ItemRegistry.get_item("sungrain")) and w3.love > 0.0 and p.inventory.count_of("sungrain") == 2, "right-click feeds and uses one sungrain")
+	else:
+		check(false, "crosshair finds the woolhorn")
+	_free_arena(a)
+
+
+func test_fishing() -> void:
+	check(Recipes.find(_grid(["", "", "stick", "", "stick", "silk_thread", "stick", "", "silk_thread"]), 3) != null, "fishing rod recipe")
+	check(Recipes.smelt_result("silverfin") == "cooked_silverfin", "fish cook")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var counts := {}
+	for i in 2000:
+		var c := FishingBobber.pick_catch(rng)
+		counts[c] = int(counts.get(c, 0)) + 1
+	check(int(counts.get("silverfin", 0)) > 1000 and int(counts.get("emerald", 0)) < 60 and counts.has("glowgill"), "catches: mostly fish, rare treasure")
+	var a := _mob_arena(9021)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sy := w.surface_y(8, 8)
+	# A pool to the north of the player.
+	for x in range(5, 12):
+		for z in range(-6, 3):
+			w.set_block(x, sy, z, BlockRegistry.WATER)
+			w.set_block(x, sy - 1, z, BlockRegistry.WATER)
+	_pump(w, 5000)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 6.5))
+	p.inventory.set_slot(0, ItemStack.new("fishing_rod", 1))
+	p.inventory.selected = 0
+	p.yaw = 0.0
+	p.pitch = 0.2
+	check(p.use_special(ItemRegistry.get_item("fishing_rod")) and p.bobber != null, "rod casts a line")
+	var b := p.bobber
+	for i in 120:
+		b.step(1.0 / 60.0)
+		if b.in_water:
+			break
+	check(b.in_water, "float lands in the water (at %s)" % str(b.position))
+	check(p.reel_in() == "", "reeling with no bite catches nothing")
+	p.use_special(ItemRegistry.get_item("fishing_rod"))
+	b = p.bobber
+	for i in 120:
+		b.step(1.0 / 60.0)
+		if b.in_water:
+			break
+	b.wait_left = 0.01
+	b.step(0.05)
+	check(b.biting, "a fish bites")
+	var bag := 0
+	for i in Inventory.SIZE:
+		var st := p.inventory.get_slot(i)
+		if st != null and st.key != "fishing_rod":
+			bag += st.count
+	var got := p.reel_in()
+	var bag2 := 0
+	for i in Inventory.SIZE:
+		var st := p.inventory.get_slot(i)
+		if st != null and st.key != "fishing_rod":
+			bag2 += st.count
+	check(got != "" and bag2 == bag + 1, "reeling during the bite catches %s" % got)
+	check(int(p.inventory.get_slot(0).meta.get("dmg", 0)) == 2, "rod wears with use")
+	# Switching away from the rod takes the line in.
+	p.use_special(ItemRegistry.get_item("fishing_rod"))
+	p.inventory.selected = 1
+	p._update_interaction(1.0 / 60.0, {})
+	check(p.bobber == null, "line comes in when the rod is put away")
+	_free_arena(a)
+
+
+func test_beds() -> void:
+	check(Recipes.find(_grid(["white_wool", "red_wool", "white_wool", "oak_planks", "oak_planks", "birch_planks", "", "", ""]), 3) != null, "bed recipe takes any wool and planks")
+	var a := _mob_arena(9031)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sy := w.surface_y(8, 8)
+	# A bed down in a dug-out room.
+	for x in range(3, 6):
+		for z in range(3, 6):
+			for yy in range(sy - 4, sy + 1):
+				w.set_block(x, yy, z, 0)
+	var bed := Vector3i(4, sy - 4, 4)
+	w.set_block(bed.x, bed.y, bed.z, BlockRegistry.id_of("bed"))
+	_pump(w, 5000)
+	p.spawn_at(Vector3(4.5, sy - 3.0, 3.5))
+	var used := [false]
+	p.bed_used.connect(func(_b): used[0] = true)
+	p.yaw = PI
+	p.pitch = -1.2
+	p.target = VoxelRaycast.cast(w, p.eye_position(), p.look_direction(), 5.0)
+	check(p.target != null and p.target.block == bed, "looking at the bed")
+	p._update_interaction(0.016, {"use_pressed": true, "use": true})
+	check(used[0] and p.bed_pos == bed, "right-clicking a bed sets the respawn point")
+	# Die far away: respawn at the bed, not on the surface.
+	p.spawn_at(Vector3(12.5, sy + 1.0, 12.5))
+	p.vitals.damage(100, "fall")
+	p.respawn()
+	check(p.body.position.distance_to(Vector3(4.5, bed.y + 1.01, 4.5)) < 0.1, "respawn at the bed (%s)" % str(p.body.position))
+	var data := p.to_data()
+	var p2 := Player.new()
+	p2.setup(w, null, "survival")
+	root.add_child(p2)
+	p2.from_data(data)
+	check(p2.bed_pos == bed and p2.bed_dim == "overworld", "bed saved with the player")
+	p2.queue_free()
+	# Bed broken: respawn at the world spawn on the surface.
+	w.set_block(bed.x, bed.y, bed.z, 0)
+	p.vitals.damage(100, "fall")
+	p.respawn()
+	check(p.bed_pos == Vector3i.MIN and p.body.position.y >= sy + 1.0, "missing bed: back to world spawn")
+	_free_arena(a)

@@ -37,7 +37,16 @@ static func _register_materials() -> void:
 			["arrow", "Arrow", "arrow", Color("8a6a44")],
 			["blast_spores", "Blast Spores", "dust", Color("e07a32")],
 			["silk_thread", "Silk Thread", "thread", Color("e8e8f0")],
-			["raw_mossback", "Raw Mossback", "meat", Color("c8645a")]]:
+			["raw_mossback", "Raw Mossback", "meat", Color("c8645a")],
+			["raw_woolhorn", "Raw Woolhorn", "meat", Color("d0706a")],
+			["raw_boar", "Raw Bristleboar", "meat", Color("e08a80")],
+			["raw_hopkit", "Raw Hopkit", "meat", Color("c87a6a")],
+			["raw_pebblehen", "Raw Pebblehen", "meat", Color("e8b0a0")],
+			["feather", "Feather", "feather", Color("f0ece0")],
+			["speckled_egg", "Speckled Egg", "egg", Color("e8dcc0")],
+			["silverfin", "Silverfin", "fish", Color("b8c8d8")],
+			["ember_carp", "Ember Carp", "fish", Color("e0703a")],
+			["glowgill", "Glowgill", "fish", Color("6ae0c8")]]:
 		var it := ItemDef.new()
 		it.key = spec[0]
 		it.display_name = spec[1]

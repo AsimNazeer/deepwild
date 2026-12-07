@@ -69,11 +69,11 @@ Sprint: Ctrl or double-tap W latches until you stop; wider view; not possible at
 | Hunger | Done | 10 food icons; 3 min per icon at rest, ~20 min per bar in normal play (sprint/swim/jump/mine/fight use more); eat by holding Use; healing only when 9+ icons; starving kills; paused on Peaceful; tested |
 | Creative mode | Partial | Fly, instant break, infinite blocks, palette, invulnerable |
 | Hostile mobs: Rotwalker, Bonecaster (archer), Fusebloom (explodes), Skitterling (climber) | Done (added early on request) | Original designs; night/cave spawning, sun burning, AI, drops; tested |
-| Passive animals | Partial | Mossback grazer (drops Raw Mossback, cook it in a furnace); breeding later |
+| Passive animals | Done (Phase 8) | Mossback, Woolhorn, Bristleboar, Hopkit, Pebblehen; all breed |
 | Melee combat, arrows, explosions | Done | Swords and tools set damage |
 | Mob saving with the world | Done | Saved per dimension in level.json; grazers in unloaded areas are stored and return when the area loads; far hostiles still despawn; tested |
 | Difficulty (Normal/Peaceful) | Done | Pause menu |
-| Farming, fishing, breeding | Not started | |
+| Farming, fishing, breeding | Done (Phase 8) | See the Phase 8 table |
 | Emeralds (top tier, 2026-12-07) | Done | Emerald ore only in mountain biomes, single blocks or pairs, far rarer than diamond (test area: 36 emerald vs 4818 diamond blocks), needs a diamond pickaxe. Emerald tools beat diamond (tier 5, faster, 2400 uses, sword 8). Emerald armour: same points as diamond plus toughness (+2.5% per piece, full set blocks 90% instead of 80%) and lasts longer; tested |
 | Armour, off-hand, chests and storage | Partial | Armour done (copper/iron/gold/diamond/emerald, 4 slots, 4% per point up to 80%, wears down); Chests done (27 slots, 8 planks, saved, spill when broken); off-hand not started |
 
@@ -124,6 +124,18 @@ How to play together: one player opens a world and presses **Open to others** in
 | Analytics / online crash reporting | Not done (on purpose) | Nothing is sent anywhere |
 | iOS export, store listings | Not done | Needs an Apple developer account and a Mac; store material needs Asim's choices |
 | Windows / Android builds | Done | Deepwild.exe (single file, icon) and debug APK (arm64). Not yet confirmed on a real phone |
+
+## Phase 8: Survival life (done 2026-12-07)
+| Feature | Status | Notes |
+|---|---|---|
+| Weather | Done | Clear spells (10-25 min), rain (4-10 min), thunderstorms (30% of rain). Rain in most biomes, snow in cold ones, none in deserts; greyer, darker sky and nearer fog; rain/snow falls only where the sky is open; lightning bolts and flashes with thunder that arrives later the farther away it is; rain puts out creatures burning in daylight; storms are dark enough for night creatures; saved with the world and shared with joiners. `/weather clear|rain|thunder` and `/time day|noon|sunset|night|midnight` in chat (creative or host) |
+| Farming | Done | Hoes (6 materials) turn grass/dirt into Tilled Soil; Sungrain (4 stages, seeds from tall grass) and Sweetroot (3 stages); growth needs light 9+, is twice as fast with water within 4 blocks and a bit faster in rain (ripe in about 5-10 min); crops grow while their area is loaded and are saved per dimension; the host grows crops in multiplayer |
+| Food | Done | Sungrain Loaf (3 Sungrain), Sweetroot raw or roasted, cooked meats of every animal, Cooked Egg, Cooked Silverfin / Ember Carp |
+| Animals | Done | Woolhorn (wool, meat; eats Sungrain), Bristleboar (meat; Sweetroot), Hopkit (shy, runs from players; Sweetroot), Pebblehen (feathers, meat, lays Speckled Eggs every 5-10 min; Sungrain Seeds), plus Mossback (Sungrain). All original designs |
+| Breeding | Done | Holding an animal's food makes it follow you; feed two adults and they make a baby (small, grows up in 10 min, faster if fed); parents rest 5 min; babies saved; joiners can feed animals (checked by the host) |
+| Fishing | Done | Fishing Rod (3 sticks + 2 silk thread); cast into water, wait for the float to dip (5-18 s, sooner in rain), reel in within about a second; mostly Silverfin, some Ember Carp, rare Glowgill, a little junk, very rarely an emerald; the rod wears |
+| Beds | Done | Bed (3 wool + 3 planks). Right-click sets your respawn point (kept if you die elsewhere; lost if the bed is broken). At night or in a storm you can sleep (not with hostile creatures within 8 blocks) and wake at morning with the storm gone; in multiplayer everyone must be in bed |
+| Snow cover, ice forming | Not done | Snow falls as particles only |
 
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).

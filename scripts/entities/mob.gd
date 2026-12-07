@@ -11,6 +11,12 @@ const JUMP_VELOCITY := 8.2
 const LOS_INTERVAL := 0.4
 const FUSE_TIME := 1.5
 const EXPLOSION_POWER := 3.0
+## Animals: a baby grows up in 10 minutes; love lasts 30 s; parents rest 5 min.
+const BABY_TIME := 600.0
+const LOVE_TIME := 30.0
+const BREED_COOLDOWN := 300.0
+const BABY_SCALE := 0.55
+const TEMPT_RANGE := 9.0
 
 var def: MobRegistry.MobDef
 var world: VoxelWorld
@@ -29,6 +35,14 @@ var exploded := false
 ## Multiplayer: id shared with joiners, and a counter that tells them to flash.
 var net_id := 0
 var hurt_seq := 0
+## Animals: seconds until a baby grows up (0 = adult), love and rest timers.
+var baby_left := 0.0
+var love := 0.0
+var breed_cd := 0.0
+var _lay_t := 0.0
+var _heart_t := 0.0
+var _tempt_t := 0.0
+var _tempter: Node3D = null
 static var _next_net_id := 1
 
 var _wander_target := Vector3.INF
@@ -76,6 +90,18 @@ func _ready() -> void:
 	add_child(el)
 	vitals.damaged.connect(_on_damaged)
 	vitals.died.connect(_on_died)
+	_lay_t = _rng.randf_range(300.0, 600.0)
+	_apply_size()
+
+
+func is_baby() -> bool:
+	return baby_left > 0.0
+
+
+func _apply_size() -> void:
+	if model != null:
+		var sc := BABY_SCALE if is_baby() else 1.0
+		model.scale = Vector3(sc, sc, sc)
 
 
 ## Voice pitch: small creatures squeak higher, big ones lower.
@@ -93,6 +119,10 @@ func net_flags() -> int:
 	f |= (hurt_seq & 3) << 2
 	f |= (clampi(int(_attack_anim * 255.0), 0, 255)) << 4
 	f |= (clampi(int(fuse / FUSE_TIME * 255.0), 0, 255)) << 12
+	if is_baby():
+		f |= 1 << 20
+	if love > 0.0:
+		f |= 1 << 21
 	return f
 
 
@@ -144,11 +174,17 @@ func update(dt: float) -> void:
 	var speed := def.walk_speed
 	match def.behaviour:
 		"passive":
+			_animal_timers(dt)
 			if _flee_timer > 0.0:
 				wish = _flat(body.position - _flee_from)
 				speed = def.chase_speed
 			else:
-				wish = _wander(dt)
+				var aw := _animal_wish(dt)
+				if aw != Vector3.INF:
+					wish = aw
+					speed = def.walk_speed * 1.4
+				else:
+					wish = _wander(dt)
 		"ranged":
 			wish = _ranged(dt)
 			speed = def.chase_speed
@@ -388,11 +424,134 @@ func _separate() -> void:
 func _update_sun(dt: float) -> void:
 	if not def.burns_in_sun or is_night or body.in_water:
 		return
+	if Weather.current != null and Weather.current.rain_at(world, body.position + Vector3(0, def.height, 0)):
+		return
 	var hx := floori(body.position.x)
 	var hz := floori(body.position.z)
 	var top := world.surface_y(hx, hz)
 	if top >= 0 and body.position.y + def.height >= top + 1:
 		vitals.burning = maxf(vitals.burning, 1.0)
+
+
+# ------------------------------------------------------------------ animals
+
+## Feeding an animal its food: babies grow faster, adults fall in love.
+## Returns true if the food was used.
+func feed(item_key: String) -> bool:
+	if vitals.dead or def.behaviour != "passive" or not item_key in def.food:
+		return false
+	if is_baby():
+		baby_left = maxf(0.0, baby_left - BABY_TIME * 0.1)
+		_apply_size()
+		_hearts()
+		return true
+	if love > 0.0 or breed_cd > 0.0:
+		return false
+	love = LOVE_TIME
+	_hearts()
+	Sfx.play("love", body.position + Vector3(0, def.height, 0), -4.0, mob_pitch())
+	return true
+
+
+func _hearts() -> void:
+	if drops_root != null:
+		Fx.hearts(drops_root, body.position + Vector3(0, def.height + 0.2, 0))
+
+
+func _animal_timers(dt: float) -> void:
+	if baby_left > 0.0:
+		baby_left = maxf(0.0, baby_left - dt)
+		if baby_left == 0.0:
+			_apply_size()
+	breed_cd = maxf(0.0, breed_cd - dt)
+	if love > 0.0:
+		love = maxf(0.0, love - dt)
+		_heart_t -= dt
+		if _heart_t <= 0.0:
+			_heart_t = 1.5
+			_hearts()
+	if def.lays != "" and not is_baby():
+		_lay_t -= dt
+		if _lay_t <= 0.0:
+			_lay_t = _rng.randf_range(300.0, 600.0)
+			if drops_root != null and ItemRegistry.exists(def.lays):
+				DroppedItem.spawn(drops_root, world, body.position + Vector3(0, 0.3, 0), ItemStack.new(def.lays, 1), Vector3(0, 1.0, 0))
+				Sfx.play("pickup", body.position, -6.0, 0.6)
+
+
+## Where an animal wants to go: its mate, or a player holding its food.
+## Vector3.INF = nothing special (wander).
+func _animal_wish(dt: float) -> Vector3:
+	var sp := get_parent()
+	if love > 0.0:
+		var mate := find_mate()
+		if mate != null:
+			var d := mate.body.position - body.position
+			d.y = 0.0
+			if d.length() < 1.2 + def.half_width * 2.0:
+				breed_with(mate)
+				return Vector3.ZERO
+			return d.normalized()
+	_tempt_t -= dt
+	if _tempt_t <= 0.0:
+		_tempt_t = 0.5
+		_tempter = null
+		var near_threat: Node3D = null
+		if sp != null and sp.has_method("players"):
+			for p in sp.players():
+				var dist: float = p.body.position.distance_to(body.position)
+				var held := String(p.held_key()) if p.has_method("held_key") else ""
+				if dist < TEMPT_RANGE and held in def.food:
+					_tempter = p
+					break
+				if def.skittish and dist < 5.0 and near_threat == null:
+					near_threat = p
+		if _tempter == null and near_threat != null:
+			_flee_timer = 1.5
+			_flee_from = near_threat.body.position
+	if _tempter != null and is_instance_valid(_tempter):
+		var d2: Vector3 = _tempter.body.position - body.position
+		d2.y = 0.0
+		if d2.length() < 2.0:
+			yaw = atan2(-d2.x, -d2.z)
+			return Vector3.ZERO
+		return d2.normalized()
+	return Vector3.INF
+
+
+## Another adult of our kind, also in love, within 8 blocks.
+func find_mate() -> Mob:
+	var best: Mob = null
+	var best_d := 8.0
+	for n in get_tree().get_nodes_in_group("mobs"):
+		if n == self or not (n is Mob):
+			continue
+		var o: Mob = n
+		if o.def != def or o.love <= 0.0 or o.is_baby() or o.vitals.dead:
+			continue
+		var d := o.body.position.distance_to(body.position)
+		if d < best_d:
+			best_d = d
+			best = o
+	return best
+
+
+## Two animals in love make a baby between them.
+func breed_with(mate: Mob) -> Mob:
+	love = 0.0
+	mate.love = 0.0
+	breed_cd = BREED_COOLDOWN
+	mate.breed_cd = BREED_COOLDOWN
+	var sp := get_parent()
+	if sp == null or not sp.has_method("spawn"):
+		return null
+	var at := (body.position + mate.body.position) * 0.5
+	var baby: Mob = sp.spawn(def.key, at + Vector3(0, 0.05, 0))
+	if baby != null:
+		baby.baby_left = BABY_TIME
+		baby._apply_size()
+		baby._hearts()
+	return baby
 
 
 # ------------------------------------------------------------------ damage
@@ -425,7 +584,7 @@ func _on_died(_cause: String) -> void:
 	model.start_death()
 	Sfx.play("mob_death", body.position + Vector3(0, def.height * 0.5, 0), 0.0, mob_pitch())
 	remove_from_group("living")
-	if drops_root != null and not exploded:
+	if drops_root != null and not exploded and not is_baby():
 		for dr in def.drops:
 			var n := _rng.randi_range(int(dr[1]), int(dr[2]))
 			if n > 0 and ItemRegistry.exists(dr[0]):

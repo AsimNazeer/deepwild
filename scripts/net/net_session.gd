@@ -17,7 +17,7 @@ signal disconnected(reason: String)
 signal chat(from: String, text: String)
 signal players_changed
 
-const PROTOCOL := 2
+const PROTOCOL := 3
 const DEFAULT_PORT := 24680
 const MAX_CLIENTS := 8
 const STATE_INTERVAL := 0.05
@@ -250,6 +250,8 @@ func _host_frame(dt: float) -> void:
 		_time_t = 0.0
 		for id in _welcomed():
 			s_time.rpc_id(id, float(game.time_of_day))
+			if game.weather != null:
+				s_weather.rpc_id(id, game.weather.state)
 
 
 func _client_frame(dt: float) -> void:
@@ -664,6 +666,11 @@ func send_chat(text: String) -> void:
 	if mode == Mode.CLIENT:
 		c_chat.rpc_id(1, text)
 		return
+	if mode != Mode.HOST:
+		# Single player: only commands.
+		if text.begins_with("/"):
+			_command(text)
+		return
 	if mode == Mode.HOST:
 		if text.begins_with("/"):
 			_command(text)
@@ -698,8 +705,27 @@ func _command(text: String) -> void:
 			bans.erase(clean_name(arg).to_lower())
 			game.level["bans"] = bans
 			chat.emit("", "%s can join again" % arg)
+		"weather", "time":
+			if mode != Mode.HOST and (game == null or game.player == null or not game.player.is_creative()):
+				chat.emit("", "/%s needs creative mode (or hosting)" % cmd)
+				return
+			if cmd == "weather":
+				if game.weather == null or not arg in ["clear", "rain", "thunder"]:
+					chat.emit("", "Use /weather clear, /weather rain or /weather thunder")
+					return
+				game.weather.set_state(arg)
+				_system_chat("Weather: %s" % arg)
+			else:
+				var times := {"day": 0.3, "noon": 0.5, "sunset": 0.74, "night": 0.85, "midnight": 0.0}
+				if not times.has(arg):
+					chat.emit("", "Use /time day, noon, sunset, night or midnight")
+					return
+				game.time_of_day = float(times[arg])
+				for id in _welcomed():
+					s_time.rpc_id(id, float(game.time_of_day))
+				_system_chat("Time: %s" % arg)
 		_:
-			chat.emit("", "Commands: /list, /kick name, /ban name, /unban name")
+			chat.emit("", "Commands: /list, /kick name, /ban name, /unban name, /weather, /time")
 
 
 # ================================================================== host -> client
@@ -772,6 +798,12 @@ func s_player_leave(id: int) -> void:
 func s_time(t: float) -> void:
 	if game != null and is_instance_valid(game):
 		game.time_of_day = t
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_weather(st: String) -> void:
+	if game != null and is_instance_valid(game) and game.weather != null and st != game.weather.state:
+		game.weather.set_state(st, 99999.0)
 
 
 @rpc("authority", "call_remote", "reliable")

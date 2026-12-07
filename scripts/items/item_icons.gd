@@ -110,6 +110,78 @@ static func draw(img: Image, shape: String, c: Color, c2: Color) -> bool:
 					if left or right:
 						img.set_pixel(x, y, hi if y < 15 else c)
 			_outline_pass(img, dark)
+		"feather":
+			_line(img, Vector2(8, 27), Vector2(24, 5), 0, dark, dark)
+			for i in 16:
+				var p := Vector2(8, 27).lerp(Vector2(24, 5), float(i + 3) / 19.0)
+				_line(img, p, p + Vector2(-5, -2), 0, c, c)
+				_line(img, p, p + Vector2(3, 4), 0, hi, hi)
+		"egg":
+			for y in range(6, 28):
+				for x in range(6, 27):
+					var e := Vector2((x - 16) / 9.0, (y - 18) / (11.0 if y < 18 else 9.0))
+					if e.length() < 1.0:
+						img.set_pixel(x, y, hi if x < 13 and y < 15 else c)
+			_outline_pass(img, dark)
+			for k in 6:
+				_put(img, 11 + (k * 7) % 11, 10 + (k * 5) % 14, Color("8a6a4a"))
+		"hoe":
+			_line(img, Vector2(7, 27), Vector2(21, 9), 2, c2, c2.darkened(0.4))
+			for y in range(6, 10):
+				for x in range(16, 27):
+					img.set_pixel(x, y, hi if y == 6 else c)
+			_line(img, Vector2(25, 9), Vector2(26, 13), 1, c, dark)
+		"seeds":
+			for p in [Vector2(10, 12), Vector2(18, 9), Vector2(22, 17), Vector2(13, 20), Vector2(19, 24), Vector2(8, 25)]:
+				for y in range(int(p.y) - 2, int(p.y) + 3):
+					for x in range(int(p.x) - 1, int(p.x) + 2):
+						_put(img, x, y, hi if y < p.y else c)
+				_put(img, int(p.x), int(p.y) + 2, dark)
+		"grain":
+			_line(img, Vector2(16, 28), Vector2(16, 12), 0, Color("8a7a30"), Color("8a7a30"))
+			for k in 5:
+				var y0 := 5 + k * 3
+				_disc(img, Vector2(13, y0 + 1), 2.2, c, dark)
+				_disc(img, Vector2(19, y0 + 2), 2.2, c, dark)
+		"bread":
+			for y in range(10, 24):
+				for x in range(4, 28):
+					if Vector2((x - 16) / 12.0, (y - 18) / 7.0).length() < 1.0 and y < 23:
+						img.set_pixel(x, y, hi if y < 14 else (dark if y > 20 else c))
+			for k in 3:
+				_line(img, Vector2(9 + k * 6, 12), Vector2(12 + k * 6, 16), 0, dark, dark)
+		"root":
+			for y in range(10, 29):
+				var half := int((29 - y) * 0.28)
+				for x in range(16 - half, 17 + half):
+					img.set_pixel(x, y, hi if x < 16 else c)
+			_outline_pass(img, dark)
+			for k in 3:
+				_line(img, Vector2(16, 10), Vector2(10 + k * 6, 3), 1, Color("4f9a34"), Color("2f6a1e"))
+		"fish":
+			for y in range(9, 24):
+				for x in range(4, 25):
+					if Vector2((x - 14) / 10.0, (y - 16) / 6.0).length() < 1.0:
+						img.set_pixel(x, y, hi if y < 14 else c)
+			for y in range(10, 23):
+				var w := absi(y - 16)
+				for x in range(24, 24 + 6 - w / 2):
+					_put(img, x, y, c)
+			_outline_pass(img, dark)
+			_put(img, 8, 14, Color(0.05, 0.05, 0.05))
+		"rod":
+			_line(img, Vector2(5, 28), Vector2(25, 4), 1, c2, c2.darkened(0.4))
+			for i in 20:
+				_put(img, 26, 5 + i, Color(0.85, 0.85, 0.85, 0.9))
+			_disc(img, Vector2(26, 26), 2.0, Color("d83030"), Color("f0f0f0"))
+		"bed":
+			for y in range(14, 24):
+				for x in range(3, 29):
+					img.set_pixel(x, y, c if x > 10 else Color("eeeeee"))
+			for y in range(24, 28):
+				for x in [4, 5, 26, 27]:
+					img.set_pixel(x, y, Color("6e4e2c"))
+			_outline_pass(img, dark)
 		_:
 			return false
 	return true

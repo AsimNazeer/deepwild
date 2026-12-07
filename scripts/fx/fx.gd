@@ -189,6 +189,44 @@ static func explosion(parent: Node, at: Vector3) -> void:
 
 
 ## Glowing sparks popping out of a lava surface.
+## Little hearts over an animal that was fed or is looking for a mate.
+static func hearts(parent: Node, at: Vector3) -> CPUParticles3D:
+	var p := _burst(parent, at, 4, 1.2)
+	if p == null:
+		return null
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_color = Color(1.0, 0.3, 0.4)
+	p.mesh = _quad(0.18, m)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.3
+	p.direction = Vector3.UP
+	p.spread = 20.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.2
+	p.gravity = Vector3.ZERO
+	return p
+
+
+## Small white-blue droplets (a fish biting, something landing in water).
+static func splash(parent: Node, at: Vector3) -> CPUParticles3D:
+	var p := _burst(parent, at, 10, 0.6)
+	if p == null:
+		return null
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_color = Color(0.8, 0.9, 1.0)
+	p.mesh = _quad(0.07, m)
+	p.direction = Vector3.UP
+	p.spread = 40.0
+	p.initial_velocity_min = 1.5
+	p.initial_velocity_max = 3.0
+	p.gravity = Vector3(0, -12, 0)
+	return p
+
+
 static func lava_sparks(parent: Node, at: Vector3) -> CPUParticles3D:
 	var p := _burst(parent, at, 5, 1.1)
 	if p == null:

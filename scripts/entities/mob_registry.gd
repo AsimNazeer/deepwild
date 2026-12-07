@@ -36,6 +36,12 @@ class MobDef:
 	var group_size := Vector2i(1, 1)
 	## Model parts: see MobModel.
 	var parts: Array = []
+	## Animals: foods that tempt them and start breeding.
+	var food: PackedStringArray = PackedStringArray()
+	## Animals: item laid now and then (eggs), "" for none.
+	var lays := ""
+	## Skittish animals run from nearby players who are not holding food.
+	var skittish := false
 
 
 static var defs: Dictionary = {}
@@ -59,6 +65,102 @@ static func keys() -> PackedStringArray:
 	return PackedStringArray(defs.keys())
 
 
+static func _animal(key: String, name: String, hp: int, hw: float, h: float, drops: Array, food: Array, weight: int, group: Vector2i) -> MobDef:
+	var d := MobDef.new()
+	d.key = key
+	d.display_name = name
+	d.behaviour = "passive"
+	d.hostile = false
+	d.max_health = hp
+	d.walk_speed = 1.0
+	d.chase_speed = 3.0
+	d.damage = 0
+	d.half_width = hw
+	d.height = h
+	d.eye_height = h * 0.85
+	d.drops = drops
+	d.food = PackedStringArray(food)
+	d.spawn_rules = PackedStringArray(["surface_day_grass"])
+	d.spawn_weight = weight
+	d.group_size = group
+	return d
+
+
+static func _quad_legs(leg: Vector3, dx: float, dz: float, col: Color) -> Array:
+	var half := leg.y * 0.5
+	return [
+		["leg_fl", leg, Vector3(-dx, half, -dz), col, Vector3(0, half, 0), "leg_l"],
+		["leg_fr", leg, Vector3(dx, half, -dz), col, Vector3(0, half, 0), "leg_r"],
+		["leg_bl", leg, Vector3(-dx, half, dz), col, Vector3(0, half, 0), "leg_r"],
+		["leg_br", leg, Vector3(dx, half, dz), col, Vector3(0, half, 0), "leg_l"],
+	]
+
+
+static func _register_animals() -> void:
+	# --- Woolhorn: a stocky cream-fleeced grazer with curled bronze horns.
+	var d := _animal("woolhorn", "Woolhorn", 8, 0.42, 1.25, [["white_wool", 1, 2], ["raw_woolhorn", 1, 2]],
+			["sungrain"], 8, Vector2i(2, 4))
+	var fleece := Color("e8e0cc")
+	var face := Color("4a3a32")
+	d.parts = _quad_legs(Vector3(0.18, 0.5, 0.18), 0.2, 0.32, face) + [
+		["body", Vector3(0.72, 0.62, 1.0), Vector3(0, 0.82, 0), fleece, Vector3.ZERO, "body"],
+		["head", Vector3(0.36, 0.38, 0.42), Vector3(0, 1.0, -0.66), face, Vector3(0, 0, 0.2), "head"],
+		["horn_l", Vector3(0.12, 0.22, 0.22), Vector3(-0.22, 1.12, -0.62), Color("b08a4a"), Vector3.ZERO, "head_fixed"],
+		["horn_r", Vector3(0.12, 0.22, 0.22), Vector3(0.22, 1.12, -0.62), Color("b08a4a"), Vector3.ZERO, "head_fixed"],
+		["eye_l", Vector3(0.06, 0.06, 0.02), Vector3(-0.11, 1.06, -0.875), Color("e8d040"), Vector3.ZERO, "eye_dark"],
+		["eye_r", Vector3(0.06, 0.06, 0.02), Vector3(0.11, 1.06, -0.875), Color("e8d040"), Vector3.ZERO, "eye_dark"],
+	]
+	_add(d)
+	# --- Bristleboar: a round russet forager with a pale bristle ridge and tusks.
+	d = _animal("bristleboar", "Bristleboar", 10, 0.42, 0.95, [["raw_boar", 1, 3]], ["sweetroot"], 8, Vector2i(2, 3))
+	var hide := Color("a0583a")
+	d.parts = _quad_legs(Vector3(0.18, 0.32, 0.18), 0.22, 0.32, hide.darkened(0.3)) + [
+		["body", Vector3(0.7, 0.55, 0.95), Vector3(0, 0.58, 0), hide, Vector3.ZERO, "body"],
+		["ridge", Vector3(0.16, 0.12, 0.8), Vector3(0, 0.91, 0.02), Color("e0d0b0"), Vector3.ZERO, "fixed"],
+		["head", Vector3(0.46, 0.42, 0.36), Vector3(0, 0.66, -0.6), hide.lightened(0.08), Vector3(0, 0, 0.15), "head"],
+		["snout", Vector3(0.26, 0.2, 0.1), Vector3(0, 0.6, -0.82), Color("d89a88"), Vector3.ZERO, "head_fixed"],
+		["tusk_l", Vector3(0.05, 0.14, 0.05), Vector3(-0.15, 0.56, -0.8), Color("f4f0e0"), Vector3.ZERO, "head_fixed"],
+		["tusk_r", Vector3(0.05, 0.14, 0.05), Vector3(0.15, 0.56, -0.8), Color("f4f0e0"), Vector3.ZERO, "head_fixed"],
+		["eye_l", Vector3(0.06, 0.06, 0.02), Vector3(-0.13, 0.76, -0.785), Color("1a1410"), Vector3.ZERO, "eye_dark"],
+		["eye_r", Vector3(0.06, 0.06, 0.02), Vector3(0.13, 0.76, -0.785), Color("1a1410"), Vector3.ZERO, "eye_dark"],
+	]
+	_add(d)
+	# --- Hopkit: a small quick long-eared hopper with a white tail tuft; shy.
+	d = _animal("hopkit", "Hopkit", 4, 0.22, 0.55, [["raw_hopkit", 0, 1]], ["sweetroot"], 6, Vector2i(1, 3))
+	d.walk_speed = 1.6
+	d.chase_speed = 5.0
+	d.skittish = true
+	var furh := Color("9a8a70")
+	d.parts = _quad_legs(Vector3(0.1, 0.16, 0.12), 0.1, 0.14, furh.darkened(0.2)) + [
+		["body", Vector3(0.32, 0.28, 0.44), Vector3(0, 0.28, 0), furh, Vector3.ZERO, "body"],
+		["tail", Vector3(0.12, 0.12, 0.08), Vector3(0, 0.34, 0.25), Color("f4f0e8"), Vector3.ZERO, "fixed"],
+		["head", Vector3(0.24, 0.22, 0.24), Vector3(0, 0.44, -0.24), furh.lightened(0.08), Vector3(0, -0.05, 0.1), "head"],
+		["ear_l", Vector3(0.06, 0.26, 0.04), Vector3(-0.06, 0.67, -0.22), furh, Vector3.ZERO, "head_fixed"],
+		["ear_r", Vector3(0.06, 0.26, 0.04), Vector3(0.06, 0.67, -0.22), furh, Vector3.ZERO, "head_fixed"],
+		["eye_l", Vector3(0.04, 0.04, 0.02), Vector3(-0.08, 0.48, -0.365), Color("1a1410"), Vector3.ZERO, "eye_dark"],
+		["eye_r", Vector3(0.04, 0.04, 0.02), Vector3(0.08, 0.48, -0.365), Color("1a1410"), Vector3.ZERO, "eye_dark"],
+	]
+	_add(d)
+	# --- Pebblehen: a plump grey-speckled ground bird with a teal crest; lays eggs.
+	d = _animal("pebblehen", "Pebblehen", 4, 0.22, 0.7, [["feather", 0, 2], ["raw_pebblehen", 1, 1]],
+			["sungrain_seeds"], 8, Vector2i(2, 4))
+	d.lays = "speckled_egg"
+	var plume := Color("9aa0a4")
+	d.parts = [
+		["leg_l", Vector3(0.05, 0.22, 0.05), Vector3(-0.08, 0.11, 0), Color("e0a030"), Vector3(0, 0.11, 0), "leg_l"],
+		["leg_r", Vector3(0.05, 0.22, 0.05), Vector3(0.08, 0.11, 0), Color("e0a030"), Vector3(0, 0.11, 0), "leg_r"],
+		["body", Vector3(0.34, 0.3, 0.46), Vector3(0, 0.36, 0.02), plume, Vector3.ZERO, "body"],
+		["wing_l", Vector3(0.04, 0.2, 0.32), Vector3(-0.19, 0.38, 0.04), plume.darkened(0.2), Vector3.ZERO, "fixed"],
+		["wing_r", Vector3(0.04, 0.2, 0.32), Vector3(0.19, 0.38, 0.04), plume.darkened(0.2), Vector3.ZERO, "fixed"],
+		["head", Vector3(0.2, 0.22, 0.2), Vector3(0, 0.6, -0.2), plume.lightened(0.15), Vector3(0, -0.08, 0.05), "head"],
+		["beak", Vector3(0.08, 0.06, 0.1), Vector3(0, 0.58, -0.34), Color("e0a030"), Vector3.ZERO, "head_fixed"],
+		["crest", Vector3(0.05, 0.12, 0.14), Vector3(0, 0.76, -0.2), Color("3aa8a0"), Vector3.ZERO, "head_fixed"],
+		["eye_l", Vector3(0.03, 0.04, 0.02), Vector3(-0.101, 0.64, -0.26), Color("1a1410"), Vector3.ZERO, "eye_dark"],
+		["eye_r", Vector3(0.03, 0.04, 0.02), Vector3(0.101, 0.64, -0.26), Color("1a1410"), Vector3.ZERO, "eye_dark"],
+	]
+	_add(d)
+
+
 static func _add(d: MobDef) -> void:
 	defs[d.key] = d
 
@@ -67,6 +169,7 @@ static func _add(d: MobDef) -> void:
 ## Roles drive the animation: "leg_l", "leg_r", "arm_l", "arm_r", "head",
 ## "body", "eye" (emissive), "fixed", "bulb" (swells), "leg_N" (crawler legs).
 static func _register_all() -> void:
+	_register_animals()
 	# --- Rotwalker: a mossy, shambling corpse with glowing green eyes.
 	var d := MobDef.new()
 	d.key = "rotwalker"
@@ -218,6 +321,7 @@ static func _register_all() -> void:
 	d.height = 1.1
 	d.eye_height = 0.95
 	d.drops = [["raw_mossback", 1, 2]]
+	d.food = PackedStringArray(["sungrain"])
 	d.spawn_rules = PackedStringArray(["surface_day_grass"])
 	d.spawn_weight = 10
 	d.group_size = Vector2i(2, 4)

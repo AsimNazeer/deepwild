@@ -48,6 +48,7 @@ class Recipe:
 const WOODS := ["oak", "birch", "spruce", "jungle", "acacia", "dark_oak", "cherry", "mangrove"]
 const TAGS := {
 	"#cobble": ["cobblestone", "mossy_cobblestone"],
+	"#wool": ["white_wool", "red_wool", "blue_wool", "yellow_wool"],
 }
 
 static var recipes: Array[Recipe] = []
@@ -91,6 +92,10 @@ static func init() -> void:
 	shaped("white_wool", 1, ["TT", "TT"], {"T": "silk_thread"})
 	shapeless_recipe("mossy_cobblestone", 1, ["cobblestone", "moss_block"])
 	shaped("dark_bricks", 4, ["BB", "BB"], {"B": "basalt"})
+	shaped("bread", 1, ["GGG"], {"G": "sungrain"})
+	shaped("bed", 1, ["WWW", "PPP"], {"W": "#wool", "P": "#planks"})
+	shaped("fishing_rod", 1, ["  S", " ST", "S T"], {"S": "stick", "T": "silk_thread"})
+	shapeless_recipe("sungrain_seeds", 1, ["sungrain"])
 	shaped("ember_lantern", 1, [" Q ", "QGQ", " Q "], {"Q": "ember_quartz", "G": "glowdust"})
 	# Tools.
 	var mats := {"wooden": "#planks", "stone": "#cobble", "copper": "copper_ingot", "iron": "iron_ingot",
@@ -101,6 +106,7 @@ static func init() -> void:
 		shaped("%s_axe" % m, 1, ["MM", "MS", " S"], {"M": M, "S": "stick"})
 		shaped("%s_shovel" % m, 1, ["M", "S", "S"], {"M": M, "S": "stick"})
 		shaped("%s_sword" % m, 1, ["M", "M", "S"], {"M": M, "S": "stick"})
+		shaped("%s_hoe" % m, 1, ["MM", " S", " S"], {"M": M, "S": "stick"})
 	# Armour.
 	for m in ["copper", "iron", "gold", "diamond", "emerald"]:
 		var M2: String = mats[m]
@@ -118,6 +124,10 @@ static func init() -> void:
 		"clay": "brick",
 		"raw_mossback": "cooked_mossback",
 		"red_mushroom": "roasted_mushroom", "brown_mushroom": "roasted_mushroom",
+		"sweetroot": "roasted_sweetroot",
+		"raw_woolhorn": "cooked_woolhorn", "raw_boar": "cooked_boar", "raw_hopkit": "cooked_hopkit",
+		"raw_pebblehen": "cooked_pebblehen", "speckled_egg": "cooked_egg",
+		"silverfin": "cooked_silverfin", "ember_carp": "cooked_ember_carp",
 	}
 	for l in logs:
 		smelting[l] = "charcoal"
@@ -131,7 +141,7 @@ static func init() -> void:
 		fuel[p] = 15.0
 	for l in logs:
 		fuel[l] = 15.0
-	for t in ["pickaxe", "axe", "shovel", "sword"]:
+	for t in ["pickaxe", "axe", "shovel", "sword", "hoe"]:
 		fuel["wooden_%s" % t] = 10.0
 	initialized = true
 

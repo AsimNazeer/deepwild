@@ -33,6 +33,11 @@ var _rift_lock := false
 var _pending_return := ""
 var _saved_once := false
 var _backup_task := -1
+var weather: Weather
+var farming: Farming
+const SLEEP_TIME := 2.5
+var _sleep_t := 0.0
+var _sleep_fade: ColorRect
 
 
 func _ready() -> void:
@@ -101,11 +106,21 @@ func _ready() -> void:
 	add_child(chests)
 	chests.setup(world, drops)
 	chests.from_data(level.get("chests", {}).get(dimension, {}))
+	farming = Farming.new()
+	farming.name = "Farming"
+	add_child(farming)
+	farming.setup(world)
+	farming.from_data(level.get("crops", {}).get(dimension, []))
 	ambient = AmbientFx.new()
 	ambient.name = "AmbientFx"
 	ambient.world = world
 	ambient.player = player
 	drops.add_child(ambient)
+	weather = Weather.new()
+	weather.name = "Weather"
+	weather.game = self
+	weather.from_data(level.get("weather", {}))
+	add_child(weather)
 	Graphics.apply(self)
 	if net.is_client():
 		# The host decides how far terrain is shared.
@@ -115,6 +130,7 @@ func _ready() -> void:
 	hud.name = "Hud"
 	add_child(hud)
 	hud.bind(player, world, self)
+	player.bed_used.connect(_on_bed_used)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if net.is_active():
 		_multiplayer_limits()
@@ -289,6 +305,8 @@ func travel_to(dim: String) -> void:
 	furnaces.from_data(level.get("furnaces", {}).get(dim, {}))
 	chests.world = world
 	chests.from_data(level.get("chests", {}).get(dim, {}))
+	farming.setup(world)
+	farming.from_data(level.get("crops", {}).get(dim, []))
 	hud.world = world
 	ambient.world = world
 	Graphics.apply(self)
@@ -337,6 +355,7 @@ func client_travel(dim: String, at: Vector3) -> void:
 	mobs.set_world(world)
 	furnaces.world = world
 	chests.world = world
+	farming.setup(world)
 	hud.world = world
 	ambient.world = world
 	Graphics.apply(self)
@@ -397,6 +416,21 @@ func _update_daylight() -> void:
 	env.ambient_light_energy = lerpf(0.12, 0.5, day)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	var fog_near := 0.7
+	# Rain and storms: grey, darker sky, nearer fog, lightning flashes.
+	var wr := weather.rain if weather != null and dimension == "overworld" else 0.0
+	var ws := weather.storm if weather != null and dimension == "overworld" else 0.0
+	var wf := weather.flash if weather != null and dimension == "overworld" else 0.0
+	if wr > 0.0 or wf > 0.0:
+		var grey := Color(0.46, 0.49, 0.54) * lerpf(0.12, 1.0, day)
+		grey.a = 1.0
+		sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(grey * 0.85, wr * (0.88 + 0.1 * ws))
+		sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(grey, wr * (0.88 + 0.1 * ws))
+		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+		sun.light_energy *= 1.0 - 0.6 * wr - 0.25 * ws
+		env.ambient_light_energy *= 1.0 - 0.25 * wr - 0.2 * ws
+		day = clampf(day * (1.0 - 0.3 * wr - 0.25 * ws) + wf * 0.7, 0.0, 1.0)
+		env.ambient_light_energy += wf * 0.8
+		fog_near = lerpf(0.7, 0.3, wr)
 	# Other dimensions have their own fixed skies.
 	if dimension == "emberdeep":
 		sun.light_energy = 0.0
@@ -448,11 +482,89 @@ func _process(delta: float) -> void:
 		_try_spawn()
 	else:
 		_update_rifts(delta)
+	_update_sleep(delta)
 	_autosave_timer += delta
 	if _autosave_timer >= AUTOSAVE_INTERVAL:
 		_autosave_timer = 0.0
 		save_game()
 		hud.toast("World saved")
+
+
+# ------------------------------------------------------------------ beds
+
+func is_night_time() -> bool:
+	return time_of_day < 0.22 or time_of_day > 0.78
+
+
+## Why the player can't sleep now ("" = they can).
+func sleep_refusal() -> String:
+	if dimension != "overworld":
+		return "Beds only let you sleep in the Overworld"
+	var storm := weather != null and weather.state == Weather.THUNDER
+	if not is_night_time() and not storm:
+		return "You can only sleep at night or in a thunderstorm"
+	for m in get_tree().get_nodes_in_group("mobs"):
+		if m is Mob and m.def.hostile and not m.vitals.dead and m.body.position.distance_to(player.body.position) < 8.0:
+			return "You can't rest now, creatures are nearby"
+	return ""
+
+
+func _on_bed_used(_pos: Vector3i) -> void:
+	var why := sleep_refusal()
+	if why != "":
+		hud.toast(why)
+		return
+	player.sleeping = true
+	_sleep_t = 0.0
+	if net.is_client():
+		net.sync.client_sleep()
+
+
+## Everyone (host player and every joiner) is in bed.
+func all_asleep() -> bool:
+	if not (player.sleeping or net.dedicated):
+		return false
+	if net.is_host():
+		return net.sync.joiners_asleep()
+	return true
+
+
+## Morning: skips the night and clears a storm, wakes everyone.
+func skip_night() -> void:
+	if is_night_time():
+		time_of_day = 0.25
+	if weather != null and weather.is_raining():
+		weather.set_state(Weather.CLEAR)
+	wake_up()
+	hud.toast("Good morning")
+	if net.is_host():
+		net.sync.everyone_wake(time_of_day)
+
+
+func wake_up() -> void:
+	player.sleeping = false
+	_sleep_t = 0.0
+
+
+func _update_sleep(delta: float) -> void:
+	if player == null:
+		return
+	if _sleep_fade == null and hud != null:
+		_sleep_fade = ColorRect.new()
+		_sleep_fade.color = Color(0, 0, 0, 0)
+		_sleep_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_sleep_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hud.add_child(_sleep_fade)
+	if player.sleeping:
+		_sleep_t += delta
+		if not net.is_client() and _sleep_t >= SLEEP_TIME and all_asleep():
+			skip_night()
+		elif _sleep_t > 10.0:
+			wake_up()
+			hud.toast("Not everyone is in bed")
+	if _sleep_fade != null:
+		var want := clampf(_sleep_t / SLEEP_TIME, 0.0, 1.0) * 0.92 if player.sleeping else 0.0
+		_sleep_fade.color.a = move_toward(_sleep_fade.color.a, want, delta * 1.5)
 
 
 func _try_spawn() -> void:
@@ -541,6 +653,8 @@ func save_game() -> bool:
 		return true
 	level["player"] = player.to_data()
 	level["time_of_day"] = time_of_day
+	if weather != null:
+		level["weather"] = weather.to_data()
 	level["game_mode"] = player.game_mode
 	level["dimension"] = dimension
 	if furnaces != null:
@@ -551,6 +665,10 @@ func save_game() -> bool:
 		var md: Dictionary = level.get("mobs", {})
 		md[dimension] = mobs.to_data()
 		level["mobs"] = md
+	if farming != null:
+		var crd: Dictionary = level.get("crops", {})
+		crd[dimension] = farming.to_data()
+		level["crops"] = crd
 	if chests != null:
 		var cd: Dictionary = level.get("chests", {})
 		cd[dimension] = chests.to_data()

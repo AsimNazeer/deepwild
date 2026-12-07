@@ -178,6 +178,12 @@ func _pick_ambience() -> String:
 		var l := w.light_at(floori(p.x), floori(p.y + 1.0), floori(p.z))
 		if l.x < 8:
 			return "amb_cave"
+	var wx := Weather.current
+	if wx != null and wx.rain > 0.4:
+		if wx.local_kind == "rain":
+			return "amb_rain"
+		if wx.local_kind == "snow":
+			return "amb_wind"
 	var night: bool = g.time_of_day < 0.22 or g.time_of_day > 0.78
 	var amb := _biome_ambience(w, floori(p.x), floori(p.z))
 	if amb in ["ocean", "ocean_deep", "river", "swamp"]:

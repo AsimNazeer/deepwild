@@ -146,6 +146,62 @@ static func make(tex_name: String, spec: Dictionary) -> Image:
 					img.set_pixel(x, y, _shade(base, 0.7))
 				if y % 4 == 1:
 					img.set_pixel(3 + (y % 8), y, second)
+		"bed_top":
+			# Blanket with a pillow at one end.
+			_noise(img, rng, base, v)
+			for y in range(0, 5):
+				for x in range(2, 14):
+					img.set_pixel(x, y, _shade(second, 1.0 + rng.randf_range(-v, v)))
+			for x in SIZE:
+				img.set_pixel(x, 5, _shade(base, 0.7))
+		"bed_side":
+			_clear(img)
+			for y in range(4, 10):
+				for x in SIZE:
+					img.set_pixel(x, y, _shade(base, 1.0 + rng.randf_range(-v, v)))
+			for y in range(10, SIZE):
+				for x in SIZE:
+					var leg := x < 3 or x > 12
+					img.set_pixel(x, y, _shade(second, 1.0 + rng.randf_range(-v, v)) if (leg or y < 12) else _shade(second, 0.45))
+		"tilled":
+			# Dark soil in furrows.
+			_noise(img, rng, base, v)
+			for y in SIZE:
+				if y % 4 == 0:
+					for x in SIZE:
+						img.set_pixel(x, y, _shade(second, 1.0 + rng.randf_range(-v, v)))
+				elif y % 4 == 1:
+					for x in SIZE:
+						img.set_pixel(x, y, _shade(base, 1.18))
+		"crop":
+			# Stalks that grow taller with the stage; heads on the last one.
+			_clear(img)
+			var stage := int(spec.get("stage", 0))
+			var stages := int(spec.get("stages", 4))
+			var h := 4 + int(float(stage + 1) / stages * 11.0)
+			for x in [2, 5, 8, 11, 14]:
+				var xx: int = x + rng.randi_range(-1, 0)
+				var hh := h - rng.randi_range(0, 2)
+				for y in range(SIZE - hh, SIZE):
+					img.set_pixel(xx, y, _shade(base, 1.0 + rng.randf_range(-v, v)))
+				if stage == stages - 1:
+					for y in range(SIZE - hh, SIZE - hh + 4):
+						img.set_pixel(xx, y, _shade(second, 1.0 + rng.randf_range(-v, v)))
+						if xx + 1 < SIZE and y % 2 == 0:
+							img.set_pixel(xx + 1, y, _shade(second, 0.85))
+		"root_crop":
+			# Leafy tufts; the ripe stage shows the root tops.
+			_clear(img)
+			var rs := int(spec.get("stage", 0))
+			var rstages := int(spec.get("stages", 3))
+			var lh := 3 + int(float(rs + 1) / rstages * 8.0)
+			for x in [3, 6, 9, 12]:
+				for y in range(SIZE - lh - 2, SIZE - 2):
+					img.set_pixel(x + (y % 3) - 1, y, _shade(base, 1.0 + rng.randf_range(-v, v)))
+				if rs == rstages - 1:
+					for y in range(SIZE - 3, SIZE):
+						for dx in range(-1, 2):
+							img.set_pixel(clampi(x + dx, 0, SIZE - 1), y, _shade(second, 1.0 + rng.randf_range(-v, v)))
 		"vines":
 			_noise(img, rng, base, v)
 			_holes(img, rng, float(spec.get("density", 0.55)))

@@ -53,6 +53,9 @@ func is_night() -> bool:
 	if game == null:
 		return false
 	var t: float = game.time_of_day
+	# Thunderstorms are dark enough for night creatures.
+	if Weather.current != null and Weather.current.storm > 0.7 and String(game.dimension) == "overworld":
+		return true
 	return t < 0.22 or t > 0.78
 
 
@@ -179,8 +182,13 @@ func try_spawn() -> Array:
 
 ## Save data for one creature.
 static func mob_data(m: Mob) -> Dictionary:
-	return {"k": m.def.key, "p": [m.body.position.x, m.body.position.y, m.body.position.z],
+	var d := {"k": m.def.key, "p": [m.body.position.x, m.body.position.y, m.body.position.z],
 			"h": m.vitals.health, "y": m.yaw}
+	if m.baby_left > 0.0:
+		d["b"] = m.baby_left
+	if m.breed_cd > 0.0:
+		d["c"] = m.breed_cd
+	return d
 
 
 func _stash(d: Dictionary) -> void:
@@ -198,6 +206,9 @@ func _restore(d: Dictionary) -> Mob:
 	var m := spawn(String(d["k"]), Vector3(float(p[0]), float(p[1]), float(p[2])))
 	m.vitals.health = clampi(int(d.get("h", m.vitals.max_health)), 1, m.vitals.max_health)
 	m.yaw = float(d.get("y", 0.0))
+	m.baby_left = float(d.get("b", 0.0))
+	m.breed_cd = float(d.get("c", 0.0))
+	m._apply_size()
 	return m
 
 

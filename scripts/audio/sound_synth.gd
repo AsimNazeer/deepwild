@@ -311,6 +311,48 @@ static func _make_samples(key: String, probe: bool) -> PackedFloat32Array:
 				var f := r.randf_range(60.0, 140.0)
 				_tone(b, r.randf_range(0.0, 5.7), 0.18, f, f * 1.8, 0.2, 0, 0.01, 0.05)
 			b = _loopify(_normalize(b, 0.5))
+		"amb_rain":
+			b = _buf(6.0)
+			_noise(b, r, 0.0, 6.0, 0.5, 0.55, 0.3, 0.5, 100.0)
+			_noise(b, r, 0.0, 6.0, 0.35, 0.97, 0.0, 0.5, 100.0)
+			for k in 160:
+				var f := r.randf_range(1800.0, 4200.0)
+				_tone(b, r.randf_range(0.0, 5.9), 0.02, f, f * 0.7, r.randf_range(0.03, 0.09), 0, 0.001, 0.006)
+			b = _loopify(_normalize(b, 0.55))
+		"thunder":
+			b = _buf(4.5)
+			_noise(b, r, 0.0, 0.25, 0.9, 0.4, 0.1, 0.002, 0.08)
+			_noise(b, r, 0.05, 4.3, 1.0, 0.996, 0.0, 0.08, 1.3)
+			for k in 6:
+				_noise(b, r, r.randf_range(0.2, 2.5), 1.2, 0.6, 0.993, 0.0, 0.05, 0.4)
+		"till":
+			b = _buf(0.3)
+			_noise(b, r, 0.0, 0.25, 0.7, 0.6, 0.2, 0.003, 0.07)
+			_noise(b, r, 0.05, 0.2, 0.4, 0.85, 0.0, 0.01, 0.06)
+		"cast":
+			b = _buf(0.5)
+			_noise(b, r, 0.0, 0.45, 0.4, 0.3, 0.7, 0.15, 0.12)
+		"bobber":
+			b = _buf(0.35)
+			_noise(b, r, 0.0, 0.3, 0.6, 0.55, 0.3, 0.003, 0.08)
+			_tone(b, 0.0, 0.2, 500.0, 900.0, 0.2, 0, 0.002, 0.05)
+		"reel":
+			b = _buf(0.4)
+			for k in 8:
+				_noise(b, r, k * 0.045, 0.03, 0.4, 0.3, 0.6, 0.001, 0.01)
+		"animal_call":
+			b = _buf(0.5)
+			_tone(b, 0.0, 0.45, 330.0, 290.0, 0.45, 1, 0.03, 0.2)
+			_tone(b, 0.0, 0.45, 662.0, 580.0, 0.15, 0, 0.03, 0.2)
+		"bird_call":
+			b = _buf(0.35)
+			for j in 3:
+				_tone(b, j * 0.1, 0.07, 1500.0, 2200.0, 0.3, 0, 0.004, 0.03)
+		"love":
+			b = _buf(0.6)
+			for k in 4:
+				var f := 660.0 * pow(1.25, k)
+				_tone(b, k * 0.1, 0.25, f, f, 0.25, 0, 0.01, 0.1)
 		_:
 			return PackedFloat32Array([0.0])
 	if not key.begins_with("amb_"):
@@ -335,7 +377,8 @@ static func _amb_wind(r: RandomNumberGenerator, lp: float, amp: float) -> Packed
 
 const KEYS := ["hurt", "mob_hurt", "mob_death", "grazer_call", "eat", "burp", "splash", "explosion", "fuse",
 		"bow", "arrow_hit", "pickup", "click", "swing", "rift",
-		"amb_wind", "amb_breeze", "amb_water", "amb_birds", "amb_night", "amb_cave", "amb_lava"]
+		"thunder", "till", "cast", "bobber", "reel", "animal_call", "bird_call", "love",
+		"amb_wind", "amb_breeze", "amb_water", "amb_birds", "amb_night", "amb_cave", "amb_lava", "amb_rain"]
 
 
 # ------------------------------------------------------------------ music

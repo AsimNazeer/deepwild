@@ -149,6 +149,61 @@ func s_mobs(ep: int, ids: PackedInt32Array, kinds: PackedByteArray, vals: Packed
 				p.queue_free()
 
 
+## Joiner: the player lay down in a bed.
+func client_sleep() -> void:
+	c_sleep.rpc_id(1, epoch)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_sleep(ep: int) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	info["sleep_until"] = Time.get_ticks_msec() + 10000
+
+
+## Host: every joiner is in bed.
+func joiners_asleep() -> bool:
+	var now := Time.get_ticks_msec()
+	for id in net._welcomed():
+		if int(net.peers[id].get("sleep_until", 0)) < now:
+			return false
+	return true
+
+
+## Host: the night was skipped; joiners wake up.
+func everyone_wake(t: float) -> void:
+	for id in net._welcomed():
+		net.peers[id]["sleep_until"] = 0
+		s_wake.rpc_id(id, t)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_wake(t: float) -> void:
+	var g = net.game
+	if g != null and is_instance_valid(g):
+		g.time_of_day = t
+		g.wake_up()
+		g.hud.toast("Good morning")
+
+
+## Joiner: the player fed an animal.
+func client_feed(id: int, item_key: String) -> void:
+	c_feed.rpc_id(1, epoch, id, item_key)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_feed(ep: int, id: int, item_key: String) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	for m: Mob in net.game.mobs.mobs():
+		if m.net_id == id:
+			if Vector3(info.pos).distance_to(m.body.position) <= HIT_REACH + 2.0:
+				m.feed(item_key)
+			return
+
+
 ## Joiner: the player hit a creature.
 func client_hit(id: int, amount: int) -> void:
 	c_hit.rpc_id(1, epoch, id, amount)

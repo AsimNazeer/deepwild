@@ -322,7 +322,153 @@ func _run_phase5() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 8 (weather, farming, animals, fishing, beds): -- --dw-demo=<dir> --dw-phase8
+func _run_phase8() -> void:
+	WorldStorage.delete_world("P8_World")
+	var folder := WorldStorage.create_world("P8 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 8)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	g.time_frozen = true
+	g.time_of_day = 0.42
+	g.mobs.enabled = false
+	for m in g.mobs.mobs():
+		m.queue_free()
+	var base := Vector3i(floori(p.body.position.x), 0, floori(p.body.position.z))
+	# Flatten a 15x15 garden around the player.
+	var sy := w.surface_y(base.x, base.z)
+	var grass := BlockRegistry.id_of("grass")
+	for x in range(-7, 8):
+		for z in range(-7, 8):
+			for yy in range(sy + 1, sy + 12):
+				w.set_block(base.x + x, yy, base.z + z, 0)
+			w.set_block(base.x + x, sy, base.z + z, grass)
+			for yy in range(sy - 3, sy):
+				w.set_block(base.x + x, yy, base.z + z, BlockRegistry.id_of("dirt"))
+	await _wait(2.0)
+	p.frozen = true
+	p.spawn_at(Vector3(base.x + 0.5, sy + 1.01, base.z + 6.5))
+	p.yaw = 0.0
+	p.pitch = -0.35
+	# Farm: water channel, tilled rows, crops at every stage.
+	for x in range(-5, 6):
+		w.set_block(base.x + x, sy, base.z - 2, BlockRegistry.WATER)
+	var inv := p.inventory
+	inv.clear()
+	inv.add_item("iron_hoe", 1)
+	inv.add_item("sungrain_seeds", 20)
+	inv.add_item("sweetroot", 10)
+	inv.add_item("fishing_rod", 1)
+	inv.add_item("sungrain", 16)
+	var planted := 0
+	for x in range(-5, 6):
+		for z in [-4, -3, -1, 0]:
+			var sp := Vector3i(base.x + x, sy, base.z + z)
+			if Farming.till(w, sp):
+				var crop := "sungrain" if z < -2 else "sweetroot"
+				if Farming.plant(w, sp, "sungrain_seeds" if crop == "sungrain" else "sweetroot"):
+					planted += 1
+					var stages := int(Farming.CROPS[crop].stages)
+					w.set_block(sp.x, sp.y + 1, sp.z, Farming.stage_id(crop, (x + 5) % stages))
+	_check(planted == 44 and g.farming.crops.size() == 44, "44 crops planted and tracked (%d)" % g.farming.crops.size())
+	await _wait(2.0)
+	await _shot("p8_farm")
+	# Real growth through the game loop: fast-forward the farm.
+	var ripe0 := 0
+	for c in g.farming.crops:
+		if Farming.is_ripe(w.get_block(c.x, c.y, c.z)):
+			ripe0 += 1
+	for i in 1200:
+		g.farming.tick(1.0)
+	var ripe1 := 0
+	for c in g.farming.crops:
+		if Farming.is_ripe(w.get_block(c.x, c.y, c.z)):
+			ripe1 += 1
+	_check(ripe1 > ripe0 + 20, "crops grow in the game (%d -> %d ripe)" % [ripe0, ripe1])
+	# Animals: one of each, plus a family.
+	var kinds := ["woolhorn", "bristleboar", "hopkit", "pebblehen", "mossback"]
+	for i in kinds.size():
+		var m: Mob = g.mobs.spawn(kinds[i], Vector3(base.x - 5.5 + i * 2.6, sy + 1.01, base.z + 3.0))
+		m.yaw = PI * 0.9
+	var a1: Mob = g.mobs.spawn("woolhorn", Vector3(base.x + 4.5, sy + 1.01, base.z + 1.5))
+	var a2: Mob = g.mobs.spawn("woolhorn", Vector3(base.x + 6.0, sy + 1.01, base.z + 1.5))
+	a1.feed("sungrain")
+	a2.feed("sungrain")
+	var t := 0.0
+	var n0: int = g.mobs.mobs().size()
+	while t < 20.0 and g.mobs.mobs().size() == n0:
+		await _wait(0.25)
+		t += 0.25
+	_check(g.mobs.mobs().size() == n0 + 1, "two fed woolhorns have a baby in the game (%.1f s)" % t)
+	p.pitch = -0.25
+	await _wait(1.0)
+	await _shot("p8_animals")
+	# Fishing: cast into the channel.
+	for i in Inventory.HOTBAR_SIZE:
+		var st := inv.get_slot(i)
+		if st != null and st.key == "fishing_rod":
+			inv.selected = i
+	p.spawn_at(Vector3(base.x + 0.5, sy + 1.01, base.z + 1.5))
+	p.yaw = 0.0
+	p.pitch = -0.5
+	p.use_special(ItemRegistry.get_item("fishing_rod"))
+	t = 0.0
+	while t < 5.0 and p.bobber != null and not p.bobber.in_water:
+		await _wait(0.1)
+		t += 0.1
+	_check(p.bobber != null and p.bobber.in_water, "the float lands in the water")
+	if p.bobber != null:
+		p.bobber.wait_left = 0.2
+	await _wait(0.6)
+	_check(p.bobber != null and p.bobber.biting, "a fish bites")
+	await _shot("p8_fishing")
+	_check(p.reel_in() != "", "and is caught")
+	# Weather: rain, then a thunderstorm with lightning.
+	p.spawn_at(Vector3(base.x + 0.5, sy + 1.01, base.z + 6.5))
+	p.yaw = 0.0
+	p.pitch = 0.05
+	g.weather.set_state(Weather.RAIN, 600.0)
+	g.weather.rain = 1.0
+	await _wait(3.0)
+	_log("weather here: %s, outdoors %s" % [g.weather.local_kind, str(g.weather.outdoors)])
+	_check(g.weather.local_kind != "rain" or g.weather._rain_fx.emitting, "rain falls around the player")
+	await _shot("p8_rain")
+	g.weather.set_state(Weather.THUNDER, 600.0)
+	g.weather.storm = 1.0
+	await _wait(0.5)
+	g.weather.strike(p.body.position + Vector3(6, 0, -18), 20.0)
+	await _wait(0.05)
+	await _shot("p8_lightning")
+	# Bed at night: sleep skips to morning and clears the storm.
+	var bed := Vector3i(base.x + 2, sy + 1, base.z + 5)
+	w.set_block(bed.x, bed.y, bed.z, BlockRegistry.id_of("bed"))
+	g.time_of_day = 0.9
+	p.use_bed(bed)
+	_check(p.sleeping, "player lies down at night")
+	await _wait(4.0)
+	_check(not p.sleeping and g.time_of_day > 0.24 and g.time_of_day < 0.3, "sleeping skips to morning (time %.2f)" % g.time_of_day)
+	_check(not g.weather.is_raining(), "the storm is over after sleeping")
+	_check(p.bed_pos == bed, "bed is the new respawn point")
+	g.time_of_day = 0.5
+	p.use_bed(bed)
+	_check(not p.sleeping, "can't sleep at noon")
+	g.weather.rain = 0.0
+	g.weather.storm = 0.0
+	await _wait(1.0)
+	_check(g.save_game(), "world saves")
+	var lv := WorldStorage.new(folder).load_level()
+	_check(lv.get("crops", {}).get("overworld", []).size() > 0 and lv.has("weather"), "crops and weather saved")
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 func _run() -> void:
+	if "--dw-phase8" in OS.get_cmdline_user_args():
+		await _run_phase8()
+		return
 	if "--dw-phase5" in OS.get_cmdline_user_args():
 		await _run_phase5()
 		return

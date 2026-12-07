@@ -386,3 +386,49 @@ column still works well); iOS build (needs a Mac and an Apple account);
 store listings; online crash reporting (left out on purpose). Sound could
 not be listened to here (no speakers in the test machine); the tests check
 the sounds are made, loop correctly and do not clip.
+
+## Phase 8 report (survival life) - 2026-12-07
+
+**Done and tested**
+* Weather. Clear spells, rain and thunderstorms come and go by themselves
+  and are saved with the world. Rain falls in most biomes, snow in cold ones
+  and nothing in deserts, only where the sky is open (not under a roof).
+  The sky turns grey and darker, fog comes closer, lightning flashes with a
+  bolt and thunder that arrives later when the strike is far away. Rain puts
+  out creatures that burn in daylight; storms let night creatures out.
+  Joiners see the host's weather. New chat commands (creative or host):
+  `/weather clear|rain|thunder`, `/time day|noon|sunset|night|midnight`.
+  Chat (T) now also works in single player for these commands.
+* Farming. Hoes for every material turn grass or dirt into Tilled Soil.
+  Sungrain (seeds come from tall grass) and Sweetroot grow in stages when
+  there is light, faster next to water and a little faster in rain. Ripe
+  Sungrain gives grain and seeds; three grain make a Sungrain Loaf.
+  Sweetroot can be eaten raw or roasted.
+* Animals. Four new original animals: Woolhorn (wool and meat), Bristleboar
+  (meat), Hopkit (a shy hopper that runs from you) and Pebblehen (feathers,
+  meat and eggs it lays by itself). Each has its favourite food: hold it and
+  they follow you, feed two and they make a baby that grows up in 10 minutes.
+  All meats and eggs cook in the furnace.
+* Fishing. Craft a rod (sticks and silk thread), cast into water, wait for
+  the float to dip, then reel in quickly. Mostly fish (Silverfin, Ember
+  Carp, rare Glowgill), sometimes junk, very rarely an emerald.
+* Beds. Right-click to set your respawn point (you come back to the bed, even
+  underground; if it was broken you go back to the world spawn). At night or
+  in a storm you sleep and wake in the morning with the storm gone. Not with
+  hostile creatures close by; in multiplayer everyone has to be in bed.
+
+**Checks**: 549 automated checks pass (new: weather states, saving, rain
+only on open ground, lightning; tilling, planting, growth in light and not in
+the dark, harvest drops, crop saving, seeds from grass; tempting, love,
+babies, growing up, egg laying, shy hopkits, feeding by right-click; rod
+casting, bites, catches and wear; bed respawn, saving, broken bed).
+`--dw-phase8` play-through in the real game PASS: 44 crops planted and
+ripening through the game, a woolhorn baby born, a fish caught from a water
+channel, rain and a lightning strike, sleeping from night to morning ends
+the storm, crops and weather saved. Screenshots in docs/screenshots/phase8_*.
+Two-copy multiplayer test still passes (host and joiner 0 failed).
+`--dw-phase4` play-through PASS.
+
+**Not done**: snow does not pile up and water does not freeze; no shears
+(woolhorns drop wool when killed); fishing catches are not checked by the
+host in multiplayer (a joiner's catch is added on their side).

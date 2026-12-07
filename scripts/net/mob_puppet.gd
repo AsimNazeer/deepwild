@@ -22,6 +22,8 @@ var _hurt_seq := -1
 var _dead_t := 0.0
 var _has_pos := false
 var _speed := 0.0
+var in_love := false
+var _heart_t := 0.0
 
 
 func setup(id: int, p_def: MobRegistry.MobDef, world) -> void:
@@ -55,6 +57,10 @@ func push(pos: Vector3, yaw: float, p_pitch: float, flags: int) -> void:
 	target_yaw = yaw
 	pitch = p_pitch
 	burning = (flags & FLAG_BURNING) != 0
+	var sc := Mob.BABY_SCALE if (flags & (1 << 20)) != 0 else 1.0
+	if model != null:
+		model.scale = Vector3(sc, sc, sc)
+	in_love = (flags & (1 << 21)) != 0
 	attack = float((flags >> 4) & 0xFF) / 255.0
 	var new_fuse := float((flags >> 12) & 0xFF) / 255.0
 	if fuse <= 0.0 and new_fuse > 0.0:
@@ -70,6 +76,17 @@ func push(pos: Vector3, yaw: float, p_pitch: float, flags: int) -> void:
 		Sfx.play("mob_death", pos + Vector3(0, def.height * 0.5, 0))
 		if model != null:
 			model.start_death()
+
+
+## The joiner fed it: the host decides. Returns true if it eats it.
+func feed(item_key: String) -> bool:
+	if vitals.dead or not item_key in def.food:
+		return false
+	var net := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("GameState/Net")
+	if net != null:
+		net.sync.client_feed(net_id, item_key)
+	Fx.hearts(get_parent(), position + Vector3(0, def.height + 0.2, 0))
+	return true
 
 
 ## The joiner hit it: the host applies the damage.
@@ -91,6 +108,11 @@ func _process(dt: float) -> void:
 	_speed = lerpf(_speed, moved, clampf(dt * 10.0, 0.0, 1.0))
 	if model != null:
 		model.animate(dt, _speed if not vitals.dead else 0.0, attack, fuse, pitch, burning)
+	if in_love:
+		_heart_t -= dt
+		if _heart_t <= 0.0:
+			_heart_t = 1.5
+			Fx.hearts(get_parent(), position + Vector3(0, def.height + 0.2, 0))
 	if vitals.dead:
 		_dead_t += dt
 		if _dead_t > 1.2:

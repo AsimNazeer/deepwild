@@ -16,7 +16,7 @@ const TOOL_MATERIALS := [
 	["diamond", "Diamond", 4, 8.0, 1561, 7, "5ee0d8"],
 	["emerald", "Emerald", 5, 9.5, 2400, 8, "3ccf6a"],
 ]
-const TOOL_TYPES := [["pickaxe", "Pickaxe"], ["axe", "Axe"], ["shovel", "Shovel"], ["sword", "Sword"]]
+const TOOL_TYPES := [["pickaxe", "Pickaxe"], ["axe", "Axe"], ["shovel", "Shovel"], ["sword", "Sword"], ["hoe", "Hoe"]]
 
 ## Armour materials: key, display name, points [head, chest, legs, feet],
 ## durability factor, colour, toughness per piece (extra damage blocked on top
@@ -46,6 +46,8 @@ const MATERIALS := [
 	["ember_quartz", "Ember Quartz", "gem", "f0e2d8"],
 	["skyshard", "Skyshard", "gem", "a8d8ff"],
 	["brick", "Brick", "brick", "b0573e"],
+	["sungrain_seeds", "Sungrain Seeds", "seeds", "c8b060"],
+	["sungrain", "Sungrain", "grain", "e0c050"],
 ]
 
 ## Food: key, name, hunger points (20 = full bar), icon shape, colour.
@@ -53,9 +55,19 @@ const FOODS := [
 	["apple", "Apple", 4, "apple", "d8302c"],
 	["cooked_mossback", "Cooked Mossback", 8, "meat", "8a4a2a"],
 	["roasted_mushroom", "Roasted Mushroom", 5, "mushroom", "a8643c"],
+	["bread", "Sungrain Loaf", 5, "bread", "c88a40"],
+	["cooked_woolhorn", "Cooked Woolhorn", 7, "meat", "8a4a2a"],
+	["cooked_boar", "Cooked Bristleboar", 8, "meat", "9a5a32"],
+	["cooked_hopkit", "Cooked Hopkit", 5, "meat", "8a5030"],
+	["cooked_pebblehen", "Cooked Pebblehen", 6, "meat", "b07a40"],
+	["cooked_egg", "Cooked Egg", 4, "egg", "f4f0e0"],
+	["cooked_silverfin", "Cooked Silverfin", 5, "fish", "c89a6a"],
+	["cooked_ember_carp", "Cooked Ember Carp", 6, "fish", "a8502a"],
+	["sweetroot", "Sweetroot", 3, "root", "d8642a"],
+	["roasted_sweetroot", "Roasted Sweetroot", 6, "root", "9a4a1e"],
 ]
 ## Existing creature drops that become edible.
-const EDIBLE_DROPS := {"raw_mossback": 3, "rot_flesh": 2}
+const EDIBLE_DROPS := {"raw_mossback": 3, "rot_flesh": 2, "raw_woolhorn": 2, "raw_boar": 3, "raw_hopkit": 2, "raw_pebblehen": 2, "silverfin": 2, "ember_carp": 2}
 
 
 static func register_all() -> void:
@@ -116,6 +128,17 @@ static func register_all() -> void:
 		it.icon_shape = f[3]
 		it.icon_color = Color(f[4])
 		ItemRegistry.register(it)
+	var rod := ItemDef.new()
+	rod.key = "fishing_rod"
+	rod.display_name = "Fishing Rod"
+	rod.kind = ItemDef.Kind.TOOL
+	rod.max_stack = 1
+	rod.tool_type = "rod"
+	rod.durability = 64
+	rod.icon_shape = "rod"
+	rod.icon_color = Color("d0d0d0")
+	rod.icon_color2 = Color("8a6a44")
+	ItemRegistry.register(rod)
 	var st := ItemDef.new()
 	st.key = "rift_striker"
 	st.display_name = "Rift Striker"

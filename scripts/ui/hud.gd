@@ -482,7 +482,7 @@ func _refresh_chat() -> void:
 
 
 func open_chat() -> void:
-	if not GameState.net.is_active() or is_overlay_open():
+	if is_overlay_open():
 		return
 	chat_input.text = ""
 	_open_overlay(chat_input)
@@ -545,7 +545,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_debug.visible = not _debug.visible
 	elif _death.visible:
 		return
-	elif event.is_action_pressed("chat") and GameState.net.is_active() and not is_overlay_open():
+	elif event.is_action_pressed("chat") and not is_overlay_open():
 		open_chat()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("pause"):

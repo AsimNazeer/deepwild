@@ -17,6 +17,8 @@ signal hurt(amount: int, cause: String)
 signal station_opened(kind: String, pos: Vector3i)
 ## Short messages for the HUD ("Your Iron Pickaxe broke", "Ate an Apple").
 signal notice(text: String)
+## The player lay down in a bed (the game decides whether night is skipped).
+signal bed_used(pos: Vector3i)
 
 const EYE_HEIGHT := 1.62
 const SNEAK_EYE_HEIGHT := 1.32
@@ -81,6 +83,11 @@ var eat_progress := 0.0
 var base_fov := 75.0
 ## Where the player returns after dying (set by the game on first spawn).
 var spawn_point := Vector3(0.5, 100.0, 0.5)
+## Where the last bed used is (Vector3i.MIN = none) and its dimension.
+var bed_pos := Vector3i.MIN
+var bed_dim := "overworld"
+## Lying in a bed (can't move).
+var sleeping := false
 ## Camera tilt kick when hurt (radians, decays).
 var hurt_tilt := 0.0
 ## Set when the player is moved instantly (spawn, respawn); multiplayer
@@ -221,7 +228,7 @@ func _process(dt: float) -> void:
 	if look != Vector2.ZERO:
 		yaw -= look.x * STICK_LOOK_SPEED * dt
 		pitch = clampf(pitch + look.y * STICK_LOOK_SPEED * dt * (-1.0 if invert_y else 1.0), -1.55, 1.55)
-	if dead:
+	if dead or sleeping:
 		_update_camera(dt, {})
 		return
 	if not frozen and world.is_loaded_at(floori(body.position.x), floori(body.position.z)):
@@ -393,6 +400,10 @@ func look_direction() -> Vector3:
 # ------------------------------------------------------------------ interaction
 
 func _update_interaction(dt: float, inp: Dictionary) -> void:
+	if bobber != null and (not is_instance_valid(bobber) or held_key() != "fishing_rod"):
+		if is_instance_valid(bobber):
+			bobber.queue_free()
+		bobber = null
 	_place_timer = maxf(0.0, _place_timer - dt)
 	_break_timer = maxf(0.0, _break_timer - dt)
 	var reach := REACH_CREATIVE if is_creative() else REACH_SURVIVAL
@@ -413,6 +424,10 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 	var held := _selected_item_def()
 	if inp.get("use_pressed", false) and target != null and not inp.get("sneak", false):
 		var tkey := BlockRegistry.get_def(target.id).key
+		if tkey == "bed":
+			use_bed(target.block)
+			_update_selection_box()
+			return
 		if tkey in ["workbench", "furnace", "lit_furnace", "chest"]:
 			station_opened.emit("furnace" if tkey == "lit_furnace" else tkey, target.block)
 			eat_progress = 0.0
@@ -425,6 +440,9 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 			notice.emit("A rift to %s opens!" % WorldGen.display_name(dest))
 		else:
 			notice.emit("Use the striker inside a closed frame of Obsidian, Glow Lamps or Dark Bricks")
+		_update_selection_box()
+		return
+	if inp.get("use_pressed", false) and use_special(held):
 		_update_selection_box()
 		return
 	var eat_slot := _food_slot() if inp.get("eat", false) else -1
@@ -445,6 +463,110 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 			if place_block_at_target():
 				_place_timer = PLACE_REPEAT
 	_update_selection_box()
+
+
+## Sets the respawn point to this bed and asks the game to sleep.
+func use_bed(pos: Vector3i) -> void:
+	var g := get_parent()
+	bed_pos = pos
+	bed_dim = String(g.get("dimension")) if g != null and g.get("dimension") != null else "overworld"
+	notice.emit("Respawn point set")
+	bed_used.emit(pos)
+
+
+func _current_dim() -> String:
+	var g := get_parent()
+	return String(g.get("dimension")) if g != null and g.get("dimension") != null else "overworld"
+
+
+## Where to come back after dying: the bed if it is still there.
+func respawn_position() -> Vector3:
+	if bed_pos != Vector3i.MIN and bed_dim == _current_dim() and world != null:
+		var id := world.get_block(bed_pos.x, bed_pos.y, bed_pos.z)
+		if id >= 0 and BlockRegistry.get_def(id).key == "bed":
+			return Vector3(bed_pos) + Vector3(0.5, 1.01, 0.5)
+		if id >= 0:
+			bed_pos = Vector3i.MIN
+			notice.emit("Your bed was missing")
+	var p := spawn_point
+	var sy := world.surface_y(floori(p.x), floori(p.z)) if world != null else -1
+	if sy >= 0:
+		p.y = maxf(p.y, sy + 1.01)
+	return p
+
+
+## The float of the fishing rod while the line is out.
+var bobber: FishingBobber = null
+
+
+## Pulls the fishing line in; a fish on the hook goes into the bag.
+func reel_in() -> String:
+	if bobber == null or not is_instance_valid(bobber):
+		bobber = null
+		return ""
+	var got := bobber.reel()
+	bobber = null
+	Sfx.play("reel", eye_position(), -4.0)
+	if got != "":
+		if inventory.add_item(got, 1) > 0 and drops_root != null:
+			DroppedItem.spawn(drops_root, world, body.position + Vector3(0, 0.5, 0), ItemStack.new(got, 1))
+		notice.emit("Caught %s!" % ItemRegistry.get_item(got).display_name)
+		Sfx.play("splash", eye_position(), -6.0)
+	if not is_creative():
+		use_selected_tool(1)
+	return got
+
+
+func _cast_line() -> void:
+	bobber = FishingBobber.cast_from(self, world, eye_position(), look_direction())
+	var parent: Node = drops_root if drops_root != null else get_parent()
+	parent.add_child(bobber)
+	Sfx.play("cast", eye_position(), -4.0)
+
+
+## Key of the item in hand ("" if empty), for animals that follow food.
+func held_key() -> String:
+	var s := inventory.get_selected()
+	return s.key if s != null else ""
+
+
+## Right-click actions of special items: feeding animals, hoe, seeds.
+## Returns true if done.
+func use_special(held: ItemDef) -> bool:
+	if held == null:
+		return false
+	if held.tool_type == "rod":
+		if bobber != null and is_instance_valid(bobber):
+			reel_in()
+		else:
+			_cast_line()
+		return true
+	var m := mob_in_sight()
+	if m != null and m.has_method("feed") and m.feed(held.key):
+		if not is_creative():
+			inventory.remove_from_slot(inventory.selected, 1)
+		return true
+	if target == null:
+		return false
+	if held.tool_type == "hoe":
+		var tp: Vector3i = target.block
+		if Farming.till(world, tp):
+			Sfx.play("till", Vector3(tp) + Vector3(0.5, 1.0, 0.5))
+			if not is_creative():
+				use_selected_tool(1)
+			return true
+		return false
+	var crop := Farming.crop_for_seed(held.key)
+	if crop != "":
+		var soil: Vector3i = target.block
+		if target.id != Farming.soil_id() and Farming.is_crop(target.id):
+			return false
+		if Farming.plant(world, soil, held.key):
+			Sfx.block("place", Farming.stage_id(crop, 0), Vector3(soil) + Vector3(0.5, 1.2, 0.5))
+			if not is_creative():
+				inventory.remove_from_slot(inventory.selected, 1)
+			return true
+	return false
 
 
 ## Slot of the food to eat with the Eat key: the selected item if it is
@@ -573,6 +695,9 @@ func break_block(p: Vector3i) -> bool:
 		var need := MiningRules.requirement_text(def)
 		if need != "":
 			notice.emit(need + " - nothing dropped")
+	if not is_creative():
+		for e in Farming.harvest(id, _rng) + Farming.wild_drops(def.key, _rng):
+			_spawn_drop(p, e[0], e[1])
 	if not is_creative() and MiningRules.can_harvest(def, tool):
 		var drop_key := def.key if def.drop == "" else def.drop
 		if drop_key != "none" and ItemRegistry.exists(drop_key):
@@ -793,11 +918,8 @@ func respawn() -> void:
 	vitals.reset()
 	dead = false
 	flying = false
-	var p := spawn_point
-	var sy := world.surface_y(floori(p.x), floori(p.z)) if world != null else -1
-	if sy >= 0:
-		p.y = maxf(p.y, sy + 1.01)
-	spawn_at(p)
+	sleeping = false
+	spawn_at(respawn_position())
 	respawned.emit()
 
 
@@ -826,6 +948,7 @@ func to_data() -> Dictionary:
 		"flying": flying,
 		"vitals": vitals.to_data(),
 		"spawn": [spawn_point.x, spawn_point.y, spawn_point.z],
+		"bed": [bed_pos.x, bed_pos.y, bed_pos.z, bed_dim] if bed_pos != Vector3i.MIN else [],
 		"inventory": inventory.to_data(),
 		"stats": {"broken": blocks_broken, "placed": blocks_placed},
 	}
@@ -843,6 +966,10 @@ func from_data(d: Dictionary) -> bool:
 	var sp: Array = d.get("spawn", [])
 	if sp.size() == 3:
 		spawn_point = Vector3(sp[0], sp[1], sp[2])
+	var bd: Array = d.get("bed", [])
+	if bd.size() == 4:
+		bed_pos = Vector3i(int(bd[0]), int(bd[1]), int(bd[2]))
+		bed_dim = String(bd[3])
 	inventory.from_data(d.get("inventory", {}))
 	var st: Dictionary = d.get("stats", {})
 	blocks_broken = int(st.get("broken", 0))
