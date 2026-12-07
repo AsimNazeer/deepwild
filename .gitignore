@@ -5,3 +5,4 @@
 *.p12
 *.keystore
 docs/screenshots/*.import
+docs/**/*.import
