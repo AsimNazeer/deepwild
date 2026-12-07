@@ -474,6 +474,9 @@ func _on_armor_hit(amount: int) -> void:
 	inventory.changed.emit()
 
 
+var _chip_timer := 0.0
+
+
 func _mine(dt: float) -> void:
 	var def := BlockRegistry.get_def(target.id)
 	if not MiningRules.can_break(def):
@@ -489,6 +492,10 @@ func _mine(dt: float) -> void:
 		mine_progress = 0.0
 	var tool := _selected_item_def()
 	mine_progress += dt / MiningRules.break_time(def, tool)
+	_chip_timer -= dt
+	if _chip_timer <= 0.0 and drops_root != null:
+		_chip_timer = 0.18
+		Fx.mining_chips(drops_root, world, target.block, target.normal, target.id)
 	if mine_progress >= 1.0:
 		break_block(target.block)
 		mine_progress = 0.0
@@ -511,6 +518,8 @@ func break_block(p: Vector3i) -> bool:
 	if not world.set_block(p.x, p.y, p.z, BlockRegistry.AIR):
 		return false
 	blocks_broken += 1
+	if drops_root != null:
+		Fx.block_break(drops_root, world, p, id)
 	vitals.add_exhaustion(0.02)
 	Rifts.collapse_near(world, p)
 	var tool := _selected_item_def()

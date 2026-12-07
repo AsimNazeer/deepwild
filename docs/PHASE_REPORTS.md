@@ -221,3 +221,42 @@ through to Emberdeep, return rift built); full Phase 1-3 play-through PASS.
 
 **Not done in Phase 4**: off-hand slot, farming/fishing/breeding, bows for the
 player, enchanting. Not yet tried on a real Windows PC or phone by me.
+
+
+## Phase 5 report (graphics) - 2026-12-07
+
+**Done and tested**
+* Lighting engine: every block has sky light and block light (0-15). Sky
+  light is full above the highest solid block and spreads sideways and down
+  into overhangs, cave mouths and shafts, losing one level per block, so caves
+  are dark and sunlight pours down an opening. Block light comes from glowing
+  blocks. Lighting runs on worker threads per column (3x3 neighbourhood) and
+  is redone after edits, throttled for flowing lava.
+* Smooth lighting: each face corner averages the light of the cells around
+  it, on top of the existing ambient occlusion.
+* Night: darkness comes from the sky; torch light stays warm and fades out in
+  sunlight. Emberdeep (rock ceiling) keeps a dim red floor light.
+* Torch: new block, light 14. Coal or charcoal over a stick makes 4. Glow
+  lamps, lava, lit furnaces, crystals and rifts also light their
+  surroundings and glow themselves.
+* Water: moving wave surface, wave normals, sky reflection that grows at low
+  angles (fresnel), sun glints, deeper blue tint; currents and waterfalls
+  kept. No refraction (it would not work on the phone renderer).
+* Wind: grass, flowers and plants bend at the top; leaves shiver.
+* Particles: block-break crumbs in the block's colour, mining chips, explosion
+  smoke and sparks, lava sparks, torch smoke. Tinted by local light.
+* Graphics presets in the pause menu: Low / Medium / High / Ultra (render
+  distance, shadows, wind, waves, particles, anti-aliasing, glow, shadow
+  quality). Phones default to Low, PCs to High.
+
+**Checks**: 411 automated checks pass (new: light engine, smooth-light
+mesher, light in a live world incl. lamp on/off and roof shade, torch recipe,
+particles, presets). `--dw-phase5` play-through PASS (day, sunrise, water,
+night torches, sealed dark room, sunlight down a shaft, particles, preset
+cycling); `--dw-phase4` and full play-through PASS. Loading speed measured the
+same as before lighting (headless: 37 s vs 35 s for 349 columns).
+
+**Not done in Phase 5**: creatures and dropped items are not darkened in
+caves yet; no "Custom" graphics screen; no screen-space reflections. Not yet
+seen on a real GPU by me: the screenshots come from the software renderer
+(Compatibility); the Windows build uses Forward+.

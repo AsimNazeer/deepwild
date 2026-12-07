@@ -10,6 +10,8 @@ var settings := {
 	"mouse_sensitivity": 0.0025,
 	"fov": 75.0,
 	"shadows": true,
+	## Graphics preset: low, medium, high or ultra (see Graphics).
+	"graphics": "high",
 	"show_fps": false,
 	## "normal" or "peaceful" (no hostile creatures).
 	"difficulty": "normal",
@@ -27,6 +29,7 @@ func _ready() -> void:
 		settings["render_distance"] = 5
 		settings["shadows"] = false
 		settings["fov"] = 80.0
+		settings["graphics"] = "low"
 	load_settings()
 	# Command-line shortcut used by automated tests: -- --dw-world=<folder>
 	for a in OS.get_cmdline_user_args():

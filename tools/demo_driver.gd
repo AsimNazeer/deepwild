@@ -304,6 +304,20 @@ func _run_phase5() -> void:
 	_check(w.light_at(c.x - 4, c.y + 1, c.z - 4).x >= 13, "sunlight pours down the shaft (%d)" % w.light_at(c.x - 4, c.y + 1, c.z - 4).x)
 	await _wait(1.0)
 	await _shot("p5_cave_lit")
+	# Particles: break a block in front, then a blast nearby.
+	p.frozen = false
+	var bp := Vector3i(c.x, c.y, c.z + 1)
+	w.set_block(bp.x, bp.y, bp.z, BlockRegistry.id_of("grass"))
+	p.break_block(bp)
+	Fx.explosion(g.drops, Vector3(c.x + 0.5, c.y + 1.5, c.z - 2.5))
+	await _wait(0.12)
+	await _shot("p5_particles")
+	# Graphics presets cycle in the pause menu.
+	for k in 4:
+		g.hud._on_graphics()
+		await _wait(0.3)
+	_check(Graphics.current() == String(GameState.settings.get("graphics")), "graphics preset cycles")
+	_log("graphics preset now %s, render distance %d" % [Graphics.current(), w.render_distance])
 	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
 	get_tree().quit(0 if _fail == 0 else 1)
 

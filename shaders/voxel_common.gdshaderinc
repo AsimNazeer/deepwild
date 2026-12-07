@@ -51,6 +51,6 @@ void apply_voxel_light(vec3 base, float sky, float blk, out vec3 albedo, out vec
 	albedo = base * sf;
 	// Torch light fades out where daylight already lights the surface.
 	float sun_here = light_curve(sky) * daylight;
-	emission = base * torch_color * bf * torch_strength * (1.0 - 0.85 * sun_here) * 1.6
+	emission = base * torch_color * bf * torch_strength * (1.0 - 0.85 * sun_here) * 1.3
 			+ base * cave_floor;
 }

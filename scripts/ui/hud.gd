@@ -21,6 +21,8 @@ var _mine_bar: ProgressBar
 var inventory_screen: InventoryScreen
 var _pause: Control
 var _rd_label: Label
+var _rd_slider: HSlider
+var _gfx_button: Button
 var _last_selected := -1
 var _hotbar: PanelContainer
 var status: StatusBars
@@ -272,9 +274,15 @@ func _build_pause() -> void:
 		UiStyle.button(tb)
 		tb.pressed.connect(_travel.bind(dname))
 		trow.add_child(tb)
+	_gfx_button = Button.new()
+	UiStyle.button(_gfx_button)
+	_gfx_button.pressed.connect(_on_graphics)
+	v.add_child(_gfx_button)
+	_update_gfx_button()
 	_rd_label = UiStyle.label("", 16)
 	v.add_child(_rd_label)
 	var slider := HSlider.new()
+	_rd_slider = slider
 	slider.min_value = 2
 	slider.max_value = 16
 	slider.step = 1
@@ -282,6 +290,20 @@ func _build_pause() -> void:
 	slider.value_changed.connect(_on_render_distance)
 	v.add_child(slider)
 	_update_rd_label()
+
+
+func _update_gfx_button() -> void:
+	_gfx_button.text = "Graphics: %s" % Graphics.NAMES[Graphics.current()]
+
+
+## Cycles Low -> Medium -> High -> Ultra.
+func _on_graphics() -> void:
+	Graphics.choose(Graphics.next_preset(Graphics.current()))
+	Graphics.apply(game)
+	_rd_slider.set_value_no_signal(world.render_distance)
+	_update_rd_label()
+	_update_gfx_button()
+	toast("Graphics: %s" % Graphics.NAMES[Graphics.current()])
 
 
 func _update_rd_label() -> void:

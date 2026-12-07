@@ -2,7 +2,7 @@
 
 Status key: **Done** = built and verified by a test or the automated play-through ·
 **Partial** = some of it built, gaps listed · **Not started**.
-Last updated: Phase 3 (2026-12-06).
+Last updated: Phase 5 (2026-12-07).
 
 ## Phase 1: Architecture
 | Feature | Status | Notes |
@@ -36,7 +36,7 @@ Last updated: Phase 3 (2026-12-06).
 | Save corruption protection (atomic writes, .bak, corrupt-chunk quarantine) | Done | |
 | Main menu: list, create (name/seed/mode/type), play, duplicate, delete | Done | Flat and empty world types included |
 | Pause menu: resume, save, mode toggle, render distance, quit | Done | |
-| Day/night cycle with sun, sky colours, shadows | Done | Basic; Phase 5 improves |
+| Day/night cycle with sun, sky colours, shadows | Done | Phase 5 adds real darkness and light |
 | Ores by depth | Done | Coal, copper, iron, gold, lapis, glowdust, diamond + deep variants |
 | Trees | Done | Oak, birch, spruce, across chunk borders |
 
@@ -77,12 +77,16 @@ Sprint: Ctrl or double-tap W latches until you stop; wider view; not possible at
 | Armour, off-hand, chests and storage | Partial | Armour done (copper/iron/gold/diamond, 4 slots, 4% per point up to 80%, wears down); Chests done (27 slots, 8 planks, saved, spill when broken); off-hand not started |
 
 ## Phase 5: Graphics
-| Feature | Status |
-|---|---|
-| Skylight / block light (dark caves, torches) | Not started (caves are lit like the surface today) |
-| Water shader (reflection, refraction, waves) | Not started (simple translucent water) |
-| Wind on leaves/grass, particles, lava | Not started |
-| Graphics presets Low/Medium/High/Ultra/Custom | Not started |
+| Feature | Status | Notes |
+|---|---|---|
+| Sky light and block light (dark caves, sunlight through openings) | Done | 0-15 light per block, computed per column on worker threads from the 3x3 neighbourhood; smooth per-corner lighting; re-lights after edits; Emberdeep has no sky (rock ceiling) and a light floor; tested (unit + world + play-through) |
+| Torches and glowing blocks | Done | Torch block (light 14; coal or charcoal over a stick = 4); glow lamps, lava, lit furnaces, crystals and rifts light their surroundings and glow themselves |
+| Night | Done | Night darkness comes from the sky; torch light stays warm and strong at night and fades out in sunlight |
+| Water shader | Done | Gentle waves (moving surface + wave normals), sky reflection with fresnel, sun glints, darker deep tint; currents and waterfalls kept. No screen-space refraction (would not work on the phone renderer) |
+| Wind on leaves and grass | Done | Plants bend at the top, leaves shiver; strength set by the preset |
+| Particles | Done | Block-break crumbs in the block's colour, mining chips, explosion smoke and sparks, lava sparks, torch smoke; tinted by the light where they are |
+| Graphics presets | Done | Low / Medium / High / Ultra in the pause menu: render distance, shadows, wind, waves, particles, anti-aliasing, glow, shadow quality. No "Custom" screen yet (render distance slider still works on its own) |
+| Creature lighting in caves | Not started | Creatures and dropped items are still lit like the surface |
 
 ## Phase 6: Multiplayer
 Accounts, friends, dedicated server, sync, anti-cheat, moderation: **Not started**.
@@ -92,7 +96,7 @@ Architecture prepared (engine-independent physics, string item keys, data-only w
 | Feature | Status |
 |---|---|
 | Audio (music, ambience, footsteps, mining) | Not started |
-| Settings screen (graphics, audio, controls, language) | Partial (render distance only) |
+| Settings screen (graphics, audio, controls, language) | Partial (render distance and graphics presets in the pause menu) |
 | Region-file saves, rolling backups | Not started |
 | Android / Windows / iOS export presets, icons, store material | Partial: Windows single-file Deepwild.exe (embedded pack, booted from the exported pack on Linux; not run on Windows here); Android debug APK (arm64, v2-signed) via tools/android/build_apk.sh; icons and store material not started |
 | Privacy policy, ToS, crash reporting, analytics | Not started |

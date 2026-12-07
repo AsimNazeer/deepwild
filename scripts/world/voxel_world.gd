@@ -16,6 +16,8 @@ signal column_loaded(coord: Vector2i)
 const MAX_GEN_TASKS := 4
 const MAX_MESH_TASKS := 4
 const MAX_LIGHT_TASKS := 3
+## A column is re-lit at most this often (flowing lava changes light a lot).
+const RELIGHT_INTERVAL_MS := 250
 const APPLY_BUDGET_USEC := 5000
 const UNLOAD_MARGIN := 2
 
@@ -58,6 +60,9 @@ var _light_pending: Dictionary = {}
 var _relight: Dictionary = {}
 var _light_inflight := 0
 var _light_seq := 0
+## Debug counters.
+var lights_done := 0
+var relights_done := 0
 
 
 func setup(p_seed: int, p_type: int, p_storage: WorldStorage, p_render_distance: int,
@@ -281,22 +286,34 @@ func _queue_relight(x: int, z: int) -> void:
 				continue
 			var cc := Vector2i(cx + dx, cz + dz)
 			var col: ChunkColumn = columns.get(cc)
-			if col != null and col.lit:
+			if col == null:
+				continue
+			if col.lit and not col.light_inflight and not col.mesh_requested:
+				# Not drawn yet: just light it again later with everything
+				# else (many edits while an area loads cost one job).
+				col.lit = false
+				_try_request_light(cc)
+			elif col.lit or col.light_inflight:
 				_relight[cc] = true
 
 
 func _dispatch_light() -> void:
 	# Edits first: they re-light already visible columns.
 	if not _relight.is_empty():
+		var now := Time.get_ticks_msec()
 		for cc: Vector2i in _relight.keys():
 			var col: ChunkColumn = columns.get(cc)
-			if col == null or not col.lit:
+			if col == null or (not col.lit and not col.light_inflight):
 				_relight.erase(cc)
 				continue
-			if col.light_inflight:
+			if col.light_inflight or now < col.next_relight:
 				continue  # picked up again when the running job finishes
+			if _light_inflight >= MAX_LIGHT_TASKS + 1:
+				break
+			col.next_relight = now + RELIGHT_INTERVAL_MS
 			if _start_light(cc):
 				_relight.erase(cc)
+				relights_done += 1
 	if _light_queue.is_empty():
 		return
 	if _light_queue.size() > 1:
@@ -347,6 +364,7 @@ func _apply_light_results() -> void:
 	for r in results:
 		_light_inflight -= 1
 		var cc: Vector2i = r[0]
+		lights_done += 1
 		var col: ChunkColumn = columns.get(cc)
 		if col == null or col.light_version != r[1]:
 			continue
@@ -771,6 +789,8 @@ func debug_stats() -> Dictionary:
 		"gen_queue": _gen_queue.size(),
 		"mesh_queue": _mesh_queue.size(),
 		"light_queue": _light_queue.size(),
+		"lights": lights_done,
+		"relights": relights_done,
 		"tasks": _tasks.size(),
 	}
 

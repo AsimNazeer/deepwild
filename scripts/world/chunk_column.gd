@@ -28,6 +28,7 @@ var block_light := PackedByteArray()
 var lit := false
 var light_version := 0
 var light_inflight := false
+var next_relight := 0
 
 
 func _init(c: Vector2i) -> void:

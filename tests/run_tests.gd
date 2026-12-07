@@ -39,7 +39,8 @@ func _run_all() -> void:
 		"test_dimension_gens", "test_dimension_world", "test_touch_controls", "test_springs_and_flow_flag",
 		"test_recipes", "test_tools_and_tiers", "test_furnace", "test_hunger", "test_armor", "test_phase4_player", "test_crafting_screen",
 		"test_chests", "test_rifts", "test_mob_saving",
-		"test_light_engine", "test_light_mesher", "test_light_in_world",
+		"test_light_engine", "test_light_mesher", "test_light_in_world", "test_torch_and_fx",
+		"test_graphics_presets",
 	]
 	for t in tests:
 		_current = t
@@ -1790,11 +1791,12 @@ func test_phase4_player() -> void:
 	p.inventory.set_slot(0, null)
 	w.set_block(5, sy, 5, BlockRegistry.id_of("stone"))
 	p.break_block(Vector3i(5, sy, 5))
-	var drops0: int = a[3].get_child_count()
+	var count_drops := func() -> int: return a[3].get_children().filter(func(n): return n is DroppedItem).size()
+	var drops0: int = count_drops.call()
 	p.inventory.set_slot(0, ItemStack.new("stone_pickaxe", 1))
 	w.set_block(5, sy, 5, BlockRegistry.id_of("stone"))
 	p.break_block(Vector3i(5, sy, 5))
-	check(drops0 == 0 and a[3].get_child_count() == 1, "stone only drops with a pickaxe")
+	check(drops0 == 0 and count_drops.call() == 1, "stone only drops with a pickaxe")
 	_free_arena(a)
 
 
@@ -2086,6 +2088,8 @@ func test_light_in_world() -> void:
 	w.set_block(3, 11, 3, BlockRegistry.id_of("glowstone_lamp"))
 	_pump(w, 10000)
 	check(w.light_at(4, 11, 3).y == 14, "a lamp lights the room (%d)" % w.light_at(4, 11, 3).y)
+	check(Fx.brightness(w, Vector3(4.5, 11.5, 3.5)) >= 0.79, "particles near the lamp are bright (%.2f)" % Fx.brightness(w, Vector3(4.5, 11.5, 3.5)))
+	check(Fx.brightness(w, Vector3(8.5, 3.5, 8.5)) < 0.1, "particles in dark rock are dim")
 	w.set_block(3, 11, 3, 0)
 	_pump(w, 10000)
 	check(w.light_at(4, 11, 3).y == 0, "removing it makes the room dark again")
@@ -2099,3 +2103,59 @@ func test_light_in_world() -> void:
 	check(under < 15 and under >= 10, "a roof shades the ground under it (%d)" % under)
 	w.queue_free()
 	w.wait_all_tasks()
+
+
+func test_torch_and_fx() -> void:
+	var torch := BlockRegistry.get_by_key("torch")
+	check(torch != null and torch.light == 14 and not torch.solid, "torch block glows and can be walked through")
+	var r := Recipes.find(_grid(["coal", "", "", "stick", "", "", "", "", ""]), 3)
+	check(r != null and r.output == "torch" and r.count == 4, "coal over a stick makes 4 torches")
+	var g := BlockRegistry.id_of("grass")
+	var c := Fx.block_color(BlockRegistry.id_of("stone"))
+	check(absf(c.r - c.g) < 0.1 and c.r > 0.3, "stone crumbs are grey (%s)" % str(c))
+	check(Fx.block_color(g) != c, "grass crumbs differ from stone")
+	var holder := Node3D.new()
+	root.add_child(holder)
+	var p := Fx.block_break(holder, null, Vector3i(0, 0, 0), g)
+	check(p != null and p.one_shot and p.amount == 22, "breaking a block throws crumbs")
+	check(Fx.mining_chips(holder, null, Vector3i(0, 0, 0), Vector3i(0, 1, 0), g) != null, "mining throws chips")
+	Fx.explosion(holder, Vector3.ZERO)
+	check(holder.get_child_count() == 4, "explosion adds smoke and sparks (%d)" % holder.get_child_count())
+	check(Fx.lava_sparks(holder, Vector3.ZERO) != null and Fx.torch_smoke(holder, Vector3.ZERO) != null, "lava sparks and torch smoke")
+	Fx.amount_scale = 0.0
+	check(Fx.block_break(holder, null, Vector3i.ZERO, g) == null, "particles off makes no crumbs")
+	Fx.amount_scale = 1.0
+	holder.queue_free()
+
+
+func test_graphics_presets() -> void:
+	var gs: Node = root.get_node_or_null("GameState")
+	check(gs != null, "GameState autoload present")
+	if gs == null:
+		return
+	var saved: Dictionary = gs.settings.duplicate()
+	check(Graphics.next_preset("low") == "medium" and Graphics.next_preset("ultra") == "low", "presets cycle")
+	Graphics.choose("low")
+	check(Graphics.current() == "low" and gs.settings.render_distance == 4 and not gs.settings.shadows, "Low lowers view distance and turns shadows off")
+	var w := _make_world(77, 2)
+	Graphics.apply(holder_node(w))
+	check(w.render_distance == 4 and Fx.amount_scale == 0.5, "Low applies to the world and particles")
+	check(float(w.mat_water.get_shader_parameter("wave_quality")) == 0.0, "Low turns off water waves")
+	Graphics.choose("ultra")
+	Graphics.apply(holder_node(w))
+	check(w.render_distance == 12 and float(w.mat_cutout.get_shader_parameter("wind_strength")) == 1.0, "Ultra: far view and wind")
+	gs.settings = saved
+	gs.save_settings()
+	Fx.amount_scale = 1.0
+	w.queue_free()
+	w.wait_all_tasks()
+
+
+## A bare node exposing `world` like the game scene does.
+func holder_node(w: VoxelWorld) -> Node:
+	var s := GDScript.new()
+	s.source_code = "extends Node\nvar world\nvar sun\nvar env\nvar ambient\n"
+	s.reload()
+	var n: Node = s.new()
+	n.set("world", w)
+	return n

@@ -61,6 +61,7 @@ static func explode(world: VoxelWorld, parent: Node, center: Vector3, power: flo
 		var fx := Explosion.new()
 		parent.add_child(fx)
 		fx.global_position = center
+		Fx.explosion(parent, center)
 	return broken
 
 

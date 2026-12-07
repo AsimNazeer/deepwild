@@ -14,6 +14,7 @@ var drops: Node3D
 var mobs: MobSpawner
 var furnaces: FurnaceManager
 var chests: ChestManager
+var ambient: AmbientFx
 var dimension := "overworld"
 var chunk_storage: WorldStorage
 var env: Environment
@@ -87,6 +88,12 @@ func _ready() -> void:
 	add_child(chests)
 	chests.setup(world, drops)
 	chests.from_data(level.get("chests", {}).get(dimension, {}))
+	ambient = AmbientFx.new()
+	ambient.name = "AmbientFx"
+	ambient.world = world
+	ambient.player = player
+	drops.add_child(ambient)
+	Graphics.apply(self)
 
 	hud = Hud.new()
 	hud.name = "Hud"
@@ -188,6 +195,8 @@ func travel_to(dim: String) -> void:
 	chests.world = world
 	chests.from_data(level.get("chests", {}).get(dim, {}))
 	hud.world = world
+	ambient.world = world
+	Graphics.apply(self)
 	_load_spawn_point()
 	var back: Array = dims.get(dim, [])
 	if back.size() == 3:
