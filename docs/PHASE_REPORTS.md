@@ -566,3 +566,33 @@ network test also pass. Screenshots in docs/screenshots/phase11_*.
 real controller or phone was available to test on (simulated input only);
 menus can't be moved through with the d-pad focus (the pointer is used
 instead).
+
+## Phase 12 report (release pass) - 2026-12-07, version 1.0.0
+
+**Done and tested**
+* Phone performance. On Low the 3D world is drawn at 75% of the screen
+  resolution (Medium 90%) while menus and the HUD stay sharp; this is the
+  biggest saving on phone graphics chips. New Settings > Graphics > Frame
+  limit (no limit, 60, or 30 to save battery). Phones start on Low, capped
+  at 60 FPS, and keep at most 16 monsters at once (24 on PC). In this test
+  machine (software drawing, 1920x1080) Low runs at 12-13 FPS against 7 on
+  High; real phones need a real check, which could not be done here.
+* Store listing: docs/store/LISTING.md (name, short and full description,
+  category, tags), a 512x512 icon, a 1024x500 feature graphic and eight
+  1920x1080 screenshots taken from the play-throughs.
+* Age rating: docs/store/AGE_RATING.md with the questionnaire answers
+  (fantasy violence, no blood, chat between players, no purchases, ads or
+  data collection). Expected result PEGI 7 / ESRB Everyone 10+.
+* Final builds: Windows exe 1.0.0 and an Android APK 1.0.0 signed with a
+  new release key (not a debug build). tools/android/build_release_apk.sh
+  builds and signs it with Google's apksig library.
+
+**Full regression**: 793 automated checks pass. Every play-through passes at
+1920x1080: the full game demo, Phase 4, 5, 8, 9, 10 and 11, the touch
+controls run and the performance run. The two-copy network test passes on
+both sides.
+
+**Not done**: Google Play needs an App Bundle (.aab), which needs the Android
+SDK; it can't be downloaded here, so the .aab must be built on a PC with
+Android Studio. The privacy policy must be put on a public web page for
+Google Play. Nothing was checked on a real phone or controller.

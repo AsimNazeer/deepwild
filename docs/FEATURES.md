@@ -172,6 +172,16 @@ How to play together: one player opens a world and presses **Open to others** in
 | Performance | Done | Frame profiler (F3 shows ms per system; --dw-perf run). Creatures more than 40 blocks from every player and not chasing think every third frame. Inventory and pause menu shrink to fit small screens. Measured in this test machine (software graphics, so frame rates are not real): game code ~1-4 ms per frame (creatures 5.3 -> 2.4 ms after the change), the rest is drawing |
 | Real phone and controller check | Not done | Phase 12 |
 
+## Phase 12: Release pass (done 2026-12-07, version 1.0.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Phone performance | Done | Low draws the 3D world at 75% resolution (Medium 90%), menus stay sharp. Frame limit setting (none, 60, 30 battery saver); phones default to Low, 60 FPS and at most 16 monsters. Not measured on a real phone (none here) |
+| Store listing | Done | docs/store/LISTING.md (name, short and full description, category, tags), icon_512.png, feature_graphic.png, screenshots/ (1920x1080 from the play-throughs) |
+| Age rating | Done | docs/store/AGE_RATING.md: questionnaire answers; expected PEGI 7 / ESRB E10+ (fantasy violence), "Users Interact" for chat |
+| Release builds | Done | Windows exe 1.0.0; Android APK 1.0.0 signed with a new release key (tools/android/build_release_apk.sh) |
+| Google Play upload (AAB) | Not done | Google Play wants an App Bundle (.aab); building one needs the Android SDK, which can't be downloaded here. Build it on a PC with Android Studio, or use the APK for direct installs / other stores |
+| Hosted privacy policy | Not done | Play needs docs/PRIVACY.md at a public web address |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.
