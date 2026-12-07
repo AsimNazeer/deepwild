@@ -42,6 +42,16 @@ class MobDef:
 	var lays := ""
 	## Skittish animals run from nearby players who are not holding food.
 	var skittish := false
+	## Lava and fire do not hurt it (Emberdeep creatures).
+	var fire_immune := false
+	## Ranged creatures: "arrow", "ember", "frost" or "shadow".
+	var projectile := "arrow"
+	## Villagers: trade on right-click, never despawn.
+	var trader := false
+	## The Hollow Reach boss: a health bar on screen, special attacks.
+	var boss := false
+	## Size multiplier of the model (boss).
+	var model_scale := 1.0
 
 
 static var defs: Dictionary = {}
@@ -170,6 +180,7 @@ static func _add(d: MobDef) -> void:
 ## "body", "eye" (emissive), "fixed", "bulb" (swells), "leg_N" (crawler legs).
 static func _register_all() -> void:
 	_register_animals()
+	_register_phase10()
 	# --- Rotwalker: a mossy, shambling corpse with glowing green eyes.
 	var d := MobDef.new()
 	d.key = "rotwalker"
@@ -338,4 +349,179 @@ static func _register_all() -> void:
 		["eye_l", Vector3(0.06, 0.06, 0.02), Vector3(-0.13, 0.97, -0.865), Color("1a1410"), Vector3.ZERO, "eye_dark"],
 		["eye_r", Vector3(0.06, 0.06, 0.02), Vector3(0.13, 0.97, -0.865), Color("1a1410"), Vector3.ZERO, "eye_dark"],
 	]
+	_add(d)
+
+
+static func _humanoid(d: MobDef, skin: Color, cloth: Color, cloth2: Color, eye: Color, h: float = 1.0) -> void:
+	d.parts = [
+		["leg_l", Vector3(0.22, 0.75, 0.22) * h, Vector3(-0.12, 0.375, 0) * h, cloth2, Vector3(0, 0.375, 0) * h, "leg_l"],
+		["leg_r", Vector3(0.22, 0.75, 0.22) * h, Vector3(0.12, 0.375, 0) * h, cloth2, Vector3(0, 0.375, 0) * h, "leg_r"],
+		["body", Vector3(0.5, 0.7, 0.3) * h, Vector3(0, 1.1, 0) * h, cloth, Vector3.ZERO, "body"],
+		["arm_l", Vector3(0.18, 0.68, 0.18) * h, Vector3(-0.35, 1.1, 0) * h, skin, Vector3(0, 0.3, 0) * h, "arm_l"],
+		["arm_r", Vector3(0.18, 0.68, 0.18) * h, Vector3(0.35, 1.1, 0) * h, skin, Vector3(0, 0.3, 0) * h, "arm_r"],
+		["head", Vector3(0.44, 0.44, 0.44) * h, Vector3(0, 1.67, 0) * h, skin, Vector3(0, -0.22, 0) * h, "head"],
+		["eye_l", Vector3(0.08, 0.06, 0.02) * h, Vector3(-0.1, 1.71, -0.225) * h, eye, Vector3.ZERO, "eye"],
+		["eye_r", Vector3(0.08, 0.06, 0.02) * h, Vector3(0.1, 1.71, -0.225) * h, eye, Vector3.ZERO, "eye"],
+	]
+
+
+## Phase 10: Emberdeep, cold-biome and Hollow Reach creatures, villagers and
+## the Hollow King.
+static func _register_phase10() -> void:
+	# --- Slagbrute: a hunched hulk of cooled lava rock with a molten core.
+	var d := MobDef.new()
+	d.key = "slagbrute"
+	d.display_name = "Slagbrute"
+	d.behaviour = "melee"
+	d.max_health = 40
+	d.walk_speed = 0.9
+	d.chase_speed = 2.0
+	d.damage = 6
+	d.attack_range = 1.9
+	d.attack_cooldown = 1.6
+	d.half_width = 0.5
+	d.height = 2.1
+	d.eye_height = 1.7
+	d.fire_immune = true
+	d.drops = [["ember_quartz", 1, 3], ["coal", 0, 2]]
+	d.spawn_rules = PackedStringArray(["ember"])
+	d.spawn_weight = 30
+	var rock := Color("3a2e2a")
+	var magma := Color("ff7a1a")
+	d.parts = [
+		["leg_l", Vector3(0.34, 0.7, 0.34), Vector3(-0.2, 0.35, 0), rock, Vector3(0, 0.35, 0), "leg_l"],
+		["leg_r", Vector3(0.34, 0.7, 0.34), Vector3(0.2, 0.35, 0), rock, Vector3(0, 0.35, 0), "leg_r"],
+		["body", Vector3(0.95, 0.8, 0.6), Vector3(0, 1.15, 0.05), rock, Vector3.ZERO, "body"],
+		["core", Vector3(0.4, 0.4, 0.05), Vector3(0, 1.15, -0.26), magma, Vector3.ZERO, "eye"],
+		["crack", Vector3(0.7, 0.06, 0.62), Vector3(0, 1.4, 0.05), magma.darkened(0.2), Vector3.ZERO, "eye"],
+		["arm_l", Vector3(0.32, 0.95, 0.32), Vector3(-0.64, 1.0, 0), rock.lightened(0.08), Vector3(0, 0.4, 0), "arm_l"],
+		["arm_r", Vector3(0.32, 0.95, 0.32), Vector3(0.64, 1.0, 0), rock.lightened(0.08), Vector3(0, 0.4, 0), "arm_r"],
+		["head", Vector3(0.48, 0.4, 0.44), Vector3(0, 1.75, -0.12), rock.lightened(0.05), Vector3(0, -0.2, 0), "head"],
+		["eye_l", Vector3(0.1, 0.06, 0.02), Vector3(-0.12, 1.78, -0.345), magma, Vector3.ZERO, "eye"],
+		["eye_r", Vector3(0.1, 0.06, 0.02), Vector3(0.12, 1.78, -0.345), magma, Vector3.ZERO, "eye"],
+	]
+	_add(d)
+
+	# --- Cinderwisp: a floating lantern-like spirit that hurls fire bolts.
+	d = MobDef.new()
+	d.key = "cinderwisp"
+	d.display_name = "Cinderwisp"
+	d.behaviour = "ranged"
+	d.projectile = "ember"
+	d.max_health = 14
+	d.walk_speed = 1.4
+	d.chase_speed = 2.2
+	d.damage = 4
+	d.attack_range = 16.0
+	d.attack_cooldown = 2.6
+	d.half_width = 0.35
+	d.height = 1.4
+	d.eye_height = 1.05
+	d.fire_immune = true
+	d.drops = [["glowdust", 1, 2], ["ember_quartz", 0, 1]]
+	d.spawn_rules = PackedStringArray(["ember"])
+	d.spawn_weight = 20
+	var shell2 := Color("5a2a1a")
+	var flame := Color("ffb02e")
+	d.parts = [
+		["tail", Vector3(0.18, 0.5, 0.18), Vector3(0, 0.3, 0), flame.darkened(0.3), Vector3(0, 0.25, 0), "leg_l"],
+		["body", Vector3(0.6, 0.5, 0.6), Vector3(0, 0.85, 0), shell2, Vector3.ZERO, "body"],
+		["glow", Vector3(0.46, 0.4, 0.46), Vector3(0, 0.85, 0), flame, Vector3.ZERO, "eye"],
+		["cap", Vector3(0.7, 0.12, 0.7), Vector3(0, 1.16, 0), shell2.darkened(0.2), Vector3.ZERO, "fixed"],
+		["arm_l", Vector3(0.1, 0.4, 0.1), Vector3(-0.38, 0.85, 0), shell2, Vector3(0, 0.15, 0), "arm_l"],
+		["arm_r", Vector3(0.1, 0.4, 0.1), Vector3(0.38, 0.85, 0), shell2, Vector3(0, 0.15, 0), "arm_r"],
+		["head", Vector3(0.3, 0.2, 0.3), Vector3(0, 1.3, 0), flame.lightened(0.2), Vector3(0, -0.1, 0), "head"],
+		["eye_l", Vector3(0.12, 0.08, 0.02), Vector3(-0.12, 0.92, -0.31), Color("fff4c0"), Vector3.ZERO, "eye"],
+		["eye_r", Vector3(0.12, 0.08, 0.02), Vector3(0.12, 0.92, -0.31), Color("fff4c0"), Vector3.ZERO, "eye"],
+	]
+	_add(d)
+
+	# --- Frostling: a small hooded ice spirit of cold lands; its shards slow you.
+	d = MobDef.new()
+	d.key = "frostling"
+	d.display_name = "Frostling"
+	d.behaviour = "ranged"
+	d.projectile = "frost"
+	d.max_health = 16
+	d.walk_speed = 1.3
+	d.chase_speed = 2.3
+	d.damage = 2
+	d.attack_range = 14.0
+	d.attack_cooldown = 2.0
+	d.height = 1.5
+	d.eye_height = 1.25
+	d.burns_in_sun = true
+	d.drops = [["skyshard", 0, 1], ["bone", 0, 1]]
+	d.spawn_rules = PackedStringArray(["cold_night"])
+	d.spawn_weight = 30
+	d.group_size = Vector2i(1, 2)
+	_humanoid(d, Color("cfe6f5"), Color("6a9ac8"), Color("4a6a98"), Color("8ff4ff"), 0.8)
+	d.parts.append(["hood", Vector3(0.42, 0.24, 0.42), Vector3(0, 1.52, 0.02), Color("e8f6ff"), Vector3.ZERO, "head_fixed"])
+	d.parts.append(["spike", Vector3(0.1, 0.24, 0.1), Vector3(0, 1.72, 0.02), Color("b8ecff"), Vector3.ZERO, "head_fixed"])
+	_add(d)
+
+	# --- Gloomstalker: a lanky shadow of the Hollow Reach, fast and silent.
+	d = MobDef.new()
+	d.key = "gloomstalker"
+	d.display_name = "Gloomstalker"
+	d.behaviour = "melee"
+	d.max_health = 28
+	d.walk_speed = 1.6
+	d.chase_speed = 3.6
+	d.damage = 5
+	d.attack_cooldown = 1.1
+	d.height = 2.4
+	d.eye_height = 2.15
+	d.half_width = 0.3
+	d.drops = [["gloom_shard", 0, 2]]
+	d.spawn_rules = PackedStringArray(["hollow"])
+	d.spawn_weight = 30
+	_humanoid(d, Color("2a2438"), Color("17131f"), Color("100d16"), Color("c08aff"), 1.25)
+	_add(d)
+
+	# --- Wayfolk: villagers in robes; their trim colour shows their trade.
+	d = MobDef.new()
+	d.key = "wayfolk"
+	d.display_name = "Wayfolk"
+	d.behaviour = "passive"
+	d.hostile = false
+	d.trader = true
+	d.max_health = 20
+	d.walk_speed = 0.8
+	d.chase_speed = 2.4
+	d.damage = 0
+	d.height = 1.9
+	d.drops = []
+	_humanoid(d, Color("c89a74"), Color("7a5a3a"), Color("5a4430"), Color("2a2a2a"))
+	d.parts.append(["robe", Vector3(0.54, 0.5, 0.34), Vector3(0, 0.6, 0), Color("6a4c30"), Vector3.ZERO, "fixed"])
+	d.parts.append(["trim", Vector3(0.52, 0.08, 0.32), Vector3(0, 1.4, 0), Color("d8c070"), Vector3.ZERO, "trim"])
+	d.parts.append(["nose", Vector3(0.1, 0.16, 0.08), Vector3(0, 1.62, -0.26), Color("b08060"), Vector3.ZERO, "head_fixed"])
+	_add(d)
+
+	# --- The Hollow King: a towering crowned shade of the Hollow Reach.
+	d = MobDef.new()
+	d.key = "hollow_king"
+	d.display_name = "The Hollow King"
+	d.behaviour = "boss"
+	d.boss = true
+	d.projectile = "shadow"
+	d.max_health = 400
+	d.walk_speed = 1.4
+	d.chase_speed = 2.4
+	d.damage = 9
+	d.attack_range = 3.2
+	d.attack_cooldown = 1.8
+	d.follow_range = 64.0
+	d.half_width = 0.9
+	d.height = 4.6
+	d.eye_height = 4.0
+	d.fire_immune = true
+	d.model_scale = 2.4
+	d.drops = [["hollow_crown", 1, 1], ["abyssite_scrap", 4, 8], ["emerald", 3, 6], ["gloom_shard", 6, 10]]
+	_humanoid(d, Color("3a3250"), Color("1c1628"), Color("120e1a"), Color("e070ff"))
+	d.parts.append(["crown", Vector3(0.52, 0.16, 0.52), Vector3(0, 1.96, 0), Color("c8a040"), Vector3.ZERO, "head_fixed"])
+	for i in 4:
+		var a := i * PI / 2
+		d.parts.append(["spire_%d" % i, Vector3(0.08, 0.2, 0.08), Vector3(cos(a) * 0.2, 2.12, sin(a) * 0.2), Color("e070ff"), Vector3.ZERO, "eye"])
+	d.parts.append(["cape", Vector3(0.6, 1.1, 0.06), Vector3(0, 0.95, 0.2), Color("2a0f3a"), Vector3.ZERO, "fixed"])
 	_add(d)

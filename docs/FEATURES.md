@@ -149,6 +149,18 @@ How to play together: one player opens a world and presses **Open to others** in
 | Potions | Done | Glass Bottle (3 glass = 3), fill at water. Brewing Stand (ember quartz + 3 cobblestone): up to 3 water bottles + 1 ingredient, 5 seconds while the stand is open. Healing (Glimmer Crystal), Regeneration (Speckled Egg), Swiftness (Skyshard), Strength (Blast Spores), Fire Guard (Ember Quartz), Night Sight (Glowgill), Water Breathing (Silverfin). Effects show top right with time left and are saved |
 | Brewing while away | Not done | The stand only brews while its screen is open; items go back to your bag when you close it |
 
+## Phase 10: Endgame (done 2026-12-07)
+| Feature | Status | Notes |
+|---|---|---|
+| Emberdeep creatures | Done | Slagbrute (lava-rock hulk, 20 hearts, hits for 3 hearts, drops Ember Quartz and coal) and Cinderwisp (floating flame spirit, fire bolts that set you burning, drops Glowdust). Both fire immune; Emberdeep now spawns only its own creatures |
+| Frostling | Done | Hooded ice spirit of cold biomes at night (half of the night spawns there); ice shards slow you for 5 s (Slowness shows top right); burns in daylight |
+| Gloomstalker | Done | Tall fast shadow of the Hollow Reach (which had no creatures before); drops Gloom Shards |
+| Villages | Done | In plains, forests, birch forests, savanna, snowy plains, taiga and cherry groves (about one per 400x400 blocks, only in newly explored land). 3x3 chunks: gravel roads, wooden houses (oak/birch/spruce/acacia by biome) with doors, windows, beds and torches, farms with water and crops, a smithy (furnace, anvil), a scholar's hut (brewing stand), a well and lamp posts. No trees inside |
+| Wayfolk villagers and trading | Done | 5 villagers per village, once (saved like animals; they stroll back home). Trim colour = trade: Farmer (green), Smith (grey), Scholar (purple). Right-click to trade; emeralds are their coin (they buy coal, iron, crops, thread, bones; sell bread, iron tools and armour, diamonds, lapis, bottles, potions). Joiners can trade too |
+| The Hollow King (boss) | Done | Umbral Beacon (4 Gloom Shards, 4 obsidian, glow lamp) used in the Hollow Reach summons it. 200 hearts, health bar on screen (joiners too). Ground slam (hurts and throws back everyone close), shadow bolts, at half health faster, triple bolts and calls Gloomstalkers every 25 s. Drops the Hollow Crown, Abyssite Scrap, emeralds and Gloom Shards |
+| Hollow Crown | Done | Helmet (4 armour, 5% toughness) that gives Night Sight while worn |
+| Villager breeding, raids, more professions | Not done | |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

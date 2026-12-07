@@ -85,6 +85,18 @@ func _parent_origin(parent: Node3D) -> Vector3:
 	return o
 
 
+## Recolours every part of a role (villager trim shows their trade).
+func tint_role(role: String, c: Color) -> void:
+	for pv in _pivots.get(role, []):
+		for ch in pv.get_children():
+			if ch is MeshInstance3D:
+				var mat: StandardMaterial3D = ch.material_override
+				var i := _materials.find(mat)
+				mat.albedo_color = c
+				if i >= 0:
+					_base_colors[i] = c
+
+
 func flash() -> void:
 	_flash = 0.35
 

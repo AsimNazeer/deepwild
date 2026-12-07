@@ -31,7 +31,7 @@ const HUNGER_REGEN_MIN := 18
 const HUNGER_REGEN_INTERVAL := 4.0
 const NO_SPRINT_HUNGER := 6
 ## Damage types armour protects against; each defence point blocks 4%.
-const ARMORED_CAUSES := ["mob", "arrow", "explosion", "lava", "fire"]
+const ARMORED_CAUSES := ["mob", "arrow", "explosion", "lava", "fire", "ember", "frost", "shadow", "boss"]
 const ARMOR_PER_POINT := 0.04
 const ARMOR_MAX_BLOCK := 0.8
 
@@ -67,6 +67,8 @@ var effects := {}
 ## fraction of most damage, Featherfall this fraction of fall damage.
 var warding := 0.0
 var featherfall := 0.0
+## Creatures of Emberdeep: lava and fire do not hurt them.
+var fire_immune := false
 var _effect_regen := 0.0
 
 var _fall_start := NAN
@@ -100,7 +102,7 @@ func damage(amount: int, cause: String, from: Vector3 = Vector3.INF) -> bool:
 		return false
 	if invuln > 0.0:
 		return false
-	if (cause == "lava" or cause == "fire") and has_effect("fire_guard"):
+	if (cause == "lava" or cause == "fire") and (fire_immune or has_effect("fire_guard")):
 		burning = 0.0
 		return false
 	if cause == "fall" and featherfall > 0.0:
@@ -115,6 +117,10 @@ func damage(amount: int, cause: String, from: Vector3 = Vector3.INF) -> bool:
 		if soaked > 0:
 			amount -= soaked
 		armor_hit.emit(maxi(1, amount))
+	if cause == "ember" and not fire_immune and not has_effect("fire_guard"):
+		burning = maxf(burning, 4.0)
+	elif cause == "frost":
+		effects["slowness"] = maxf(float(effects.get("slowness", 0.0)), 5.0)
 	health = maxi(0, health - amount)
 	invuln = INVULN_TIME
 	_since_damage = 0.0
@@ -304,6 +310,9 @@ static func death_message(cause: String) -> String:
 		"void": return "You fell out of the world"
 		"explosion": return "You were blown up"
 		"arrow": return "You were shot"
+		"ember": return "You were burned by a Cinderwisp"
+		"frost": return "You were frozen by a Frostling"
+		"shadow", "boss": return "You fell to the Hollow King"
 		"mob": return "You were slain"
 		"starve": return "You starved to death"
 	return "You died"

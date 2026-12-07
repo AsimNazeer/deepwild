@@ -242,16 +242,16 @@ func s_hurt(amount: int, cause: String, from: Vector3) -> void:
 		net.game.player.vitals.damage(amount, cause, from)
 
 
-func arrow_fired(from: Vector3, vel: Vector3) -> void:
+func arrow_fired(from: Vector3, vel: Vector3, kind: String = "arrow") -> void:
 	for id in _near_peers(from):
-		s_arrow.rpc_id(id, epoch, from, vel)
+		s_arrow.rpc_id(id, epoch, from, vel, kind)
 
 
 @rpc("authority", "call_remote", "unreliable", 2)
-func s_arrow(ep: int, from: Vector3, vel: Vector3) -> void:
+func s_arrow(ep: int, from: Vector3, vel: Vector3, kind: String) -> void:
 	if ep != epoch or not _game_ok():
 		return
-	var a := Arrow.fire(net.game.puppet_root(), net.game.world, from, vel, 0, null)
+	var a := Arrow.fire(net.game.puppet_root(), net.game.world, from, vel, 0, null, kind)
 	a.visual = true
 
 

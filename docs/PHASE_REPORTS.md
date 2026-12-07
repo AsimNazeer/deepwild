@@ -478,3 +478,42 @@ last 5 seconds.
 **Not done**: the Brewing Stand only brews while its screen is open; there
 is no experience/level cost for enchanting (Lapis only); stairs do not form
 corner shapes; no trapdoors or fence gates.
+
+## Phase 10 report (endgame) - 2026-12-07
+
+**Done and tested**
+* New monsters, all original. Emberdeep now has its own: the Slagbrute (a
+  slow, hard-hitting hulk of lava rock) and the Cinderwisp (a floating flame
+  spirit whose fire bolts set you burning); both ignore lava and fire. Cold
+  biomes get the Frostling at night, whose ice shards slow you down. The
+  Hollow Reach, empty before, has the Gloomstalker, a tall fast shadow.
+* Villages. Wooden villages (oak, birch, spruce or acacia by biome) appear in
+  newly explored grassland, forest, savanna and snowy land: gravel roads,
+  houses with doors, windows, beds and torches, farms, a smithy, a scholar's
+  hut, a well and lamp posts.
+* Wayfolk villagers live there (5 per village) and trade. Their trim colour
+  shows their trade: Farmer, Smith or Scholar. Emeralds are their coin:
+  sell them coal, iron, crops, thread or bones for emeralds and buy bread,
+  iron tools and armour, diamonds, lapis, bottles and potions.
+* The Hollow King. Craft an Umbral Beacon (Gloom Shards from Gloomstalkers,
+  obsidian, a glow lamp) and use it in the Hollow Reach. The King has 200
+  hearts and a health bar; it slams the ground, throws shadow bolts, and at
+  half health gets faster, throws three bolts at once and calls
+  Gloomstalkers. It drops the Hollow Crown (a helmet that gives Night Sight
+  while worn), Abyssite Scrap, emeralds and Gloom Shards.
+
+**Checks**: 735 automated checks pass (new: every new creature, spawning by
+dimension, fire immunity, fire bolts burning, ice shards slowing, village
+placement and buildings, villagers appearing once with their trades and
+homes saved, trading through the screen, the beacon only working in the
+Hollow Reach, boss slam, bolts, phase two, minions, drops, crown).
+`--dw-phase10` play-through in the real game PASS: a village with 5
+villagers, roads and houses, coal sold and a diamond bought from a smith,
+the Hollow King summoned, its second phase with Gloomstalkers, defeated with
+an Abyssite sword, the crown dropped, world saved. Phase 9, 8 and 4
+play-throughs and the two-copy network test also pass.
+Screenshots in docs/screenshots/phase10_*.
+
+**Not done**: villagers don't breed and there are no raids; villages only
+appear in land explored from now on; on joiners' screens the boss bar and
+trading work, but only the host can use the Umbral Beacon.

@@ -23,6 +23,7 @@ var _dead_t := 0.0
 var _has_pos := false
 var _speed := 0.0
 var in_love := false
+var profession := -1
 var _heart_t := 0.0
 
 
@@ -57,9 +58,15 @@ func push(pos: Vector3, yaw: float, p_pitch: float, flags: int) -> void:
 	target_yaw = yaw
 	pitch = p_pitch
 	burning = (flags & FLAG_BURNING) != 0
-	var sc := Mob.BABY_SCALE if (flags & (1 << 20)) != 0 else 1.0
+	var sc := (Mob.BABY_SCALE if (flags & (1 << 20)) != 0 else 1.0) * def.model_scale
 	if model != null:
 		model.scale = Vector3(sc, sc, sc)
+	if def.trader and profession != (flags >> 22) & 3:
+		profession = (flags >> 22) & 3
+		if model != null:
+			model.tint_role("trim", Trading.PROFESSIONS[mini(profession, Trading.PROFESSIONS.size() - 1)]["color"])
+	if def.boss:
+		vitals.health = roundi(float((flags >> 24) & 127) / 127.0 * vitals.max_health)
 	in_love = (flags & (1 << 21)) != 0
 	attack = float((flags >> 4) & 0xFF) / 255.0
 	var new_fuse := float((flags >> 12) & 0xFF) / 255.0

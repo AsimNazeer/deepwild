@@ -12,8 +12,8 @@ extends Control
 
 signal closed
 
-enum Station { CRAFT, TABLE, FURNACE, CHEST, ANVIL, ENCHANT, BREW }
-const STATION_TITLES := ["Crafting", "Crafting Table", "Furnace", "Chest", "Anvil", "Enchanting Table", "Brewing Stand"]
+enum Station { CRAFT, TABLE, FURNACE, CHEST, ANVIL, ENCHANT, BREW, TRADE }
+const STATION_TITLES := ["Crafting", "Crafting Table", "Furnace", "Chest", "Anvil", "Enchanting Table", "Brewing Stand", "Trading"]
 
 const ARMOR_NAMES := ["Head", "Body", "Legs", "Feet"]
 
@@ -62,6 +62,8 @@ var _brew_bar: ProgressBar
 var _brew_button: Button
 ## Seconds brewed so far (-1 = not brewing).
 var brew_time := -1.0
+## The villager being traded with.
+var trader: Node3D
 
 
 func setup(p: Player) -> void:
@@ -279,6 +281,10 @@ func _layout_work() -> void:
 		Station.ENCHANT:
 			parts = [_work_slots[0], _work_slots[1]]
 			_work_note.text = "Left: a tool, weapon, armour piece or fishing rod (not yet enchanted). Right: Lapis. Pick one of the three offers; it costs 1, 2 or 3 Lapis."
+		Station.TRADE:
+			var prof: int = maxi(0, int(trader.profession)) if trader != null else 0
+			_station_title.text = "Wayfolk %s" % Trading.PROFESSIONS[prof]["name"]
+			_work_note.text = "Click a trade to make it. Emeralds are the villagers' coin: sell them goods for emeralds, then buy what you need."
 		Station.BREW:
 			parts = [_work_slots[0], _work_slots[1], _work_slots[2], "+", _work_slots[3]]
 			_work_note.text = "Up to three Water Bottles (fill a Glass Bottle at water) and one ingredient, then press Brew. Ingredients: Glimmer Crystal, Speckled Egg, Skyshard, Blast Spores, Ember Quartz, Glowgill, Silverfin."
@@ -290,7 +296,7 @@ func _layout_work() -> void:
 		else:
 			_work_row.add_child(p)
 	_work_slots[1].tooltip_text = ""
-	_offer_list.visible = station == Station.ENCHANT
+	_offer_list.visible = station == Station.ENCHANT or station == Station.TRADE
 	_brew_bar.visible = station == Station.BREW
 	_brew_button.visible = station == Station.BREW
 
@@ -375,6 +381,51 @@ func _fill_offers() -> void:
 		b.custom_minimum_size = Vector2(300, 40)
 		b.disabled = have < int(o["cost"]) and not player.is_creative()
 		b.pressed.connect(choose_offer.bind(i))
+		_offer_list.add_child(b)
+
+
+## Opens the trade list of a villager.
+func open_trade(t: Node3D) -> void:
+	trader = t
+	open(Station.TRADE)
+
+
+func trade_list() -> Array:
+	if trader == null:
+		return []
+	return Trading.trades(maxi(0, int(trader.profession)))
+
+
+## Makes trade `i`. Returns true when done.
+func do_trade(i: int) -> bool:
+	var list := trade_list()
+	if i < 0 or i >= list.size():
+		return false
+	var left := Trading.trade(inv, list[i])
+	if left < 0:
+		player.notice.emit("You don't have enough for that")
+		return false
+	if left > 0:
+		_give_back(ItemStack.new(String(list[i][2]), left))
+	Sfx.play("pickup", player.eye_position(), -2.0, 1.2)
+	return true
+
+
+func _fill_trades() -> void:
+	for c in _offer_list.get_children():
+		c.queue_free()
+	var list := trade_list()
+	for i in list.size():
+		var t: Array = list[i]
+		var b := Button.new()
+		b.text = "  " + Trading.describe(t)
+		b.icon = ItemRegistry.get_icon(String(t[2]))
+		b.add_theme_constant_override("icon_max_width", 26)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		UiStyle.button(b)
+		b.custom_minimum_size = Vector2(340, 38)
+		b.disabled = not Trading.can_trade(inv, t)
+		b.pressed.connect(do_trade.bind(i))
 		_offer_list.add_child(b)
 
 
@@ -483,10 +534,12 @@ func open(which: int = Station.CRAFT, f: Furnace = null, box: Chest = null) -> v
 	_craft_box.visible = which == Station.CRAFT or which == Station.TABLE
 	_furnace_box.visible = which == Station.FURNACE
 	_chest_box.visible = which == Station.CHEST
+	_station_title.text = STATION_TITLES[which]
+	if which != Station.TRADE:
+		trader = null
 	_work_box.visible = which >= Station.ANVIL
 	if which >= Station.ANVIL:
 		_layout_work()
-	_station_title.text = STATION_TITLES[which]
 	visible = true
 	_palette_panel.visible = player.is_creative()
 	if player.is_creative():
@@ -661,6 +714,8 @@ func _refresh() -> void:
 		_work_out.set_stack(_stack_of(_work_out))
 	if station == Station.ENCHANT:
 		_fill_offers()
+	elif station == Station.TRADE:
+		_fill_trades()
 	_update_held()
 
 
@@ -732,6 +787,10 @@ func _process(_d: float) -> void:
 		var m := get_viewport().get_mouse_position()
 		_held_icon.position = m - Vector2(22, 22)
 		_held_count.position = m + Vector2(4, 2)
+		if station == Station.TRADE and (trader == null or not is_instance_valid(trader) or trader.vitals.dead \
+				or trader.body.position.distance_to(player.body.position) > 8.0):
+			close()
+			return
 		if station == Station.BREW:
 			step_brew(_d)
 			_brew_bar.value = maxf(0.0, brew_time) / Brewing.BREW_TIME

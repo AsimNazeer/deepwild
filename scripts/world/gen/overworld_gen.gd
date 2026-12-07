@@ -47,7 +47,10 @@ func _init(p_seed: int, p_settings: GenSettings = null) -> void:
 			"cobweb", "oak_planks", "oak_log", "cobblestone", "mossy_cobblestone", "stone_bricks",
 			"glowstone_lamp", "diamond_ore", "gold_ore", "emerald_ore", "terracotta", "orange_terracotta",
 			"yellow_terracotta", "white_terracotta", "brown_terracotta", "red_terracotta", "gloom_moss",
-			"tall_grass", "fern", "dead_bush", "red_mushroom", "brown_mushroom"]:
+			"tall_grass", "fern", "dead_bush", "red_mushroom", "brown_mushroom",
+			"oak_door", "oak_fence", "oak_slab", "glass", "torch", "bed", "furnace", "anvil", "brewing_stand",
+			"tilled_soil", "sungrain_3", "sungrain_2", "sweetroot_2", "spruce_planks", "spruce_log",
+			"birch_planks", "acacia_planks", "acacia_log", "white_wool", "red_wool", "chest"]:
 		I[k] = BlockRegistry.id_of(k)
 	_terracottas = [I["terracotta"], I["orange_terracotta"], I["terracotta"], I["yellow_terracotta"],
 		I["white_terracotta"], I["terracotta"], I["brown_terracotta"], I["red_terracotta"], I["orange_terracotta"]]
@@ -417,6 +420,8 @@ func _pick_weighted(list: Array, rng: RandomNumberGenerator) -> String:
 ## Trees may cross chunk borders: each chunk replays its neighbours' trees and
 ## writes only the blocks inside itself.
 func _place_trees(blocks: PackedInt32Array, cx: int, cz: int) -> void:
+	if not village_for_chunk(cx, cz).is_empty():
+		return  # villages are cleared land
 	tb.begin(blocks, cx, cz)
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
@@ -502,6 +507,10 @@ func _place_plants(blocks: PackedInt32Array, bx: int, bz: int, hts: PackedInt32A
 func _place_structures(blocks: PackedInt32Array, cx: int, cz: int, hts: PackedInt32Array, b: BiomeRegistry.Biome) -> void:
 	var rng := _rng(cx, cz, 5)
 	var h := hts[9 * 18 + 9]
+	var v := village_for_chunk(cx, cz)
+	if not v.is_empty():
+		_village_chunk(blocks, cx, cz, hts, v, rng)
+		return
 	var flat := absi(hts[5 * 18 + 5] - hts[13 * 18 + 13]) <= 2 and absi(hts[5 * 18 + 13] - hts[13 * 18 + 5]) <= 2
 	if b.has_feature("desert_wells") and h > SEA and flat and rng.randf() < 0.03:
 		_desert_well(blocks, 8, h, 8)
@@ -598,3 +607,224 @@ func _vault(blocks: PackedInt32Array, cx: int, y: int, cz: int, rng: RandomNumbe
 	_put_block(blocks, cx, y + 2, cz, I["diamond_ore"])
 	_put_block(blocks, cx + 1, y + 1, cz, I["gold_ore"])
 	_put_block(blocks, cx - 1, y + 1, cz, I["emerald_ore"])
+
+
+# ================================================================== villages
+## Villages sit in cells of 6x6 chunks. A village covers 3x3 chunks: gravel
+## roads along every chunk's middle lines, and houses, farms, a smithy and a
+## scholar's hut in the quarters between the roads, a well in the middle.
+
+const VILLAGE_CELL := 6
+
+
+## The village in a cell: {"center": Vector2i chunk, "kind": wood} or {}.
+func village_in_cell(vx: int, vz: int) -> Dictionary:
+	var r := _rng(vx, vz, 77)
+	if r.randf() > 0.45:
+		return {}
+	var c := Vector2i(vx * VILLAGE_CELL + r.randi_range(1, VILLAGE_CELL - 2), vz * VILLAGE_CELL + r.randi_range(1, VILLAGE_CELL - 2))
+	var lo := 9999
+	var hi := -9999
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var col := climate.column((c.x + dx) * 16 + 8, (c.y + dz) * 16 + 8)
+			var bb := BiomeRegistry.get_biome(col.y)
+			if bb == null or not (bb.key in ["plains", "flower_forest", "savanna", "birch_forest", "forest", "snowy_plains", "taiga", "cherry_blossom"]):
+				return {}
+			lo = mini(lo, col.x)
+			hi = maxi(hi, col.x)
+	if lo <= SEA or hi - lo > 7 or hi > SEA + 40:
+		return {}
+	var cb := BiomeRegistry.get_biome(climate.column(c.x * 16 + 8, c.y * 16 + 8).y)
+	var wood := "oak"
+	if cb.key == "savanna":
+		wood = "acacia"
+	elif cb.category == "cold":
+		wood = "spruce"
+	elif cb.key == "birch_forest":
+		wood = "birch"
+	return {"center": c, "wood": wood, "cell": Vector2i(vx, vz)}
+
+
+func village_for_chunk(cx: int, cz: int) -> Dictionary:
+	if not settings.structures:
+		return {}
+	var v := village_in_cell(floori(float(cx) / VILLAGE_CELL), floori(float(cz) / VILLAGE_CELL))
+	if v.is_empty():
+		return v
+	var c: Vector2i = v["center"]
+	if absi(cx - c.x) > 1 or absi(cz - c.y) > 1:
+		return {}
+	return v
+
+
+## Villages whose centre is within `radius` blocks of (wx, wz).
+func villages_near(wx: int, wz: int, radius: float) -> Array:
+	var out := []
+	var vx := floori(float(wx >> 4) / VILLAGE_CELL)
+	var vz := floori(float(wz >> 4) / VILLAGE_CELL)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var v := village_in_cell(vx + dx, vz + dz)
+			if v.is_empty():
+				continue
+			var c: Vector2i = v["center"]
+			if Vector2(c.x * 16 + 8 - wx, c.y * 16 + 8 - wz).length() <= radius:
+				out.append(v)
+	return out
+
+
+## What stands in each quarter of a village chunk: [quarter, kind]. Quarters:
+## 0 = (-x,-z), 1 = (+x,-z), 2 = (-x,+z), 3 = (+x,+z) of the chunk's roads.
+func village_plots(v: Dictionary, cx: int, cz: int) -> Array:
+	var c: Vector2i = v["center"]
+	var dx := cx - c.x
+	var dz := cz - c.y
+	if dx == 0 and dz == 0:
+		return [[0, "well"], [3, "house"]]
+	var r := _rng(cx, cz, 78)
+	var kinds := ["house", "house", "farm", "house", "farm", "smithy", "scholar", "house"]
+	var idx := (dz + 1) * 3 + (dx + 1)
+	if idx > 4:
+		idx -= 1
+	var k1: String = kinds[idx]
+	var out := [[r.randi_range(0, 3), k1]]
+	if r.randf() < 0.6:
+		var q2: int = 3 - int(out[0][0])
+		out.append([q2, "farm" if k1 != "farm" and r.randf() < 0.5 else "house"])
+	return out
+
+
+func _village_chunk(blocks: PackedInt32Array, cx: int, cz: int, hts: PackedInt32Array, v: Dictionary, rng: RandomNumberGenerator) -> void:
+	var wood: String = v["wood"]
+	var planks: int = BlockRegistry.id_of(wood + "_planks")
+	var log_id: int = BlockRegistry.id_of(wood + "_log")
+	var door: int = BlockRegistry.id_of(wood + "_door")
+	if planks <= 0:
+		planks = I["oak_planks"]
+	if log_id <= 0:
+		log_id = I["oak_log"]
+	if door <= 0:
+		door = I["oak_door"]
+	# Roads on the middle lines, following the ground.
+	for t in 16:
+		for w in [7, 8]:
+			for p in [Vector2i(t, w), Vector2i(w, t)]:
+				var hh := hts[(p.y + 1) * 18 + p.x + 1]
+				if hh <= SEA:
+					continue
+				_put_block(blocks, p.x, hh, p.y, I["gravel"])
+				for y in range(hh + 1, hh + 4):
+					_put_block(blocks, p.x, y, p.y, I["air"])
+	for plot in village_plots(v, cx, cz):
+		var q: int = plot[0]
+		var ox := 1 if (q & 1) == 0 else 10
+		var oz := 1 if (q & 2) == 0 else 10
+		var gh := hts[(oz + 3) * 18 + ox + 3]
+		_flatten(blocks, ox, oz, 6, 6, gh)
+		# The side facing the roads (doors and paths go there).
+		var face_x := (q & 1) == 0   # road is at +x of this quarter
+		match String(plot[1]):
+			"well":
+				_village_well(blocks, ox + 1, gh, oz + 1)
+			"farm":
+				_village_farm(blocks, ox, gh, oz, log_id, rng)
+			_:
+				_village_house(blocks, ox, gh, oz, q, String(plot[1]), planks, log_id, door, rng)
+		# Lamp post at the road corner.
+		var lx := 6 if (q & 1) == 0 else 9
+		var lz := 6 if (q & 2) == 0 else 9
+		if rng.randf() < 0.5 or plot[1] == "well":
+			for y in range(gh + 1, gh + 3):
+				_put_block(blocks, lx, y, lz, I["oak_fence"])
+			_put_block(blocks, lx, gh + 3, lz, I["glowstone_lamp"])
+
+
+func _flatten(blocks: PackedInt32Array, ox: int, oz: int, w: int, d: int, gh: int) -> void:
+	for z in range(oz, oz + d):
+		for x in range(ox, ox + w):
+			for y in range(gh - 4, gh):
+				var i := x | (z << 4) | (y << 8)
+				if y > 0 and (blocks[i] == I["air"] or blocks[i] == I["water"]):
+					blocks[i] = I["dirt"]
+			_put_block(blocks, x, gh, z, I["grass"])
+			for y in range(gh + 1, gh + 9):
+				_put_block(blocks, x, y, z, I["air"])
+
+
+func _village_well(blocks: PackedInt32Array, ox: int, gh: int, oz: int) -> void:
+	for z in range(oz, oz + 4):
+		for x in range(ox, ox + 4):
+			var edge := x == ox or x == ox + 3 or z == oz or z == oz + 3
+			_put_block(blocks, x, gh, z, I["cobblestone"] if edge else I["water"])
+			_put_block(blocks, x, gh - 1, z, I["cobblestone"] if edge else I["water"])
+			_put_block(blocks, x, gh - 2, z, I["cobblestone"])
+			if edge:
+				_put_block(blocks, x, gh + 1, z, I["cobblestone"])
+	for c in [Vector2i(ox, oz), Vector2i(ox + 3, oz), Vector2i(ox, oz + 3), Vector2i(ox + 3, oz + 3)]:
+		for y in range(gh + 2, gh + 4):
+			_put_block(blocks, c.x, y, c.y, I["oak_fence"])
+	for z in range(oz, oz + 4):
+		for x in range(ox, ox + 4):
+			_put_block(blocks, x, gh + 4, z, I["oak_slab"])
+
+
+func _village_farm(blocks: PackedInt32Array, ox: int, gh: int, oz: int, log_id: int, rng: RandomNumberGenerator) -> void:
+	var crops := [I["sungrain_3"], I["sungrain_2"], I["sweetroot_2"]]
+	var crop: int = crops[rng.randi_range(0, crops.size() - 1)]
+	for z in range(oz, oz + 6):
+		for x in range(ox, ox + 6):
+			var edge := x == ox or x == ox + 5 or z == oz or z == oz + 5
+			if edge:
+				_put_block(blocks, x, gh, z, log_id)
+			elif z == oz + 3 and x > ox and x < ox + 5:
+				_put_block(blocks, x, gh, z, I["water"])
+			else:
+				_put_block(blocks, x, gh, z, I["tilled_soil"])
+				_put_block(blocks, x, gh + 1, z, crop if rng.randf() < 0.85 else I["sungrain_2"])
+
+
+func _village_house(blocks: PackedInt32Array, ox: int, gh: int, oz: int, q: int, kind: String, planks: int, log_id: int, door: int, rng: RandomNumberGenerator) -> void:
+	var w := 6
+	var d := 6
+	var height := 4
+	for z in range(oz, oz + d):
+		for x in range(ox, ox + w):
+			var ex := x == ox or x == ox + w - 1
+			var ez := z == oz or z == oz + d - 1
+			_put_block(blocks, x, gh, z, I["cobblestone"])
+			for y in range(gh + 1, gh + height):
+				var id: int = I["air"]
+				if ex and ez:
+					id = log_id
+				elif ex or ez:
+					id = planks
+					if y == gh + 2 and ((ex and (z == oz + 2 or z == oz + 3)) or (ez and (x == ox + 2 or x == ox + 3))):
+						id = I["glass"]
+				_put_block(blocks, x, y, z, id)
+			_put_block(blocks, x, gh + height, z, planks if not (ex or ez) else log_id)
+			_put_block(blocks, x, gh + height + 1, z, I["oak_slab"] if (ex or ez) else planks)
+	# Door on the wall facing the nearest road (state: facing | upper bit).
+	var dx: int
+	var dz: int
+	var st: int
+	if (q & 1) == 0:
+		dx = ox + w - 1
+		dz = oz + 2
+		st = 3
+	else:
+		dx = ox
+		dz = oz + 3
+		st = 1
+	_put_block(blocks, dx, gh + 1, dz, door | (st << 16))
+	_put_block(blocks, dx, gh + 2, dz, door | ((st | 8) << 16))
+	# Inside: a bed, a torch and the trade's work block.
+	_put_block(blocks, ox + 1 if (q & 1) == 1 else ox + 4, gh + 3, oz + 1, I["torch"])
+	_put_block(blocks, ox + 2, gh + 1, oz + 4, I["bed"])
+	match kind:
+		"smithy":
+			_put_block(blocks, ox + 1, gh + 1, oz + 1, I["furnace"])
+			_put_block(blocks, ox + 3, gh + 1, oz + 1, I["anvil"])
+		"scholar":
+			_put_block(blocks, ox + 1, gh + 1, oz + 1, I["brewing_stand"])
+			_put_block(blocks, ox + 3, gh + 1, oz + 1, I["glowstone_lamp"])

@@ -44,7 +44,7 @@ func _run_all() -> void:
 		"test_backups", "test_settings_and_keys",
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
-		"test_station_screens",
+		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -1560,7 +1560,7 @@ func test_recipes() -> void:
 	var missing: Array = []
 	for k in ItemRegistry.order:
 		var it := ItemRegistry.get_item(k)
-		if ((it.is_tool() and it.bucket == "") or it.is_armor()) and not k.begins_with("abyssite_"):
+		if ((it.is_tool() and it.bucket == "") or it.is_armor()) and not k.begins_with("abyssite_") and k != "hollow_crown":
 			if not outputs.has(k):
 				missing.append(k)
 	check(missing.is_empty(), "every tool and armour piece is craftable (Abyssite: anvil upgrade) %s" % str(missing))
@@ -3122,4 +3122,224 @@ func test_station_screens() -> void:
 	p.drink_potion()
 	check(p.vitals.has_effect("strength"), "strength active")
 	scr.queue_free()
+	_free_arena(a)
+
+
+func test_new_monsters() -> void:
+	for k in ["slagbrute", "cinderwisp", "frostling", "gloomstalker", "wayfolk", "hollow_king"]:
+		check(MobRegistry.get_def(k) != null, "%s exists" % k)
+	check(MobRegistry.get_def("slagbrute").fire_immune and MobRegistry.get_def("cinderwisp").projectile == "ember", "Emberdeep creatures: fire immune, fire bolts")
+	var a := _mob_arena(9081)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	# Earlier tests can leave living things behind; bolts would hit them.
+	for n in root.get_tree().get_nodes_in_group("living"):
+		if n != p:
+			n.remove_from_group("living")
+	# Spawn pools per dimension.
+	var ember := {}
+	var hollow := {}
+	var cold := {}
+	for i in 60:
+		ember[sp.pick_def("ember").key] = true
+		hollow[sp.pick_def("hollow").key] = true
+		cold[sp.pick_def("cold_night").key] = true
+	check(ember.keys().all(func(k): return k in ["slagbrute", "cinderwisp"]) and ember.size() == 2, "Emberdeep spawns Slagbrutes and Cinderwisps %s" % str(ember.keys()))
+	check(hollow.keys() == ["gloomstalker"] and cold.keys() == ["frostling"], "Hollow Reach: Gloomstalkers; cold nights: Frostlings")
+	sp.dimension = "emberdeep"
+	var got := {}
+	for i in 400:
+		for m in sp.try_spawn():
+			got[m.def.key] = true
+	check(not got.is_empty() and got.keys().all(func(k): return k in ["slagbrute", "cinderwisp"]), "spawner in Emberdeep makes only Emberdeep creatures %s" % str(got.keys()))
+	for m in sp.mobs():
+		m.free()
+	sp.dimension = "overworld"
+	# Fire immunity.
+	var brute := sp.spawn("slagbrute", Vector3(4.5, sy + 1.0, 4.5))
+	check(not brute.vitals.damage(4, "lava") and brute.vitals.damage(4, "player"), "Slagbrute: lava can't hurt it, weapons can")
+	# Fire bolt: sets the player burning.
+	var wisp := sp.spawn("cinderwisp", Vector3(8.5, sy + 1.0, 2.5))
+	var bolt := wisp.shoot_at(p.body.position + Vector3(0, 1.0, 0))
+	check(bolt.kind == "ember" and bolt.is_bolt(), "Cinderwisp shoots an ember bolt")
+	var h0 := p.vitals.health
+	for i in 120:
+		if not is_instance_valid(bolt) or bolt.is_queued_for_deletion():
+			break
+		bolt.step(1.0 / 60.0)
+	check(p.vitals.health < h0 and p.vitals.burning > 0.0, "the bolt hits and sets the player burning")
+	# Frost shard: slows.
+	p.vitals.invuln = 0.0
+	p.vitals.burning = 0.0
+	var fr := sp.spawn("frostling", Vector3(8.5, sy + 1.0, 14.5))
+	var shard := fr.shoot_at(p.body.position + Vector3(0, 1.0, 0))
+	for i in 120:
+		if not is_instance_valid(shard) or shard.is_queued_for_deletion():
+			break
+		shard.step(1.0 / 60.0)
+	check(p.vitals.has_effect("slowness"), "a Frostling shard slows the player")
+	var x0 := p.body.position.x
+	p.yaw = -PI / 2
+	for i in 60:
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1)})
+	var slow_d := p.body.position.x - x0
+	p.vitals.effects.clear()
+	x0 = p.body.position.x
+	for i in 60:
+		p.simulate(1.0 / 60.0, {"move": Vector2(0, 1)})
+	var fast_d := p.body.position.x - x0
+	check(slow_d > 0.3 and slow_d < fast_d * 0.75, "slowed walking (%.2f m vs %.2f m)" % [slow_d, fast_d])
+	check(Vitals.death_message("ember").contains("Cinderwisp"), "death message")
+	_free_arena(a)
+
+
+func test_villages() -> void:
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var v := g.village_in_cell(-1, 0)
+	check(not v.is_empty() and v["center"] == Vector2i(-5, 1), "seed 4242 has a village at chunk (-5, 1)")
+	check(not g.village_for_chunk(-4, 2).is_empty() and g.village_for_chunk(-7, 1).is_empty(), "the village covers 3x3 chunks")
+	check(g.villages_near(-72, 24, 10.0).size() == 1 and g.villages_near(400, 400, 10.0).is_empty(), "villages near a point")
+	var count := {}
+	var states := 0
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var res: Array = g.generate_column(-5 + dx, 1 + dz)
+			var blocks: PackedInt32Array = res[0]
+			for raw in blocks:
+				if raw <= 0:
+					continue
+				var key := BlockRegistry.get_def(raw & 0xFFFF).key
+				count[key] = int(count.get(key, 0)) + 1
+				if key == "oak_door" and (raw >> 16) != 0:
+					states += 1
+	check(int(count.get("gravel", 0)) > 150, "roads (%d gravel)" % int(count.get("gravel", 0)))
+	check(int(count.get("oak_door", 0)) >= 4 and states > 0, "houses have doors (%d door blocks)" % int(count.get("oak_door", 0)))
+	check(int(count.get("bed", 0)) >= 2 and int(count.get("glass", 0)) >= 8 and int(count.get("tilled_soil", 0)) > 10, "beds, windows and farms")
+	check(int(count.get("glowstone_lamp", 0)) >= 1 and int(count.get("oak_slab", 0)) > 20, "lamps and roofs")
+	# In a world: villagers arrive once the village is loaded.
+	var w := VoxelWorld.new()
+	w.setup(4242, TerrainGenerator.WorldType.DEFAULT, null, 4, 2)
+	root.add_child(w)
+	w.focus_position = Vector3(-72, 80, 24)
+	_pump(w, 90000)
+	var drops := Node3D.new()
+	root.add_child(drops)
+	var p := Player.new()
+	p.setup(w, drops, "survival")
+	root.add_child(p)
+	var sy := w.surface_y(-72, 24)
+	p.spawn_at(Vector3(-72.5, sy + 1.0, 30.5))
+	var sp := MobSpawner.new()
+	root.add_child(sp)
+	sp.setup(w, p, drops, null)
+	sp.enabled = false
+	var folk := sp.populate_villages()
+	check(folk.size() >= 4, "villagers appear (%d)" % folk.size())
+	var profs := {}
+	for m in folk:
+		profs[m.profession] = true
+	check(profs.size() == 3, "farmer, smith and scholar")
+	check(sp.populate_villages().is_empty() and sp.populated.size() == 1, "only once per village")
+	var d := MobSpawner.mob_data(folk[0])
+	check(d.has("pr") and d.has("hm"), "profession and home are saved")
+	# They wander home.
+	var m0: Mob = folk[0]
+	m0.body.position = m0.home + Vector3(30, 0, 0)
+	var wt := m0.pick_wander_target()
+	check(wt != Vector3.INF and Vector2(wt.x - m0.home.x, wt.z - m0.home.z).length() < 10.0, "a villager far from home heads back")
+	w.wait_all_tasks()
+	for n in [sp, p, drops, w]:
+		n.get_parent().remove_child(n)
+		n.free()
+
+
+func test_trading() -> void:
+	var inv := Inventory.new()
+	inv.add_item("sungrain", 45)
+	var t: Array = Trading.trades(0)[0]
+	check(Trading.can_trade(inv, t) and Trading.trade(inv, t) == 0, "farmer buys 20 sungrain")
+	check(inv.count_of("emerald") == 1 and inv.count_of("sungrain") == 25, "for an emerald")
+	check(Trading.trade(inv, Trading.trades(1)[4]) == -1, "can't buy a diamond with one emerald")
+	for prof in Trading.PROFESSIONS:
+		for tt in prof["trades"]:
+			check(ItemRegistry.exists(tt[0]) and ItemRegistry.exists(tt[2]), "trade items exist: %s" % Trading.describe(tt))
+	# Through the screen, with a villager.
+	var a := _mob_arena(9091)
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var sy: int = a[0].surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	p.yaw = 0.0
+	p.pitch = -0.2
+	var folk := sp.spawn("wayfolk", Vector3(8.5, sy + 1.0, 6.0))
+	folk.set_profession(1)
+	folk.yaw = 0.0
+	var opened := []
+	p.trade_opened.connect(func(m): opened.append(m))
+	p.inventory.set_slot(0, ItemStack.new("coal", 40))
+	p.inventory.selected = 0
+	p._update_interaction(0.0, {})
+	check(p.mob_in_sight() == folk, "looking at the villager")
+	check(p.use_special(ItemRegistry.get_item("coal")) and opened == [folk], "right-click opens trading")
+	var scr := InventoryScreen.new()
+	root.add_child(scr)
+	scr.setup(p)
+	scr.open_trade(folk)
+	check(scr.visible and scr.station == InventoryScreen.Station.TRADE and scr._station_title.text == "Wayfolk Smith", "smith's trade screen")
+	check(scr._offer_list.get_child_count() == 5, "five trades listed")
+	check(scr.do_trade(0) and scr.do_trade(0) and not scr.do_trade(0), "16 coal for an emerald, twice; then not enough")
+	check(p.inventory.count_of("emerald") == 2 and p.inventory.count_of("coal") == 8, "two emeralds")
+	check(scr.do_trade(4) and p.inventory.count_of("diamond") == 1, "2 emeralds buy a diamond")
+	folk.body.position += Vector3(20, 0, 0)
+	scr._process(0.1)
+	check(not scr.visible, "screen closes when the villager walks away")
+	scr.queue_free()
+	_free_arena(a)
+
+
+func test_boss() -> void:
+	Recipes.init()
+	check(Recipes.find(_grid(["gloom_shard", "obsidian", "gloom_shard", "obsidian", "glowstone_lamp", "obsidian", "gloom_shard", "obsidian", "gloom_shard"]), 3).output == "umbral_beacon", "umbral beacon recipe")
+	var a := _mob_arena(9101)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	p.inventory.set_slot(0, ItemStack.new("umbral_beacon", 1))
+	p.inventory.selected = 0
+	var summoned := []
+	p.boss_summoned.connect(func(pos): summoned.append(pos))
+	check(not p.use_beacon() and summoned.is_empty() and p.inventory.count_of("umbral_beacon") == 1, "the beacon does nothing outside the Hollow Reach")
+	var king := sp.spawn("hollow_king", Vector3(8.5, sy + 1.0, 5.5))
+	check(king.def.boss and king.vitals.max_health == 400 and is_equal_approx(king.model.scale.x, 2.4), "the Hollow King: 400 health, towering")
+	var h0 := p.vitals.health
+	check(king.slam() == 1 and p.vitals.health == h0 - 9 and p.body.velocity.length() > 5.0, "slam hurts and throws back the player (9 damage)")
+	var bolt := king.shoot_at(p.eye_position())
+	check(bolt.kind == "shadow", "shadow bolts")
+	bolt.queue_free()
+	king.target = p
+	king._has_los = true
+	king.vitals.health = 199
+	var n_before := sp.mobs().size()
+	king._boss_ai(0.1)
+	check(king._boss_phase2 and sp.mobs().size() == n_before + 2, "below half health it calls two Gloomstalkers")
+	check(not king.vitals.damage(5, "lava"), "fire and lava don't hurt it")
+	var flags := king.net_flags()
+	check(absi(((flags >> 24) & 127) - 63) <= 1, "its health goes to joiners for the bar")
+	# Death: the crown and treasure drop.
+	king.vitals.invuln = 0.0
+	king.vitals.damage(1000, "player")
+	var keys := {}
+	for d in a[3].get_children():
+		if d is DroppedItem:
+			keys[d.stack.key] = true
+	check(keys.has("hollow_crown") and keys.has("abyssite_scrap") and keys.has("emerald"), "drops the Hollow Crown, abyssite scrap and emeralds")
+	# The crown gives Night Sight while worn.
+	p.inventory.set_armor(0, ItemStack.new("hollow_crown", 1))
+	p._process(0.016)
+	check(p.crowned and p.vitals.has_effect("night_sight"), "Hollow Crown: Night Sight while worn")
 	_free_arena(a)

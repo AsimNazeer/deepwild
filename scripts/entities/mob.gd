@@ -43,6 +43,14 @@ var _lay_t := 0.0
 var _heart_t := 0.0
 var _tempt_t := 0.0
 var _tempter: Node3D = null
+## Villagers: 0 farmer, 1 smith, 2 scholar (see Trading).
+var profession := 0
+## Villagers: the middle of their village; they wander back to it.
+var home := Vector3.INF
+## Boss: attack pattern timers.
+var _boss_t := 0.0
+var _boss_phase2 := false
+var _summon_t := 0.0
 static var _next_net_id := 1
 
 var _wander_target := Vector3.INF
@@ -71,6 +79,7 @@ static func create(p_def: MobRegistry.MobDef, p_world: VoxelWorld, p_drops: Node
 	m.vitals.max_health = p_def.max_health
 	m.vitals.health = p_def.max_health
 	m.vitals.regenerates = false
+	m.vitals.fire_immune = p_def.fire_immune
 	m.name = "%s_%d" % [p_def.key, m.get_instance_id()]
 	m.net_id = _next_net_id
 	_next_net_id += 1
@@ -93,6 +102,14 @@ func _ready() -> void:
 	vitals.died.connect(_on_died)
 	_lay_t = _rng.randf_range(300.0, 600.0)
 	_apply_size()
+	if def.trader:
+		set_profession(profession)
+
+
+func set_profession(p: int) -> void:
+	profession = clampi(p, 0, Trading.PROFESSIONS.size() - 1)
+	if model != null:
+		model.tint_role("trim", Trading.PROFESSIONS[profession]["color"])
 
 
 func is_baby() -> bool:
@@ -101,7 +118,7 @@ func is_baby() -> bool:
 
 func _apply_size() -> void:
 	if model != null:
-		var sc := BABY_SCALE if is_baby() else 1.0
+		var sc := (BABY_SCALE if is_baby() else 1.0) * def.model_scale
 		model.scale = Vector3(sc, sc, sc)
 
 
@@ -124,6 +141,9 @@ func net_flags() -> int:
 		f |= 1 << 20
 	if love > 0.0:
 		f |= 1 << 21
+	f |= (profession & 3) << 22
+	if def.boss:
+		f |= (clampi(int(float(vitals.health) / vitals.max_health * 127.0), 0, 127)) << 24
 	return f
 
 
@@ -192,6 +212,9 @@ func update(dt: float) -> void:
 		"fuse":
 			wish = _fuse_ai(dt)
 			speed = def.chase_speed
+		"boss":
+			wish = _boss_ai(dt)
+			speed = def.chase_speed * (1.35 if _boss_phase2 else 1.0)
 		_:
 			wish = _melee(dt)
 			if target != null:
@@ -261,11 +284,7 @@ func _wander(dt: float) -> Vector3:
 	_wander_timer -= dt
 	if _wander_timer <= 0.0:
 		_wander_timer = _rng.randf_range(3.0, 8.0)
-		if _rng.randf() < 0.35:
-			_wander_target = Vector3.INF
-		else:
-			var a := _rng.randf() * TAU
-			_wander_target = body.position + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(3.0, 9.0)
+		_wander_target = pick_wander_target()
 	if _wander_target == Vector3.INF:
 		return Vector3.ZERO
 	var d := _wander_target - body.position
@@ -278,6 +297,17 @@ func _wander(dt: float) -> Vector3:
 		_wander_target = Vector3.INF
 		return Vector3.ZERO
 	return dir
+
+
+## Where to stroll next (INF = stand still a while). Villagers far from
+## their village head back to it.
+func pick_wander_target() -> Vector3:
+	if home != Vector3.INF and Vector2(body.position.x - home.x, body.position.z - home.z).length() > 14.0:
+		return home + Vector3(_rng.randf_range(-6, 6), 0, _rng.randf_range(-6, 6))
+	if _rng.randf() < 0.35:
+		return Vector3.INF
+	var a := _rng.randf() * TAU
+	return body.position + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(3.0, 9.0)
 
 
 func _melee(_dt: float) -> Vector3:
@@ -323,18 +353,83 @@ func _ranged(dt: float) -> Vector3:
 	return move
 
 
-## Fires an arrow that accounts for gravity drop over the distance.
+## Fires an arrow (or bolt) that accounts for gravity drop over the distance.
 func shoot_at(aim: Vector3) -> Arrow:
 	var from := eye_position() + Vector3(0, -0.15, 0)
-	var speed := 24.0
+	var speed := 24.0 if def.projectile == "arrow" else 15.0
 	var d := aim - from
 	var flat := Vector2(d.x, d.z).length()
 	var t := flat / speed
-	aim.y += 0.5 * Arrow.GRAVITY * t * t
+	aim.y += 0.5 * Arrow.gravity_of(def.projectile) * t * t
 	var dir := (aim - from).normalized()
 	var spread := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.02
 	var parent: Node = get_parent() if get_parent() != null else self
-	return Arrow.fire(parent, world, from + dir * 0.6, (dir + spread).normalized() * speed, def.damage, self)
+	return Arrow.fire(parent, world, from + dir * 0.6 * def.model_scale, (dir + spread).normalized() * speed, def.damage, self, def.projectile)
+
+
+## The Hollow King: walks at you and slams (hurts everyone close), hurls
+## shadow bolts from range and, below half health, calls Gloomstalkers and
+## grows faster.
+func _boss_ai(dt: float) -> Vector3:
+	_boss_t -= dt
+	_summon_t -= dt
+	if not _boss_phase2 and vitals.health <= vitals.max_health / 2:
+		_boss_phase2 = true
+		_summon_t = 0.0
+		Sfx.play("thunder", body.position, 2.0, 0.6)
+	if target == null:
+		return Vector3.ZERO
+	if _boss_phase2 and _summon_t <= 0.0:
+		_summon_t = 25.0
+		summon_minions(2)
+	var to := _to_target()
+	var dist := Vector2(to.x, to.z).length()
+	yaw = lerp_angle(yaw, atan2(-to.x, -to.z), clampf(dt * 4.0, 0.0, 1.0))
+	if dist < def.attack_range and _attack_timer <= 0.0:
+		_attack_timer = def.attack_cooldown
+		_attack_anim = 1.0
+		slam()
+		return Vector3.ZERO
+	if dist > 6.0 and _boss_t <= 0.0 and _has_los:
+		_boss_t = 1.4 if _boss_phase2 else 2.4
+		_attack_anim = 1.0
+		shoot_at(target.eye_position())
+		if _boss_phase2:
+			var side := Vector3(to.z, 0, -to.x).normalized() * 2.5
+			shoot_at(target.eye_position() + side)
+			shoot_at(target.eye_position() - side)
+	return _flat(to) if dist > def.attack_range * 0.7 else Vector3.ZERO
+
+
+## Boss ground slam: damages and throws back everything living within 4.5 m.
+func slam() -> int:
+	var hit := 0
+	Sfx.play("explosion", body.position, -6.0, 0.7)
+	if drops_root != null:
+		Fx.block_break(drops_root, world, Vector3i(body.position.floor()) + Vector3i(0, -1, 0), world.get_block(floori(body.position.x), floori(body.position.y) - 1, floori(body.position.z)))
+	for n in get_tree().get_nodes_in_group("living"):
+		if n == self or n.vitals.dead or (n is Mob and n.def.key == "gloomstalker"):
+			continue
+		var d: Vector3 = n.body.position - body.position
+		if d.length() < 4.5:
+			if n.vitals.damage(def.damage, "boss", body.position):
+				hit += 1
+				d.y = 0.0
+				n.body.velocity += d.normalized() * 9.0 + Vector3(0, 6.0, 0)
+	return hit
+
+
+func summon_minions(n: int) -> Array:
+	var out := []
+	var sp := get_parent()
+	if sp == null or not sp.has_method("spawn"):
+		return out
+	for i in n:
+		var a := _rng.randf() * TAU
+		var p := body.position + Vector3(cos(a) * 3.5, 0.5, sin(a) * 3.5)
+		out.append(sp.spawn("gloomstalker", p))
+	Sfx.play("rift", body.position, 0.0, 0.6)
+	return out
 
 
 func _fuse_ai(dt: float) -> Vector3:
@@ -573,7 +668,7 @@ func _on_damaged(_amount: int, _cause: String, from: Vector3) -> void:
 	hurt_seq = (hurt_seq + 1) & 3
 	model.flash()
 	Sfx.play("mob_hurt", body.position + Vector3(0, def.height * 0.6, 0), 0.0, mob_pitch())
-	if from != Vector3.INF:
+	if from != Vector3.INF and not def.boss:
 		var away := body.position - from
 		away.y = 0.0
 		if away.length_squared() > 0.0001:

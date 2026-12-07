@@ -52,6 +52,8 @@ const MATERIALS := [
 	["sungrain", "Sungrain", "grain", "e0c050"],
 	["abyssite_scrap", "Abyssite Scrap", "scrap", "4a3a5a"],
 	["abyssite_ingot", "Abyssite Ingot", "ingot", "5a4a78"],
+	["gloom_shard", "Gloom Shard", "gem", "7a4ac8"],
+	["umbral_beacon", "Umbral Beacon", "beacon", "c070ff"],
 ]
 
 ## Food: key, name, hunger points (20 = full bar), icon shape, colour.
@@ -153,6 +155,20 @@ static func register_all() -> void:
 	st.icon_shape = "striker"
 	st.icon_color = Color("d8d8dc")
 	ItemRegistry.register(st)
+	# The Hollow King's crown: a helmet that gives Night Sight while worn.
+	var crown := ItemDef.new()
+	crown.key = "hollow_crown"
+	crown.display_name = "Hollow Crown"
+	crown.kind = ItemDef.Kind.ARMOR
+	crown.max_stack = 1
+	crown.armor_slot = 0
+	crown.armor_points = 4
+	crown.armor_toughness = 0.05
+	crown.durability = 1200
+	crown.icon_shape = "crown"
+	crown.icon_color = Color("c8a040")
+	ItemRegistry.register(crown)
+	ItemRegistry.get_item("umbral_beacon").max_stack = 1
 	# Bottles and potions.
 	for b in [["glass_bottle", "Glass Bottle", Color(0, 0, 0, 0)], ["water_bottle", "Water Bottle", Color("3a6ad8")]]:
 		var bt := ItemDef.new()

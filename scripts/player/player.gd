@@ -19,6 +19,10 @@ signal station_opened(kind: String, pos: Vector3i)
 signal notice(text: String)
 ## The player lay down in a bed (the game decides whether night is skipped).
 signal bed_used(pos: Vector3i)
+## Right-click on a villager: the HUD opens the trade screen.
+signal trade_opened(trader: Node3D)
+## Umbral Beacon used in the Hollow Reach: the game summons the boss here.
+signal boss_summoned(pos: Vector3)
 
 const EYE_HEIGHT := 1.62
 const SNEAK_EYE_HEIGHT := 1.32
@@ -108,6 +112,8 @@ var _selection: MeshInstance3D
 var _sel_mat: ShaderMaterial
 ## Changes after each enchanting, so the table offers new choices.
 var enchant_seed := 1
+## Wearing the Hollow Crown: Night Sight for as long as it is worn.
+var crowned := false
 
 
 func setup(p_world: VoxelWorld, p_drops_root: Node3D, mode: String) -> void:
@@ -133,6 +139,7 @@ func _on_inventory_changed() -> void:
 		ward += Enchanting.level(a, "warding")
 		feather += Enchanting.level(a, "featherfall")
 	vitals.warding = minf(0.64, ward * 0.04)
+	crowned = inventory.armor[0] != null and inventory.armor[0].key == "hollow_crown"
 	vitals.featherfall = minf(0.6, feather * 0.15)
 
 
@@ -242,6 +249,8 @@ func _process(dt: float) -> void:
 	if look != Vector2.ZERO:
 		yaw -= look.x * STICK_LOOK_SPEED * dt
 		pitch = clampf(pitch + look.y * STICK_LOOK_SPEED * dt * (-1.0 if invert_y else 1.0), -1.55, 1.55)
+	if crowned:
+		vitals.effects["night_sight"] = maxf(float(vitals.effects.get("night_sight", 0.0)), 6.0)
 	if dead or sleeping:
 		_update_camera(dt, {})
 		return
@@ -313,6 +322,8 @@ func simulate(dt: float, inp: Dictionary) -> void:
 		speed = SPRINT_SPEED
 	if vitals.has_effect("swiftness"):
 		speed *= 1.2
+	if vitals.has_effect("slowness"):
+		speed *= 0.55
 	# Hunger: resting costs least, walking more, running most.
 	var moving := wish.length_squared() > 0.01
 	vitals.activity = 3.0 if sprinting else (1.4 if moving else 1.0)
@@ -567,6 +578,11 @@ func use_special(held: ItemDef) -> bool:
 			_cast_line()
 		return true
 	var m := mob_in_sight()
+	if held.key == "umbral_beacon":
+		return use_beacon()
+	if m != null and m.def.trader and not m.vitals.dead:
+		trade_opened.emit(m)
+		return true
 	if m != null and m.has_method("feed") and m.feed(held.key):
 		if not is_creative():
 			inventory.remove_from_slot(inventory.selected, 1)
@@ -592,6 +608,25 @@ func use_special(held: ItemDef) -> bool:
 				inventory.remove_from_slot(inventory.selected, 1)
 			return true
 	return false
+
+
+## Umbral Beacon: only answers in the Hollow Reach, once at a time.
+func use_beacon() -> bool:
+	if _current_dim() != "hollow_reach":
+		notice.emit("The beacon stays dark. It only answers in the Hollow Reach")
+		return false
+	for n in get_tree().get_nodes_in_group("mobs"):
+		if "def" in n and n.def != null and n.def.boss and not n.vitals.dead:
+			notice.emit("The Hollow King is already here")
+			return false
+	var f := look_direction()
+	f.y = 0.0
+	f = f.normalized() if f.length_squared() > 0.001 else Vector3.FORWARD
+	if not is_creative():
+		inventory.remove_from_slot(inventory.selected, 1)
+	notice.emit("The Hollow King rises!")
+	boss_summoned.emit(body.position + f * 9.0)
+	return true
 
 
 ## Drinks the potion in hand; the empty bottle stays in hand.

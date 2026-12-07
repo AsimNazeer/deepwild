@@ -17,7 +17,7 @@ signal disconnected(reason: String)
 signal chat(from: String, text: String)
 signal players_changed
 
-const PROTOCOL := 3
+const PROTOCOL := 4
 const DEFAULT_PORT := 24680
 const MAX_CLIENTS := 8
 const STATE_INTERVAL := 0.05

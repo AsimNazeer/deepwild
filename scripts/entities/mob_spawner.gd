@@ -28,6 +28,10 @@ var _timer := 0.0
 var _rng := RandomNumberGenerator.new()
 ## Stored creatures waiting for their column to load: Vector2i -> [data].
 var stash: Dictionary = {}
+## Villages that already got their villagers ("x,z" of the village cell).
+var populated: Dictionary = {}
+var _village_t := 0.0
+var _vgen: OverworldGen
 
 
 func setup(p_world: VoxelWorld, p_player: Player, p_drops: Node3D, p_game: Node) -> void:
@@ -66,7 +70,7 @@ func mobs() -> Array:
 func count(hostile: bool) -> int:
 	var n := 0
 	for m in mobs():
-		if not m.vitals.dead and m.def.hostile == hostile:
+		if not m.vitals.dead and m.def.hostile == hostile and not m.def.trader and not m.def.boss:
 			n += 1
 	return n
 
@@ -99,6 +103,10 @@ func _process(dt: float) -> void:
 	_despawn()
 	if not enabled or players().is_empty():
 		return
+	_village_t -= dt
+	if _village_t <= 0.0:
+		_village_t = 2.0
+		populate_villages()
 	for i in 3:
 		try_spawn()
 
@@ -108,11 +116,11 @@ func _despawn() -> void:
 	for m in mobs():
 		var bp: Vector3 = m.body.position
 		if not world.is_loaded_at(floori(bp.x), floori(bp.z)):
-			if not m.def.hostile and not m.vitals.dead:
+			if (not m.def.hostile or m.def.boss) and not m.vitals.dead:
 				_stash(mob_data(m))
 			m.queue_free()
 			continue
-		if not m.def.hostile:
+		if not m.def.hostile or m.def.boss:
 			continue
 		if peaceful:
 			m.queue_free()
@@ -136,7 +144,7 @@ func try_spawn() -> Array:
 	var z := floori(pp.z + sin(a) * r)
 	if list.size() > 1 and _nearest_dist(Vector3(x, pp.y, z), list) < SPAWN_MIN * 0.75:
 		return []  # too close to someone else
-	if not world.is_meshed_at(x, z) or dimension == "hollow_reach":
+	if not world.is_meshed_at(x, z):
 		return []
 	var sy := world.surface_y(x, z)
 	if sy < 0:
@@ -145,7 +153,16 @@ func try_spawn() -> Array:
 	var rule := ""
 	var y := -1
 	var roll := _rng.randf()
-	if not peaceful and count(true) < HOSTILE_CAP:
+	if not peaceful and count(true) < HOSTILE_CAP and (dimension == "emberdeep" or dimension == "hollow_reach"):
+		# Their own creatures, day and night, on open ground or in caves.
+		var r2 := "ember" if dimension == "emberdeep" else "hollow"
+		if _surface_ok(x, sy, z) and roll < 0.5:
+			y = sy + 1
+		else:
+			y = _find_cave_spot(x, z, sy)
+		if y >= 0:
+			rule = r2
+	elif not peaceful and count(true) < HOSTILE_CAP:
 		if dimension == "overworld" or dimension == "skylands":
 			pass
 		else:
@@ -153,6 +170,9 @@ func try_spawn() -> Array:
 		if night and roll < 0.6 and _surface_ok(x, sy, z):
 			rule = "surface_night"
 			y = sy + 1
+			# Cold lands: often a Frostling instead.
+			if dimension == "overworld" and _biome_category(x, z) == "cold" and _rng.randf() < 0.5:
+				rule = "cold_night"
 		elif roll >= 0.6 or not night:
 			y = _find_cave_spot(x, z, sy)
 			if y >= 0:
@@ -188,6 +208,10 @@ static func mob_data(m: Mob) -> Dictionary:
 		d["b"] = m.baby_left
 	if m.breed_cd > 0.0:
 		d["c"] = m.breed_cd
+	if m.def.trader:
+		d["pr"] = m.profession
+		if m.home != Vector3.INF:
+			d["hm"] = [m.home.x, m.home.y, m.home.z]
 	return d
 
 
@@ -208,6 +232,11 @@ func _restore(d: Dictionary) -> Mob:
 	m.yaw = float(d.get("y", 0.0))
 	m.baby_left = float(d.get("b", 0.0))
 	m.breed_cd = float(d.get("c", 0.0))
+	if m.def.trader:
+		m.set_profession(int(d.get("pr", 0)))
+		var hm: Array = d.get("hm", [])
+		if hm.size() == 3:
+			m.home = Vector3(float(hm[0]), float(hm[1]), float(hm[2]))
 	m._apply_size()
 	return m
 
@@ -270,6 +299,58 @@ func spawn(key: String, pos: Vector3) -> Mob:
 	m.is_night = is_night()
 	add_child(m)
 	return m
+
+
+## Gives each village near a player its villagers, once (they are then
+## saved like animals).
+func populate_villages() -> Array:
+	var out := []
+	if dimension != "overworld" or world == null:
+		return out
+	if _vgen == null:
+		var g = WorldGen.make(world.world_seed, world.world_type, world.gen_version, "overworld", world.gen_settings)
+		if not (g is OverworldGen):
+			return out
+		_vgen = g
+	for p in players():
+		var pp: Vector3 = p.body.position
+		for v in _vgen.villages_near(floori(pp.x), floori(pp.z), 56.0):
+			var cell: Vector2i = v["cell"]
+			var key := "%d,%d" % [cell.x, cell.y]
+			if populated.has(key):
+				continue
+			var c: Vector2i = v["center"]
+			var ready := true
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					if not world.is_meshed_at((c.x + dx) * 16 + 8, (c.y + dz) * 16 + 8):
+						ready = false
+			if not ready:
+				continue
+			populated[key] = true
+			var n := 0
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					if (dx + dz) % 2 != 0 and n < 6 or (dx == 0 and dz == 0):
+						var wx := (c.x + dx) * 16 + 7
+						var wz := (c.y + dz) * 16 + 4 + (n % 3) * 4
+						var sy := world.surface_y(wx, wz)
+						if sy < 0:
+							continue
+						var m := spawn("wayfolk", Vector3(wx + 0.5, sy + 1.01, wz + 0.5))
+						m.set_profession(n % Trading.PROFESSIONS.size())
+						m.home = Vector3(c.x * 16 + 8, sy + 1, c.y * 16 + 8)
+						out.append(m)
+						n += 1
+	return out
+
+
+func _biome_category(x: int, z: int) -> String:
+	var col = world.get_column(Vector2i(x >> 4, z >> 4))
+	if col == null or col.biomes.size() < 256:
+		return ""
+	var b := BiomeRegistry.get_biome(col.biomes[(z & 15) * 16 + (x & 15)])
+	return b.category if b != null else ""
 
 
 func _surface_ok(x: int, sy: int, z: int) -> bool:

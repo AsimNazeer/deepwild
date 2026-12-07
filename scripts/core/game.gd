@@ -95,6 +95,8 @@ func _ready() -> void:
 	mobs.dimension = dimension
 	player.vitals.hunger_paused = mobs.peaceful
 	mobs.from_data(level.get("mobs", {}).get(dimension, []))
+	for k in level.get("villages", []):
+		mobs.populated[String(k)] = true
 
 	furnaces = FurnaceManager.new()
 	furnaces.name = "Furnaces"
@@ -131,6 +133,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.bind(player, world, self)
 	player.bed_used.connect(_on_bed_used)
+	player.boss_summoned.connect(summon_boss)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if net.is_active():
 		_multiplayer_limits()
@@ -515,6 +518,28 @@ func sleep_refusal() -> String:
 	return ""
 
 
+## Umbral Beacon: the Hollow King rises near `pos` (on the host; a joiner's
+## beacon is not used up and asks them to let the host summon it).
+func summon_boss(pos: Vector3) -> Mob:
+	if GameState.net.is_client():
+		player.notice.emit("Only the host can summon the Hollow King")
+		player.inventory.add_item("umbral_beacon", 1)
+		return null
+	var x := floori(pos.x)
+	var z := floori(pos.z)
+	var y := floori(pos.y)
+	# Stand it on the ground near the spot.
+	for dy in range(4, -8, -1):
+		if world.is_solid(x, y + dy - 1, z) and not world.is_solid(x, y + dy, z) and not world.is_solid(x, y + dy + 1, z):
+			y += dy
+			break
+	var m := mobs.spawn("hollow_king", Vector3(x + 0.5, y + 0.01, z + 0.5))
+	m.provoked = true
+	Sfx.play("rift", m.body.position, 4.0, 0.5)
+	Sfx.play("thunder", m.body.position, 0.0, 0.7)
+	return m
+
+
 func _on_bed_used(_pos: Vector3i) -> void:
 	var why := sleep_refusal()
 	if why != "":
@@ -671,6 +696,7 @@ func save_game() -> bool:
 		var md: Dictionary = level.get("mobs", {})
 		md[dimension] = mobs.to_data()
 		level["mobs"] = md
+		level["villages"] = mobs.populated.keys()
 	if farming != null:
 		var crd: Dictionary = level.get("crops", {})
 		crd[dimension] = farming.to_data()

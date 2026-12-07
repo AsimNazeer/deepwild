@@ -32,6 +32,7 @@ const POTIONS := {
 const EFFECT_NAMES := {
 	"regeneration": "Regeneration", "swiftness": "Swiftness", "strength": "Strength",
 	"fire_guard": "Fire Guard", "night_sight": "Night Sight", "water_breath": "Water Breathing",
+	"slowness": "Slowness",
 }
 
 

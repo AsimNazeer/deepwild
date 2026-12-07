@@ -197,6 +197,28 @@ static func draw(img: Image, shape: String, c: Color, c2: Color) -> bool:
 				img.set_pixel(x, 5, Color("8a6a44"))
 				img.set_pixel(x, 6, Color("8a6a44"))
 			_outline_pass(img, Color(0.25, 0.3, 0.4))
+		"crown":
+			for y in range(14, 24):
+				for x in range(5, 27):
+					img.set_pixel(x, y, hi if y < 16 else c)
+			for k in 4:
+				var cx := 7 + k * 6
+				for y in range(6, 14):
+					var w := (y - 6) / 3
+					for x in range(cx - w, cx + w + 1):
+						_put(img, x, y, c)
+				_put(img, cx, 5, Color("e070ff"))
+			for k in 3:
+				_put(img, 10 + k * 6, 19, Color("e070ff"))
+				_put(img, 11 + k * 6, 19, Color("e070ff"))
+			_outline_pass(img, dark)
+		"beacon":
+			_disc(img, Vector2(16, 14), 8.0, c, dark)
+			_disc(img, Vector2(13, 11), 2.5, hi, hi)
+			for y in range(22, 28):
+				for x in range(8, 25):
+					img.set_pixel(x, y, Color("1c1628") if y > 23 else Color("3a3050"))
+			_outline_pass(img, Color(0.1, 0.05, 0.15))
 		"scrap":
 			_blob(img, Vector2(16, 17), 9.0, c, c.lightened(0.25), 5)
 			for i in 6:

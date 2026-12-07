@@ -686,7 +686,183 @@ func _run_phase9() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 10 (monsters, villages, trading, the Hollow King): -- --dw-demo=<dir> --dw-phase10
+func _run_phase10() -> void:
+	WorldStorage.delete_world("P10_World")
+	var folder := WorldStorage.create_world("P10 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 10)")
+	var g := _game()
+	var p: Player = g.player
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	g.weather.set_state(Weather.CLEAR, 9999.0)
+	g.weather.rain = 0.0
+	# --- The village of seed 4242 around chunk (-5, 1).
+	p.frozen = true
+	p.spawn_at(Vector3(-72.5, 120.0, 46.5))
+	var t := 0.0
+	while t < 60.0 and not g.world.is_meshed_at(-72, 24):
+		await _wait(0.5)
+		t += 0.5
+	await _wait(3.0)
+	var w: VoxelWorld = g.world
+	var sy := w.surface_y(-72, 40)
+	p.spawn_at(Vector3(-72.5, sy + 9.0, 46.5))
+	p.yaw = 0.0
+	p.pitch = -0.42
+	var folk: Array = g.mobs.populate_villages()
+	if folk.is_empty():
+		for m in g.mobs.mobs():
+			if m.def.trader:
+				folk.append(m)
+	_check(folk.size() >= 4, "villagers live in the village (%d)" % folk.size())
+	await _wait(2.0)
+	await _shot("p10_village")
+	var gravel := 0
+	var doors := 0
+	for z in range(-24, 72):
+		for x in range(-120, -24):
+			var yy := w.surface_y(x, z)
+			var k := BlockRegistry.get_def(w.get_block(x, yy, z)).key
+			if k == "gravel":
+				gravel += 1
+			for dy in range(-9, 3):
+				if BlockRegistry.get_def(w.get_block(x, yy + dy, z)).key.ends_with("_door"):
+					doors += 1
+	_check(gravel > 150 and doors > 4, "roads and houses in the real world (%d road blocks, %d door blocks)" % [gravel, doors])
+	# --- Trading with a smith.
+	var smith: Mob = null
+	for m in folk:
+		if m.profession == 1:
+			smith = m
+	var inv := p.inventory
+	inv.clear()
+	inv.add_item("coal", 40)
+	inv.add_item("sungrain", 30)
+	inv.add_item("abyssite_sword", 1)
+	p.spawn_at(smith.body.position + Vector3(0, 0, 2.5))
+	p.yaw = 0.0
+	p.pitch = -0.1
+	smith.yaw = PI
+	await _wait(0.5)
+	g.hud._on_trade_opened(smith)
+	await _wait(0.4)
+	var scr: InventoryScreen = g.hud.inventory_screen
+	_check(scr.visible and scr.station == InventoryScreen.Station.TRADE, "trade screen opens")
+	_check(scr.do_trade(0) and scr.do_trade(0), "sold 32 coal")
+	_check(scr.do_trade(4) and inv.count_of("diamond") == 1, "bought a diamond with 2 emeralds")
+	await _wait(0.3)
+	await _shot("p10_trading")
+	scr.close()
+	# --- New monsters, side by side (creative: they ignore us for the photo).
+	p.set_game_mode("creative")
+	# A stone stage up in the air so nothing hides them.
+	var row := smith.body.position + Vector3(0, 0, 10)
+	var stage_y := w.surface_y(floori(row.x), floori(row.z)) + 14
+	for xx in range(-8, 9):
+		for zz in range(-9, 3):
+			w.set_block(floori(row.x) + xx, stage_y, floori(row.z) + zz, BlockRegistry.id_of("stone_bricks"))
+			for yy2 in range(1, 5):
+				w.set_block(floori(row.x) + xx, stage_y + yy2, floori(row.z) + zz, 0)
+	await _wait(1.5)
+	var ry := stage_y + 1.01
+	var shown := []
+	var keys := ["slagbrute", "cinderwisp", "frostling", "gloomstalker"]
+	for i in keys.size():
+		var m: Mob = g.mobs.spawn(keys[i], Vector3(row.x - 4.5 + i * 3.0, ry, row.z))
+		m.yaw = 0.0
+		shown.append(m)
+	p.spawn_at(Vector3(row.x, ry, row.z - 7.0))
+	p.yaw = PI
+	p.pitch = -0.12
+	await _wait(1.0)
+	await _shot("p10_monsters")
+	for m in shown:
+		m.queue_free()
+	p.set_game_mode("survival")
+	# --- The Hollow Reach and its king.
+	g.travel_to("hollow_reach")
+	_check(await _wait_ready(300.0), "arrived in the Hollow Reach")
+	w = g.world
+	g.mobs.enabled = false
+	for m in g.mobs.mobs():
+		m.queue_free()
+	await _wait(1.0)
+	p.frozen = true
+	inv.add_item("umbral_beacon", 1)
+	for i in Inventory.HOTBAR_SIZE:
+		var st := inv.get_slot(i)
+		if st != null and st.key == "umbral_beacon":
+			inv.selected = i
+	p.yaw = 0.0
+	p.pitch = 0.0
+	_check(p.use_beacon(), "the Umbral Beacon answers in the Hollow Reach")
+	await _wait(0.5)
+	var king: Mob = null
+	for m in g.mobs.mobs():
+		if m.def.boss:
+			king = m
+	_check(king != null, "the Hollow King rises")
+	if king == null:
+		_log("RESULT: FAIL (%d failures)" % _fail)
+		get_tree().quit(1)
+		return
+	king.target = null
+	king.provoked = true
+	p.vitals.vulnerable = false
+	await _wait(1.5)
+	p.yaw = atan2(-(king.body.position.x - p.body.position.x), -(king.body.position.z - p.body.position.z))
+	p.pitch = 0.25
+	await _wait(1.0)
+	await _shot("p10_boss")
+	_check(g.hud._boss_box.visible, "boss health bar on screen")
+	# Fight: it comes at us; hit it with the Abyssite sword until it falls.
+	p.frozen = false
+	for i in Inventory.HOTBAR_SIZE:
+		var st2 := inv.get_slot(i)
+		if st2 != null and st2.key == "abyssite_sword":
+			inv.selected = i
+	var hits := 0
+	var phase2_seen := false
+	var minions := 0
+	t = 0.0
+	while t < 120.0 and not king.vitals.dead:
+		await _wait(0.25)
+		t += 0.25
+		if king.body.position.distance_to(p.body.position) < 6.0 and king.vitals.invuln <= 0.0:
+			king.vitals.invuln = 0.0
+			p.attack_mob(king)
+			hits += 1
+		elif king.body.position.distance_to(p.body.position) >= 6.0 and int(t * 4) % 8 == 0:
+			king.vitals.damage(12, "player", p.body.position)
+		if king._boss_phase2 and not phase2_seen:
+			phase2_seen = true
+			await _wait(0.5)
+			for m in g.mobs.mobs():
+				if m.def.key == "gloomstalker":
+					minions += 1
+			await _shot("p10_boss_phase2")
+	_check(phase2_seen and minions >= 2, "at half health it calls Gloomstalkers (%d)" % minions)
+	_check(king.vitals.dead, "the Hollow King falls (%d sword hits, %.0f s)" % [hits, t])
+	await _wait(1.5)
+	var crown_drop := false
+	for d in g.drops.get_children():
+		if d is DroppedItem and d.stack.key == "hollow_crown":
+			crown_drop = true
+	_check(crown_drop or inv.count_of("hollow_crown") > 0, "the Hollow Crown drops")
+	await _shot("p10_victory")
+	p.vitals.vulnerable = true
+	_check(g.save_game(), "world saves")
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 func _run() -> void:
+	if "--dw-phase10" in OS.get_cmdline_user_args():
+		await _run_phase10()
+		return
 	if "--dw-phase9" in OS.get_cmdline_user_args():
 		await _run_phase9()
 		return

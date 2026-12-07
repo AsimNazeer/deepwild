@@ -56,6 +56,7 @@ func bind(p: Player, w: VoxelWorld, g: Node) -> void:
 	player.respawned.connect(_on_player_respawned)
 	player.notice.connect(toast)
 	player.station_opened.connect(_on_station_opened)
+	player.trade_opened.connect(_on_trade_opened)
 	_refresh_hotbar()
 	_refresh_mode()
 	var net: NetSession = GameState.net
@@ -637,6 +638,7 @@ func _process(dt: float) -> void:
 		_help.modulate.a = clampf(_help_timer / 3.0, 0.0, 1.0)
 	status.visible = not player.is_creative()
 	_update_effects()
+	_update_boss_bar()
 	var hr := _hotbar.get_rect()
 	status.position = Vector2(hr.position.x + 4.0, hr.position.y - 44.0)
 	_travel_label.visible = player.is_creative()
@@ -696,3 +698,50 @@ func _update_effects() -> void:
 		var t := int(ceil(float(player.vitals.effects[e])))
 		lines.append("%s  %d:%02d" % [Brewing.EFFECT_NAMES.get(e, e), t / 60, t % 60])
 	_effects_label.text = "\n".join(lines)
+
+
+func _on_trade_opened(t: Node3D) -> void:
+	if is_overlay_open() or game.spawn_pending:
+		return
+	_open_overlay(inventory_screen)
+	inventory_screen.open_trade(t)
+
+
+var _boss_box: VBoxContainer
+var _boss_name: Label
+var _boss_bar: ProgressBar
+
+
+## The Hollow King's health bar across the top while it is near.
+func _update_boss_bar() -> void:
+	if _boss_box == null:
+		_boss_box = VBoxContainer.new()
+		_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_boss_name = UiStyle.label("The Hollow King", 18)
+		_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_boss_name.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		_boss_name.add_theme_constant_override("outline_size", 4)
+		_boss_box.add_child(_boss_name)
+		_boss_bar = ProgressBar.new()
+		_boss_bar.show_percentage = false
+		_boss_bar.custom_minimum_size = Vector2(480, 14)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(0.75, 0.3, 1.0)
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color(0.1, 0.06, 0.14, 0.85)
+		_boss_bar.add_theme_stylebox_override("fill", fill)
+		_boss_bar.add_theme_stylebox_override("background", bg)
+		_boss_box.add_child(_boss_bar)
+		add_child(_boss_box)
+	var boss: Node3D = null
+	for root_name in ["mobs", "puppets"]:
+		for n in get_tree().get_nodes_in_group(root_name):
+			if "def" in n and n.def != null and n.def.boss and not n.vitals.dead \
+					and n.body.position.distance_to(player.body.position) < 64.0:
+				boss = n
+	_boss_box.visible = boss != null
+	if boss != null:
+		var vp := _boss_box.get_viewport_rect().size
+		_boss_box.position = Vector2((vp.x - 480.0) / 2.0, 44)
+		_boss_bar.max_value = boss.vitals.max_health
+		_boss_bar.value = boss.vitals.health

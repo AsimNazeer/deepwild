@@ -2,6 +2,9 @@ class_name Arrow
 extends Node3D
 ## Projectile with gravity. Hits living things (except its shooter) or
 ## sticks into blocks and disappears after a while.
+## Kinds: "arrow" (bone arrow), "ember" (Cinderwisp fire bolt: sets the
+## target burning), "frost" (Frostling ice shard: slows), "shadow" (boss
+## bolt). Bolts fly straight (little gravity) and burst on blocks.
 
 const GRAVITY := 20.0
 const LIFETIME_STUCK := 8.0
@@ -14,12 +17,14 @@ var shooter: Node = null
 var stuck := false
 ## Joiner's copy of a host arrow: flies and sticks, hurts nobody.
 var visual := false
+var kind := "arrow"
 var _age := 0.0
 var _stuck_t := 0.0
 
 
-static func fire(parent: Node, p_world: VoxelWorld, from: Vector3, vel: Vector3, dmg: int, p_shooter: Node) -> Arrow:
+static func fire(parent: Node, p_world: VoxelWorld, from: Vector3, vel: Vector3, dmg: int, p_shooter: Node, p_kind: String = "arrow") -> Arrow:
 	var a := Arrow.new()
+	a.kind = p_kind
 	a.world = p_world
 	a.velocity = vel
 	a.damage = dmg
@@ -27,15 +32,51 @@ static func fire(parent: Node, p_world: VoxelWorld, from: Vector3, vel: Vector3,
 	parent.add_child(a)
 	a.global_position = from
 	a._orient()
-	Sfx.play("bow", from, -3.0, randf_range(0.9, 1.1))
+	Sfx.play("bow" if p_kind == "arrow" else "cast", from, -3.0, randf_range(0.9, 1.1) * (1.0 if p_kind == "arrow" else 0.6))
 	var net := NetSession.active()
 	if net != null and net.is_host():
-		net.sync.arrow_fired(from, vel)
+		net.sync.arrow_fired(from, vel, p_kind)
 	return a
+
+
+## Gravity for this kind (bolts barely drop).
+static func gravity_of(p_kind: String) -> float:
+	return GRAVITY if p_kind == "arrow" else 2.0
+
+
+func is_bolt() -> bool:
+	return kind != "arrow"
+
+
+const BOLT_COLORS := {"ember": Color(1.0, 0.55, 0.15), "frost": Color(0.6, 0.85, 1.0), "shadow": Color(0.6, 0.3, 1.0)}
 
 
 func _ready() -> void:
 	add_to_group("projectiles")
+	if is_bolt():
+		var orb := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.16 if kind != "frost" else 0.1
+		sm.height = sm.radius * 2.0 if kind != "frost" else 0.5
+		sm.radial_segments = 8
+		sm.rings = 4
+		orb.mesh = sm
+		if kind == "frost":
+			orb.rotation.x = PI / 2
+		var om := StandardMaterial3D.new()
+		var c: Color = BOLT_COLORS.get(kind, Color.WHITE)
+		om.albedo_color = c
+		om.emission_enabled = true
+		om.emission = c
+		om.emission_energy_multiplier = 2.5
+		orb.material_override = om
+		add_child(orb)
+		var gl := OmniLight3D.new()
+		gl.light_color = c
+		gl.light_energy = 1.2
+		gl.omni_range = 4.0
+		add_child(gl)
+		return
 	var shaft := MeshInstance3D.new()
 	var b := BoxMesh.new()
 	b.size = Vector3(0.05, 0.05, 0.7)
@@ -84,7 +125,7 @@ func step(dt: float) -> void:
 	if _age > MAX_AGE:
 		queue_free()
 		return
-	velocity.y -= GRAVITY * dt
+	velocity.y -= gravity_of(kind) * dt
 	var from := global_position
 	var to := from + velocity * dt
 	# Living things first.
@@ -94,7 +135,9 @@ func step(dt: float) -> void:
 		var mn: Vector3 = n.body.aabb_min()
 		var mx: Vector3 = n.body.aabb_max()
 		if _segment_hits_box(from, to, mn - Vector3.ONE * 0.1, mx + Vector3.ONE * 0.1):
-			n.vitals.damage(damage, "arrow", from - velocity.normalized())
+			# Bolts pass their kind as the cause: Vitals adds burning or
+			# slowness (also on joiners, whose damage arrives with the cause).
+			n.vitals.damage(damage, kind, from - velocity.normalized())
 			queue_free()
 			return
 	# Then blocks.
@@ -102,6 +145,9 @@ func step(dt: float) -> void:
 	if dist > 0.0:
 		var hit := VoxelRaycast.cast(world, from, to - from, dist)
 		if hit != null and BlockRegistry.solid_tbl[hit.id] == 1:
+			if is_bolt():
+				queue_free()  # bolts burst on blocks
+				return
 			global_position = from + (to - from).normalized() * maxf(hit.distance - 0.05, 0.0)
 			stuck = true
 			Sfx.play("arrow_hit", global_position, -4.0)

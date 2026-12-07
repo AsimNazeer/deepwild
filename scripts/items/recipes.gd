@@ -111,6 +111,7 @@ static func init() -> void:
 	shaped("enchanting_table", 1, [" L ", "DOD", "OOO"], {"L": "lapis", "D": "diamond", "O": "obsidian"})
 	shaped("brewing_stand", 1, [" Q ", "CCC"], {"Q": "ember_quartz", "C": "#cobble"})
 	shaped("glass_bottle", 3, ["G G", " G "], {"G": "glass"})
+	shaped("umbral_beacon", 1, ["SOS", "OLO", "SOS"], {"S": "gloom_shard", "O": "obsidian", "L": "glowstone_lamp"})
 	shapeless_recipe("abyssite_ingot", 1, ["abyssite_scrap", "abyssite_scrap", "abyssite_scrap", "abyssite_scrap",
 			"gold_ingot", "gold_ingot", "gold_ingot", "gold_ingot"])
 	shaped("ember_lantern", 1, [" Q ", "QGQ", " Q "], {"Q": "ember_quartz", "G": "glowdust"})
