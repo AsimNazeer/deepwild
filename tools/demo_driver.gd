@@ -646,6 +646,126 @@ func _run_phase16() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 20 (the sea): -- --dw-demo=<dir> --dw-phase20
+func _run_phase20() -> void:
+	WorldStorage.delete_world("P20_World")
+	var folder := WorldStorage.create_world("P20 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 20)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	g.mobs.enabled = false
+	# The ocean east of spawn (seed 4242, around x 48).
+	p.spawn_at(Vector3(56.5, 90.0, 0.5))
+	p.frozen = true
+	var t := 0.0
+	while t < 60.0 and not (w.is_meshed_at(56, 0) and w.is_idle()):
+		await _wait(0.5)
+		t += 0.5
+	await _wait(2.0)
+	var best := Vector3i(56, -1, 0)
+	var best_depth := 0
+	var plants := {"brinegrass": 0, "tidewrack": 0, "glowpolyp": 0}
+	for z in range(-24, 25):
+		for x in range(32, 81):
+			var sy := w.surface_y(x, z)
+			var depth := 0
+			while depth < 40 and BlockRegistry.is_watery(w.get_block(x, sy + 1 + depth, z)):
+				var k := BlockRegistry.get_def(w.get_block(x, sy + 1 + depth, z)).key
+				if plants.has(k):
+					plants[k] += 1
+				depth += 1
+			if depth > best_depth and w.get_block(x, sy + 1, z) == BlockRegistry.WATER:
+				best_depth = depth
+				best = Vector3i(x, sy, z)
+	_log("ocean spot %s depth %d, plants %s" % [str(best), best_depth, str(plants)])
+	_check(best_depth >= 5, "found open sea at least 5 deep (%d)" % best_depth)
+	_check(plants["brinegrass"] + plants["tidewrack"] > 10, "the sea floor has Brinegrass and Tidewrack (%s)" % str(plants))
+	# --- Dive: the view turns blue-green.
+	var floor_y := best.y
+	p.frozen = false
+	p.spawn_at(Vector3(best.x + 0.5, floor_y + 2.2, best.z + 0.5))
+	p.yaw = 0.0
+	p.pitch = -0.2
+	await _wait(1.5)
+	_check(g.underwater and p.body.in_water, "under water the game knows it (blue-green fog)")
+	await _shot("p20_underwater")
+	# --- Plant Brinegrass with the real Use key, then break it with Attack.
+	var cell := Vector3i(best.x, floor_y + 1, best.z - 2)
+	if w.get_block(cell.x, cell.y, cell.z) != BlockRegistry.WATER:
+		w.set_block(cell.x, cell.y, cell.z, BlockRegistry.WATER)
+	p.inventory.set_slot(0, ItemStack.new("brinegrass", 4))
+	p.inventory.selected = 0
+	_look_at_cell(p, Vector3i(cell.x, floor_y, cell.z), 0.98)
+	await _wait(0.3)
+	await _tap("use")
+	await _wait(0.4)
+	_check(w.get_block(cell.x, cell.y, cell.z) == BlockRegistry.id_of("brinegrass"), "Use plants Brinegrass on the sea floor")
+	p.inventory.selected = 5
+	_look_at_cell(p, cell, 0.3)
+	await _wait(0.3)
+	Input.action_press("attack")
+	t = 0.0
+	while t < 3.0 and w.get_block(cell.x, cell.y, cell.z) != BlockRegistry.WATER:
+		await _wait(0.1)
+		t += 0.1
+	Input.action_release("attack")
+	_check(w.get_block(cell.x, cell.y, cell.z) == BlockRegistry.WATER, "breaking it leaves water, not a hole")
+	# --- Sea life.
+	var c := Vector3(best.x + 0.5, floor_y + 2.5, best.z - 4.5)
+	var fish := []
+	for i in 5:
+		fish.append(g.mobs.spawn("silverfin", c + Vector3(randf_range(-1.5, 1.5), randf_range(-0.5, 0.5), randf_range(-1.5, 1.5))))
+	var bell: Mob = g.mobs.spawn("driftbell", c + Vector3(2.5, 0.5, 1.0))
+	await _wait(3.0)
+	var alive_in_water := 0
+	for f in fish:
+		if is_instance_valid(f) and not f.vitals.dead and f.body.in_water:
+			alive_in_water += 1
+	_check(alive_in_water == 5, "a school of Silverfin swims about in the water (%d of 5)" % alive_in_water)
+	p.spawn_at(Vector3(best.x + 0.5, floor_y + 1.6, best.z + 1.5))
+	p.yaw = 0.0
+	p.pitch = 0.05
+	await _wait(0.6)
+	await _shot("p20_sea_life")
+	# --- Tide Helm: air lasts longer, the view clears.
+	p.inventory.set_armor(0, ItemStack.new("tide_helm", 1))
+	p._on_inventory_changed()
+	await _wait(0.5)
+	_check(is_equal_approx(p.vitals.air_drain, 1.0 / 3.0) and p.underwater_sight() >= 40.0, "the Tide Helm slows air loss and clears the view")
+	await _shot("p20_tide_helm")
+	# --- Night: Glowpolyps and a Driftlamp light the sea floor.
+	g.time_of_day = 0.9
+	for i in 3:
+		var gc := Vector3i(best.x - 2 + i * 2, floor_y + 1, best.z - 6)
+		if w.get_block(gc.x, gc.y, gc.z) == BlockRegistry.WATER:
+			w.set_block(gc.x, gc.y, gc.z, BlockRegistry.id_of("glowpolyp"))
+	w.set_block(best.x + 3, floor_y, best.z - 7, BlockRegistry.id_of("driftlamp"))
+	await _wait(2.0)
+	await _shot("p20_night_glow")
+	g.time_of_day = 0.36
+	# --- A Murkfang hunts swimmers.
+	p.inventory.set_armor(0, null)
+	p._on_inventory_changed()
+	p.vitals.health = p.vitals.max_health
+	var m: Mob = g.mobs.spawn("murkfang", Vector3(best.x + 0.5, floor_y + 2.0, best.z - 5.5))
+	t = 0.0
+	while t < 12.0 and p.vitals.health >= p.vitals.max_health:
+		await _wait(0.25)
+		t += 0.25
+	_check(p.vitals.health < p.vitals.max_health, "a Murkfang swims over and bites (%d hp)" % p.vitals.health)
+	_look_at_mob(p, m)
+	await _wait(0.2)
+	await _shot("p20_murkfang")
+	g.save_game()
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 ## Phase 18 (Glowdust circuits): -- --dw-demo=<dir> --dw-phase18
 func _run_phase18() -> void:
 	WorldStorage.delete_world("P18_World")
@@ -1936,6 +2056,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase20" in OS.get_cmdline_user_args():
+		await _run_phase20()
 		return
 	if "--dw-phase18" in OS.get_cmdline_user_args():
 		await _run_phase18()

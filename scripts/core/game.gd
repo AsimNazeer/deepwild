@@ -9,6 +9,8 @@ var storage: WorldStorage
 var level: Dictionary
 var world: VoxelWorld
 var player: Player
+## The camera is under water this frame (blue-green fog).
+var underwater := false
 var hud: Hud
 var drops: Node3D
 var mobs: MobSpawner
@@ -489,6 +491,15 @@ func _update_daylight() -> void:
 	if world != null:
 		var rd := float(world.render_distance) * 16.0
 		world.set_fog(sky_mat.sky_horizon_color, rd * fog_near, rd * 1.0)
+		underwater = player != null and player.head_under_water()
+		if underwater:
+			var sea := Color(0.06, 0.25, 0.34) * lerpf(0.2, 1.0, day)
+			sea.a = 1.0
+			world.set_fog(sea, 0.5, player.underwater_sight())
+			sky_mat.sky_top_color = sea
+			sky_mat.sky_horizon_color = sea
+			sky_mat.ground_horizon_color = sea
+			sky_mat.ground_bottom_color = sea
 		# Emberdeep has no sky light at all, so its rock needs a floor.
 		var min_light := 0.0
 		var daylight := day

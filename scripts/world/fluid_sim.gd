@@ -82,7 +82,7 @@ static func step_for(id: int) -> int:
 static func can_replace(id: int) -> bool:
 	if id == 0:
 		return true
-	if BlockRegistry.render_tbl[id] == BlockDef.Render.LIQUID:
+	if BlockRegistry.render_tbl[id] == BlockDef.Render.LIQUID or BlockRegistry.wet_tbl[id] == 1:
 		return false
 	return BlockRegistry.render_tbl[id] == BlockDef.Render.CROSS or BlockRegistry.replace_tbl[id] == 1
 

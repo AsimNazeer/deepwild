@@ -114,6 +114,9 @@ var _sel_mat: ShaderMaterial
 var enchant_seed := 1
 ## Wearing the Hollow Crown: Night Sight for as long as it is worn.
 var crowned := false
+## Phase 20 sea gear being worn.
+var tide_helm := false
+var swimfins := false
 ## World editor (Phase 11): selection corners (MIN = not set), clipboard, undo.
 var sel_a := Vector3i.MIN
 var sel_b := Vector3i.MIN
@@ -163,6 +166,9 @@ func _on_inventory_changed() -> void:
 		feather += Enchanting.level(a, "featherfall")
 	vitals.warding = minf(0.64, ward * 0.04)
 	crowned = inventory.armor[0] != null and inventory.armor[0].key == "hollow_crown"
+	tide_helm = inventory.armor[0] != null and inventory.armor[0].key == "tide_helm"
+	swimfins = inventory.armor[3] != null and inventory.armor[3].key == "swimfins"
+	vitals.air_drain = 1.0 / 3.0 if tide_helm else 1.0
 	vitals.featherfall = minf(0.6, feather * 0.15)
 
 
@@ -326,7 +332,7 @@ func simulate(dt: float, inp: Dictionary) -> void:
 		_water_exit_timer = WATER_SCRAMBLE_TIME
 		sprinting = false
 		vitals.activity = 2.0 if wish.length_squared() > 0.01 else 1.0
-		var tv := wish * (SWIM_SPEED * 0.45 if body.in_lava else SWIM_SPEED)
+		var tv := wish * (SWIM_SPEED * 0.45 if body.in_lava else (SWIM_SPEED * 1.6 if swimfins else SWIM_SPEED))
 		v.x = lerpf(v.x, tv.x, clampf(dt * 6.0, 0.0, 1.0))
 		v.z = lerpf(v.z, tv.z, clampf(dt * 6.0, 0.0, 1.0))
 		if v.y > SWIM_UP_SPEED:
@@ -870,6 +876,14 @@ func break_block(p: Vector3i) -> bool:
 		var oy := p.y - 1 if (door_st & 8) != 0 else p.y + 1
 		if world.get_block(p.x, oy, p.z) == id:
 			world.set_block(p.x, oy, p.z, BlockRegistry.AIR)
+	# Tidewrack above the cut floats free (one item each).
+	var loose := 0
+	if def.key == "tidewrack":
+		while p.y + 1 + loose < VC.WORLD_HEIGHT and world.get_block(p.x, p.y + 1 + loose, p.z) == id:
+			world.set_block(p.x, p.y + 1 + loose, p.z, BlockRegistry.AIR)
+			loose += 1
+		if loose > 0 and not is_creative():
+			_spawn_drop(p, "tidewrack", loose)
 	blocks_broken += 1
 	Sfx.block("break", id, Vector3(p) + Vector3(0.5, 0.5, 0.5))
 	if drops_root != null:
@@ -930,6 +944,9 @@ func place_block_at_target() -> bool:
 	var def := BlockRegistry.get_def(it.block_id)
 	if def.solid and body.intersects_block(p):
 		return false
+	if def.wet and not can_place_sea_plant(p, it.block_id):
+		notice.emit(Lang.f("%s only grows in still water, on the sea floor", [def.display_name]))
+		return false
 	if not world.set_block(p.x, p.y, p.z, it.block_id):
 		return false
 	blocks_placed += 1
@@ -937,6 +954,18 @@ func place_block_at_target() -> bool:
 	if not is_creative():
 		inventory.remove_from_slot(inventory.selected, 1)
 	return true
+
+
+## Sea plants (Phase 20) go into still water, on solid ground (Tidewrack
+## also on Tidewrack).
+func can_place_sea_plant(p: Vector3i, id: int) -> bool:
+	var raw := world.get_raw(p.x, p.y, p.z)
+	if (raw & 0xFFFF) != BlockRegistry.WATER or not FluidSim.is_source(raw):
+		return false
+	var below := world.get_block(p.x, p.y - 1, p.z)
+	if below == id and BlockRegistry.get_def(id).key == "tidewrack":
+		return true
+	return below > 0 and BlockRegistry.solid_tbl[below] == 1
 
 
 ## Slabs, stairs, fences and doors: orientation from the look direction
@@ -1436,6 +1465,24 @@ func break_boat(b: Boat) -> void:
 
 
 ## Joined to a host and riding its boat or mount (a puppet here).
+## The camera is under water (Phase 20: the game turns the view blue-green).
+func head_under_water() -> bool:
+	if world == null:
+		return false
+	var c := camera.global_position if camera != null and camera.is_inside_tree() else body.position + Vector3(0, _eye, 0)
+	return BlockRegistry.is_watery(world.get_block(floori(c.x), floori(c.y), floori(c.z)))
+
+
+## How far you can see under water, in blocks.
+func underwater_sight() -> float:
+	var d := 14.0
+	if tide_helm:
+		d = 40.0
+	if vitals.has_effect("night_sight"):
+		d += 16.0
+	return d
+
+
 func _is_remote_ride() -> bool:
 	return riding != null and is_instance_valid(riding) and (riding is MobPuppet or (riding is Boat and riding.remote))
 

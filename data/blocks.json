@@ -1012,6 +1012,28 @@
    "pattern": "planks",
    "base": "#b08a55",
    "var": 0.06
+  },
+  "brinegrass": {
+   "pattern": "tuft",
+   "base": "#4f9a6a",
+   "var": 0.12
+  },
+  "tidewrack": {
+   "pattern": "kelp",
+   "base": "#5e8a2a",
+   "second": "#a89a3a",
+   "var": 0.08
+  },
+  "glowpolyp": {
+   "pattern": "flower",
+   "base": "#8af4e8",
+   "second": "#2a7a70"
+  },
+  "driftlamp": {
+   "pattern": "spots",
+   "base": "#b8a8f0",
+   "second": "#f4eeff",
+   "var": 0.06
   }
  },
  "blocks": [
@@ -2767,6 +2789,44 @@
    "sound": "wood",
    "drop": "none",
    "item": false
+  },
+  {
+   "key": "brinegrass",
+   "name": "Brinegrass",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "wet": true,
+   "sound": "grass"
+  },
+  {
+   "key": "tidewrack",
+   "name": "Tidewrack",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "wet": true,
+   "sound": "grass"
+  },
+  {
+   "key": "glowpolyp",
+   "name": "Glowpolyp",
+   "render": "cross",
+   "hardness": 0,
+   "solid": false,
+   "opaque": false,
+   "wet": true,
+   "light": 9,
+   "sound": "grass"
+  },
+  {
+   "key": "driftlamp",
+   "name": "Driftlamp",
+   "hardness": 0.3,
+   "light": 15,
+   "sound": "glass"
   }
  ]
 }

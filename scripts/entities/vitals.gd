@@ -38,6 +38,10 @@ const ARMOR_MAX_BLOCK := 0.8
 var max_health := 20
 var health := 20
 var air := MAX_AIR
+## Air used per second under water (a Tide Helm makes it 1/3).
+var air_drain := 1.0
+## Sea creatures: breathe in water, run out of air on land.
+var gills := false
 var dead := false
 var invuln := 0.0
 var burning := 0.0
@@ -179,8 +183,11 @@ func update(dt: float, body: VoxelBody, eye_height: float, flying: bool = false)
 				invuln = 0.0
 				damage(1, "fire")
 	# Drowning.
-	if body.eye_in_water(eye_height) and not has_effect("water_breath"):
-		air = maxf(0.0, air - dt)
+	var under := body.eye_in_water(eye_height)
+	if gills:
+		under = not body.in_water  # sea creatures choke on dry land
+	if under and not has_effect("water_breath"):
+		air = maxf(0.0, air - dt * air_drain)
 		if air <= 0.0:
 			_drown_timer -= dt
 			if _drown_timer <= 0.0:

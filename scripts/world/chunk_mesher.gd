@@ -198,6 +198,8 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 	var bufs: Array[Buf] = [Buf.new(), Buf.new(), Buf.new(), Buf.new()]
 	var render := BlockRegistry.render_tbl
 	var opaque := BlockRegistry.opaque_tbl
+	var wet := BlockRegistry.wet_tbl
+	var water := BlockRegistry.WATER
 	var cull_self := BlockRegistry.cull_self_tbl
 	var ftex := BlockRegistry.face_tex
 	var tint_tbl := BlockRegistry.tint_tbl
@@ -246,9 +248,10 @@ static func build(pd: PackedInt32Array, pl: PackedByteArray = PackedByteArray(),
 						var r := render[b]
 						var nb := pd[pi + nofs]
 						if r == BlockDef.Render.LIQUID:
-							var top := 1 if pd[pi + P2] != b else 0
+							var above := pd[pi + P2]
+							var top := 1 if (above != b and not (b == water and wet[above] == 1)) else 0
 							var lvl := pl[pi] & 7 if (has_pl and top == 1 and (pl[pi] & 8) == 0) else 0
-							var show := nb != b and opaque[nb] == 0
+							var show := nb != b and opaque[nb] == 0 and not (b == water and wet[nb] == 1)
 							if not show and nb == b and axis != 1 and top == 1 and has_pl:
 								# Step down to a thinner neighbouring flow: draw the side.
 								var q := pi + nofs

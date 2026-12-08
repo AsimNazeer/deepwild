@@ -77,10 +77,10 @@ func _make_part(p: Array, parent: Node3D) -> Node3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = 0.9
-	if role == "eye" or role == "bulb_eye":
+	if role == "eye" or role == "bulb_eye" or role == "glow":
 		mat.emission_enabled = true
 		mat.emission = color
-		mat.emission_energy_multiplier = 1.6
+		mat.emission_energy_multiplier = 1.6 if role != "glow" else 0.9
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	pivot.add_child(mi)
@@ -146,6 +146,14 @@ func animate(dt: float, speed: float, attack: float, fuse: float, look_pitch: fl
 			var side := 1.0 if i % 2 == 0 else -1.0
 			p.rotation.y = sin(_phase * 1.6 + i * 1.3) * 0.35 * (0.3 + amp)
 			p.rotation.z = side * (0.35 + sin(_phase * 1.6 + i) * 0.15)
+	# Sea creatures (Phase 20): tails sweep, tentacles trail and sway.
+	for p in _pivots.get("tail", []):
+		p.rotation.y = sin(_phase * 2.4) * (0.25 + amp * 0.5)
+	var ti := 0
+	for p in _pivots.get("tentacle", []):
+		p.rotation.x = sin(_phase * 0.9 + ti * 1.7) * 0.3
+		p.rotation.z = cos(_phase * 0.7 + ti * 1.3) * 0.25
+		ti += 1
 	if _head != null:
 		_head.rotation.x = clampf(look_pitch, -0.6, 0.6)
 	if _bulb != null:

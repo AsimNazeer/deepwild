@@ -95,6 +95,7 @@ static func create(p_def: MobRegistry.MobDef, p_world: VoxelWorld, p_drops: Node
 	m.vitals.health = p_def.max_health
 	m.vitals.regenerates = false
 	m.vitals.fire_immune = p_def.fire_immune
+	m.vitals.gills = p_def.aquatic
 	m.name = "%s_%d" % [p_def.key, m.get_instance_id()]
 	m.net_id = _next_net_id
 	_next_net_id += 1
@@ -246,6 +247,9 @@ func update(dt: float) -> void:
 	if vitals.dead:
 		return
 	_pick_target(dt)
+	if def.aquatic:
+		_sea_update(dt)
+		return
 	var wish := Vector3.ZERO
 	var speed := def.walk_speed
 	match def.behaviour:
@@ -753,13 +757,153 @@ func breed_with(mate: Mob) -> Mob:
 	return baby
 
 
+# ------------------------------------------------------------------ sea (Phase 20)
+
+## Nose up / down while swimming (radians).
+var swim_pitch := 0.0
+var _sting_timer := 0.0
+var _flop_timer := 0.0
+
+
+func _sea_update(dt: float) -> void:
+	_sting_timer = maxf(0.0, _sting_timer - dt)
+	var speed := def.walk_speed
+	var wish := Vector3.ZERO
+	if not body.in_water:
+		# Stranded: flop about and slide back towards water if it is close.
+		_flop_timer -= dt
+		var v := body.velocity
+		v.y = maxf(v.y - GRAVITY * dt, -50.0)
+		v.x *= 0.96
+		v.z *= 0.96
+		if body.on_ground and _flop_timer <= 0.0:
+			_flop_timer = _rng.randf_range(0.6, 1.2)
+			var a := _rng.randf() * TAU
+			v = Vector3(cos(a) * 2.0, 4.5, sin(a) * 2.0)
+		body.velocity = v
+		body.move(dt)
+		swim_pitch = lerpf(swim_pitch, 0.0, clampf(dt * 4.0, 0.0, 1.0))
+	else:
+		match def.behaviour:
+			"swim_hunter":
+				if target != null and is_instance_valid(target) and "body" in target and target.body.in_water:
+					var to: Vector3 = target.body.position + Vector3(0, 0.6, 0) - (body.position + Vector3(0, def.height * 0.5, 0))
+					var dist := to.length()
+					wish = to / maxf(dist, 0.001)
+					speed = def.chase_speed
+					if dist < def.attack_range + 0.4 and _attack_timer <= 0.0:
+						_attack_timer = def.attack_cooldown
+						_attack_anim = 1.0
+						if target.vitals.damage(def.damage, "mob", body.position):
+							Mob.note_attack(self, target)
+				else:
+					wish = _swim_wander(dt)
+			"drift":
+				wish = _swim_wander(dt)
+				_sting_touching()
+			_:
+				if _flee_timer > 0.0:
+					wish = (body.position - _flee_from).normalized()
+					speed = def.chase_speed
+				else:
+					wish = _swim_wander(dt)
+					var near := _nearest_player_within(3.0)
+					if near != null:
+						wish = (body.position - near.body.position).normalized()
+						speed = def.chase_speed * 0.6
+		_swim_move(dt, wish, speed)
+	position = body.position
+	rotation.y = yaw
+	model.rotation.x = swim_pitch
+	model.animate(dt, body.velocity.length(), _attack_anim, 0.0, 0.0, vitals.burning > 0.0)
+
+
+func _nearest_player_within(r: float) -> Node3D:
+	var best: Node3D = null
+	var bd := r
+	for p in get_tree().get_nodes_in_group("player"):
+		if not "body" in p or p.body == null or ("dead" in p and p.dead):
+			continue
+		var d: float = p.body.position.distance_to(body.position)
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
+
+## Driftbells sting whoever bumps into them (players and land creatures).
+func _sting_touching() -> void:
+	if _sting_timer > 0.0:
+		return
+	for n in get_tree().get_nodes_in_group("living"):
+		if n == self or not "body" in n or n.body == null or not "vitals" in n or n.vitals == null:
+			continue
+		if n is Mob and (n as Mob).def.aquatic:
+			continue
+		if n.has_method("is_creative") and n.is_creative():
+			continue
+		var c: Vector3 = body.position + Vector3(0, def.height * 0.5, 0)
+		var q: Vector3 = n.body.position + Vector3(0, 0.6, 0)
+		if Vector2(c.x - q.x, c.z - q.z).length() < def.half_width + 0.45 and absf(c.y - q.y) < 1.1:
+			_sting_timer = def.attack_cooldown
+			if n.vitals.damage(def.damage, "sting", body.position):
+				n.vitals.add_effect("slowness", 3.0)
+				Mob.note_attack(self, n)
+			return
+
+
+## A gentle wander that stays inside the water.
+func _swim_wander(dt: float) -> Vector3:
+	_wander_timer -= dt
+	if _wander_timer <= 0.0 or _wander_target == Vector3.INF:
+		_wander_timer = _rng.randf_range(2.0, 6.0)
+		_wander_target = Vector3.INF
+		for i in 4:
+			var a := _rng.randf() * TAU
+			var t := body.position + Vector3(cos(a), _rng.randf_range(-0.5, 0.5), sin(a)) * _rng.randf_range(2.0, 7.0)
+			if is_water_at(t) and is_water_at(t + Vector3(0, 0.6, 0)):
+				_wander_target = t
+				break
+	if _wander_target == Vector3.INF:
+		return Vector3.ZERO
+	var d := _wander_target - body.position
+	if d.length() < 0.6:
+		_wander_target = Vector3.INF
+		return Vector3.ZERO
+	return d.normalized()
+
+
+func is_water_at(p: Vector3) -> bool:
+	return BlockRegistry.is_watery(world.get_block(floori(p.x), floori(p.y), floori(p.z)))
+
+
+func _swim_move(dt: float, wish: Vector3, speed: float) -> void:
+	# Never swim up out of the water.
+	var head := body.position + Vector3(0, def.height + 0.15, 0)
+	if wish.y > 0.0 and not is_water_at(head):
+		wish.y = 0.0
+	if wish != Vector3.ZERO:
+		yaw = lerp_angle(yaw, atan2(-wish.x, -wish.z), clampf(dt * 5.0, 0.0, 1.0))
+		var hl := Vector2(wish.x, wish.z).length()
+		swim_pitch = lerpf(swim_pitch, clampf(atan2(wish.y, maxf(hl, 0.001)), -0.7, 0.7), clampf(dt * 4.0, 0.0, 1.0))
+	else:
+		swim_pitch = lerpf(swim_pitch, 0.0, clampf(dt * 2.0, 0.0, 1.0))
+	var tv := wish * speed
+	var v := body.velocity.lerp(tv, clampf(dt * 3.0, 0.0, 1.0))
+	if wish == Vector3.ZERO:
+		v.y = lerpf(v.y, 0.0, clampf(dt * 2.0, 0.0, 1.0))
+	body.velocity = v
+	body.move(dt)
+	_separate()
+
+
 # ------------------------------------------------------------------ damage
 
 ## Called by the player's melee attack and other sources.
 func hurt(amount: int, from: Vector3, cause: String = "player") -> bool:
 	if not vitals.damage(amount, cause, from):
 		return false
-	if def.behaviour == "passive":
+	if def.behaviour == "passive" or def.behaviour == "swim":
 		if not (def.pet and tamer != ""):
 			_flee_timer = 5.0
 			_flee_from = from

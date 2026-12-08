@@ -177,11 +177,11 @@ func _try_step_up(_axis: int) -> bool:
 func _update_water() -> void:
 	var p := position + Vector3(0, minf(0.4, height * 0.5), 0)
 	var id: int = world.get_block(floori(p.x), floori(p.y), floori(p.z))
-	in_water = id == BlockRegistry.WATER
+	in_water = BlockRegistry.is_watery(id)
 	var feet: int = world.get_block(floori(position.x), floori(position.y + 0.05), floori(position.z))
 	in_lava = id == BlockRegistry.LAVA or feet == BlockRegistry.LAVA
 
 
 func eye_in_water(eye_height: float) -> bool:
 	var p := position + Vector3(0, eye_height, 0)
-	return world.get_block(floori(p.x), floori(p.y), floori(p.z)) == BlockRegistry.WATER
+	return BlockRegistry.is_watery(world.get_block(floori(p.x), floori(p.y), floori(p.z)))

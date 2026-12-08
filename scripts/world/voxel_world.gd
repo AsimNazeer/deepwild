@@ -778,6 +778,8 @@ func set_raw(x: int, y: int, z: int, raw: int) -> bool:
 	var col := get_column(Vector2i(x >> 4, z >> 4))
 	if col == null:
 		return false
+	if raw == 0 and BlockRegistry.wet_tbl[col.get_raw_local(x & 15, y, z & 15) & 0xFFFF] == 1:
+		raw = BlockRegistry.WATER  # a sea plant leaves its water behind
 	var old_raw := col.set_raw_local(x & 15, y, z & 15, raw)
 	if old_raw == raw:
 		return false

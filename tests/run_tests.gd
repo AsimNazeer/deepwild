@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -4744,3 +4744,274 @@ func test_companions_shared() -> void:
 	holder.remove_from_group("player")
 	holder.free()
 	_free_arena(a)
+
+
+# ------------------------------------------------------------ Phase 20: the sea
+
+## A stone tank of still water: x 0..15, z 0..15, y 5..12 (floor y 4).
+func _sea_tank(w: VoxelWorld) -> void:
+	var stone := BlockRegistry.id_of("stone")
+	for z in range(-1, 17):
+		for x in range(-1, 17):
+			var edge := x < 0 or z < 0 or x > 15 or z > 15
+			for y in range(5, 13):
+				w.set_block(x, y, z, stone if edge else BlockRegistry.WATER)
+	w.set_block(-1, 4, -1, stone)
+
+
+func test_sea_items() -> void:
+	for k in ["brinegrass", "tidewrack", "glowpolyp"]:
+		var d := BlockRegistry.get_by_key(k)
+		check(d != null and d.wet and d.render == BlockDef.Render.CROSS and BlockRegistry.is_watery(d.id), "%s is a sea plant that counts as water" % k)
+	check(BlockRegistry.get_by_key("glowpolyp").light > 0, "Glowpolyps glow")
+	check(BlockRegistry.get_by_key("driftlamp").light == 15, "a Driftlamp gives full light")
+	check(not BlockRegistry.is_watery(BlockRegistry.id_of("tall_grass")), "land plants are not water")
+	check(not FluidSim.can_replace(BlockRegistry.id_of("brinegrass")), "flowing water does not wash sea plants away")
+	Recipes.init()
+	var outs := {}
+	for r in Recipes.recipes:
+		outs[r.output] = true
+	for k in ["tide_helm", "swimfins", "driftlamp"]:
+		check(outs.has(k), "%s can be crafted" % k)
+	check(Recipes.smelt_result("tidewrack") == "roasted_tidewrack" and ItemRegistry.get_item("roasted_tidewrack").food > 0, "Tidewrack roasts into food")
+	check(ItemRegistry.get_item("tide_helm").armor_slot == 0 and ItemRegistry.get_item("swimfins").armor_slot == 3, "Tide Helm is a helmet, Swimfins are boots")
+	for k in ["drift_gel", "murk_scale"]:
+		check(ItemRegistry.exists(k), "%s exists" % k)
+
+
+func test_sea_plants() -> void:
+	var a := _mob_arena(9200)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var drops: Node3D = a[3]
+	_sea_tank(w)
+	var grass := BlockRegistry.id_of("brinegrass")
+	var wrack := BlockRegistry.id_of("tidewrack")
+	# Placement rules.
+	check(p.can_place_sea_plant(Vector3i(3, 5, 3), grass), "Brinegrass goes into still water on the floor")
+	check(not p.can_place_sea_plant(Vector3i(3, 7, 3), grass), "but not floating in mid-water")
+	check(not p.can_place_sea_plant(Vector3i(20, 5, 20), grass), "and not on dry land (no free water)")
+	w.set_block(3, 5, 3, grass)
+	# Standing in it you are in water; it is drawn as part of the water.
+	p.body.position = Vector3(3.5, 5.0, 3.5)
+	p.body._update_water()
+	check(p.body.in_water and p.body.eye_in_water(0.1), "a body in Brinegrass is in water")
+	# Breaking it leaves water.
+	p.inventory.clear()
+	check(p.break_block(Vector3i(3, 5, 3)) and w.get_block(3, 5, 3) == BlockRegistry.WATER, "breaking Brinegrass leaves water behind")
+	# Tidewrack: a column; cutting it low frees the rest.
+	for y in range(5, 10):
+		w.set_block(6, y, 6, wrack)
+	check(p.can_place_sea_plant(Vector3i(6, 10, 6), wrack), "Tidewrack grows on Tidewrack")
+	var before := drops.get_child_count()
+	p.break_block(Vector3i(6, 6, 6))
+	var all_water := true
+	for y in range(6, 10):
+		if w.get_block(6, y, 6) != BlockRegistry.WATER:
+			all_water = false
+	var got := 0
+	for d in drops.get_children():
+		if d is DroppedItem and d.stack.key == "tidewrack":
+			got += d.stack.count
+	check(all_water and w.get_block(6, 5, 6) == wrack, "cutting Tidewrack low frees the pieces above (water again)")
+	check(got == 4 and drops.get_child_count() > before, "and drops every piece (%d)" % got)
+	# The mesher treats sea plants as water: no water faces against them.
+	w.set_block(9, 5, 9, grass)
+	var pd := PackedInt32Array()
+	pd.resize(18 * 18 * 18)
+	for y in range(2, 14):
+		for z in range(2, 14):
+			for x in range(2, 14):
+				pd[y * 324 + z * 18 + x] = BlockRegistry.WATER
+	var mid := 9 * 18 * 18 + 9 * 18 + 9
+	pd[mid] = grass
+	var with_plant: Array = ChunkMesher.build(pd)
+	pd[mid] = BlockRegistry.WATER
+	var plain: Array = ChunkMesher.build(pd)
+	check(_water_quads(plain) > 0 and _water_quads(with_plant) == _water_quads(plain), "no water walls drawn around a sea plant (%d vs %d)" % [_water_quads(with_plant), _water_quads(plain)])
+	_free_arena(a)
+
+
+func _water_quads(res: Array) -> int:
+	# res[2] is the water surface (see ChunkMesher.build).
+	if res.size() < 3 or res[2] == null:
+		return 0
+	var arrs = res[2]
+	if arrs is Array and arrs.size() > 0 and arrs[0] is PackedVector3Array:
+		return (arrs[0] as PackedVector3Array).size()
+	return 0
+
+
+func test_sea_gen() -> void:
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var want := {"ocean": Vector2i(1 << 30, 0), "deep_ocean": Vector2i(1 << 30, 0), "warm_ocean": Vector2i(1 << 30, 0), "coral_reef": Vector2i(1 << 30, 0)}
+	var found := 0
+	for r in range(0, 4000, 48):
+		for i in 16:
+			var ang := i * TAU / 16.0
+			var wx := int(cos(ang) * r)
+			var wz := int(sin(ang) * r)
+			var key := BiomeRegistry.get_biome(g.biome_at(wx, wz)).key
+			if want.has(key) and want[key].x == 1 << 30:
+				want[key] = Vector2i(wx, wz)
+				found += 1
+		if found == want.size():
+			break
+	var counts := {"brinegrass": 0, "tidewrack": 0, "glowpolyp": 0}
+	var floating := 0
+	var near_top := 0
+	for key in want:
+		var at: Vector2i = want[key]
+		if at.x == 1 << 30:
+			continue
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var cx := (at.x >> 4) + dx
+				var cz := (at.y >> 4) + dz
+				var b: PackedInt32Array = g.generate_column(cx, cz)[0]
+				for i in b.size():
+					var k := BlockRegistry.get_def(b[i] & 0xFFFF).key
+					if counts.has(k):
+						counts[k] += 1
+						var y := i >> 8
+						var below := BlockRegistry.get_def(b[i - 256] & 0xFFFF)
+						if not (below.solid or below.key == "tidewrack") and y > 1:
+							floating += 1
+						if y + 1 < VC.WORLD_HEIGHT and b[i + 256] != BlockRegistry.WATER and not BlockRegistry.is_watery(b[i + 256]):
+							near_top += 1
+	print("      sea biomes found: %s, plants %s" % [str(want), str(counts)])
+	check(found >= 3, "oceans, deep oceans and reefs found near spawn (%d kinds)" % found)
+	check(counts["brinegrass"] > 50, "Brinegrass meadows on the sea floor (%d)" % counts["brinegrass"])
+	check(counts["tidewrack"] > 30, "Tidewrack columns in open sea (%d)" % counts["tidewrack"])
+	check(counts["glowpolyp"] > 5 or want["coral_reef"].x == 1 << 30 and want["warm_ocean"].x == 1 << 30, "Glowpolyps on warm reefs (%d)" % counts["glowpolyp"])
+	check(near_top == 0, "sea plants stay under the surface (%d poke out)" % near_top)
+	check(floating < 10, "sea plants stand on the floor (%d floating, caves can undercut a few)" % floating)
+
+
+func test_sea_creatures() -> void:
+	MobRegistry.init()
+	for k in ["silverfin", "driftbell", "murkfang"]:
+		var d := MobRegistry.get_def(k)
+		check(d != null and d.aquatic, "%s lives in the sea" % k)
+	var a := _mob_arena(9201)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	_sea_tank(w)
+	# A fish swims about inside the water and never drowns.
+	var f: Mob = sp.spawn("silverfin", Vector3(8.5, 8.0, 8.5))
+	var lowest := 99.0
+	var highest := -99.0
+	var start := f.body.position
+	var far := 0.0
+	for i in 400:
+		f.update(0.05)
+		lowest = minf(lowest, f.body.position.y)
+		highest = maxf(highest, f.body.position.y)
+		far = maxf(far, f.body.position.distance_to(start))
+	check(not f.vitals.dead and f.vitals.air >= Vitals.MAX_AIR - 0.01, "a Silverfin breathes water (air %.1f)" % f.vitals.air)
+	check(far > 1.0, "and swims around (%.1f blocks)" % far)
+	check(highest + f.def.height < 13.2 and lowest >= 4.99, "staying inside the water (y %.1f..%.1f)" % [lowest, highest])
+	# Out of water it chokes.
+	var g: Mob = sp.spawn("silverfin", Vector3(30.5, 5.01, 30.5))
+	for i in 600:
+		g.update(0.05)
+	check(g.vitals.dead or g.vitals.health < g.def.max_health, "a fish on land runs out of air and gets hurt (%d hp)" % g.vitals.health)
+	# A fish darts away from a close swimmer.
+	var h: Mob = sp.spawn("silverfin", Vector3(5.5, 8.0, 5.5))
+	p.spawn_at(Vector3(4.5, 7.5, 5.5))
+	var d0 := h.body.position.distance_to(p.body.position)
+	for i in 30:
+		h.update(0.05)
+	check(h.body.position.distance_to(p.body.position) > d0 + 0.5, "fish swim away from you (%.1f -> %.1f)" % [d0, h.body.position.distance_to(p.body.position)])
+	# Murkfang hunts a swimmer.
+	p.spawn_at(Vector3(3.5, 7.0, 3.5))
+	p.body._update_water()
+	var m: Mob = sp.spawn("murkfang", Vector3(12.5, 7.0, 12.5))
+	var hp := p.vitals.health
+	for i in 200:
+		p.body._update_water()
+		p.vitals.invuln = 0.0
+		m.update(0.05)
+		if p.vitals.health < hp:
+			break
+	check(p.vitals.health < hp, "a Murkfang swims up and bites a swimmer (%d -> %d)" % [hp, p.vitals.health])
+	# ...but not someone on dry land.
+	p.vitals.health = p.vitals.max_health
+	p.spawn_at(Vector3(24.5, 5.01, 3.5))
+	p.body._update_water()
+	m.body.position = Vector3(14.0, 6.0, 4.0)
+	m.target = null
+	hp = p.vitals.health
+	for i in 100:
+		p.vitals.invuln = 0.0
+		m.update(0.05)
+	check(p.vitals.health == hp and m.body.in_water, "it stays in the water and leaves people on land alone")
+	# Driftbell stings whoever touches it, and slows them.
+	var bell: Mob = sp.spawn("driftbell", Vector3(10.5, 6.0, 3.5))
+	p.vitals.health = p.vitals.max_health
+	p.vitals.invuln = 0.0
+	p.spawn_at(Vector3(10.5, 6.0, 3.6))
+	for i in 3:
+		bell.body.position = Vector3(10.5, 6.0, 3.5)
+		bell.update(0.05)
+	check(p.vitals.health < p.vitals.max_health and p.vitals.has_effect("slowness"), "touching a Driftbell stings and slows you")
+	# Drops.
+	var drop_keys := []
+	for k in ["silverfin", "driftbell", "murkfang"]:
+		for e in MobRegistry.get_def(k).drops:
+			drop_keys.append(e[0])
+	check("silverfin" in drop_keys and "drift_gel" in drop_keys and "murk_scale" in drop_keys, "they drop Silverfin, Drift Gel and Murk Scales")
+	_free_arena(a)
+
+
+func test_sea_spawning() -> void:
+	MobRegistry.init()
+	var a := _mob_arena(9202)
+	var w: VoxelWorld = a[0]
+	var sp: MobSpawner = a[2]
+	var sea := {}
+	for i in 60:
+		var d := sp.pick_def("sea")
+		sea[d.key] = true
+	check(sea.has("silverfin") and sea.has("driftbell") and not sea.has("murkfang"), "open water: fish and Driftbells")
+	check(sp.pick_def("deep_sea").key == "murkfang", "deep water: Murkfangs")
+	# Sea creatures have their own cap and do not use up the land animal cap.
+	sp.spawn("silverfin", Vector3(8.5, 8, 8.5))
+	check(sp.count(false) == 0 and sp.count_sea() == 1, "sea creatures are counted apart from land animals")
+	_free_arena(a)
+
+
+func test_sea_gear() -> void:
+	var a := _mob_arena(9203)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	_sea_tank(w)
+	p.inventory.clear()
+	p.inventory.set_armor(0, ItemStack.new("tide_helm", 1))
+	p._on_inventory_changed()
+	check(is_equal_approx(p.vitals.air_drain, 1.0 / 3.0) and p.underwater_sight() > 30.0, "a Tide Helm makes air last three times as long and clears the view")
+	p.spawn_at(Vector3(8.5, 6.0, 8.5))
+	for i in 60:
+		p.vitals.update(0.1, p.body, p._eye)
+	check(absf(p.vitals.air - (Vitals.MAX_AIR - 2.0)) < 0.2, "6 s under water uses 2 s of air (%.1f left)" % p.vitals.air)
+	p.inventory.set_armor(0, null)
+	p._on_inventory_changed()
+	check(p.vitals.air_drain == 1.0 and p.underwater_sight() < 20.0, "without it, normal air and a short view")
+	check(p.head_under_water(), "the camera knows it is under water")
+	# Swimfins: faster swimming.
+	var speed_plain := _swim_speed(p)
+	p.inventory.set_armor(3, ItemStack.new("swimfins", 1))
+	p._on_inventory_changed()
+	var speed_fins := _swim_speed(p)
+	check(speed_fins > speed_plain * 1.4, "Swimfins swim faster (%.1f vs %.1f blocks/s)" % [speed_fins, speed_plain])
+	_free_arena(a)
+
+
+func _swim_speed(p: Player) -> float:
+	p.spawn_at(Vector3(2.5, 7.0, 8.5))
+	p.yaw = -PI / 2.0  # face +x
+	var x0 := p.body.position.x
+	for i in 40:
+		p.simulate(0.05, {"move": Vector2(0, 1)})
+	return absf(p.body.position.x - x0) / 2.0

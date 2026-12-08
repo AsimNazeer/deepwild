@@ -29,6 +29,8 @@ static var face_tex := PackedInt32Array()
 static var tint_tbl := PackedByteArray()
 static var surface_tbl := PackedByteArray()
 static var replace_tbl := PackedByteArray()
+## 1 for sea plants that sit in water (BlockDef.wet).
+static var wet_tbl := PackedByteArray()
 
 # Frequently used ids (filled after load).
 static var AIR := 0
@@ -87,6 +89,7 @@ static func _register(b: Dictionary) -> void:
 	d.drop_count = int(b.get("drop_count", 1))
 	d.light = int(b.get("light", 0))
 	d.sound = String(b.get("sound", "stone"))
+	d.wet = bool(b.get("wet", false))
 	d.has_item = bool(b.get("item", d.render != BlockDef.Render.NONE and d.render != BlockDef.Render.LIQUID))
 	match String(b.get("tint", "")):
 		"grass": d.tint = BlockDef.Tint.GRASS
@@ -145,6 +148,7 @@ static func _build_tables() -> void:
 	tint_tbl.resize(n)
 	surface_tbl.resize(n)
 	replace_tbl.resize(n)
+	wet_tbl.resize(n)
 	BlockShapes.shape_tbl.resize(n)
 	for d in defs:
 		BlockShapes.shape_tbl[d.id] = d.shape
@@ -155,8 +159,14 @@ static func _build_tables() -> void:
 		tint_tbl[d.id] = d.tint
 		surface_tbl[d.id] = d.surface
 		replace_tbl[d.id] = 1 if d.replaceable else 0
+		wet_tbl[d.id] = 1 if d.wet else 0
 		for face in 6:
 			face_tex[d.id * 6 + face] = d.tex_layers[face]
+
+
+## Water, or a sea plant standing in water.
+static func is_watery(id: int) -> bool:
+	return id == WATER or wet_tbl[id] == 1
 
 
 static func is_liquid(id: int) -> bool:

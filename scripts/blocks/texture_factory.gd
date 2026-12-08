@@ -213,6 +213,9 @@ static func make(tex_name: String, spec: Dictionary) -> Image:
 					for y in range(SIZE - 3, SIZE):
 						for dx in range(-1, 2):
 							img.set_pixel(clampi(x + dx, 0, SIZE - 1), y, _shade(second, 1.0 + rng.randf_range(-v, v)))
+		"kelp":
+			_clear(img)
+			_kelp(img, rng, base, second, v)
 		"vines":
 			_noise(img, rng, base, v)
 			_holes(img, rng, float(spec.get("density", 0.55)))
@@ -223,6 +226,32 @@ static func make(tex_name: String, spec: Dictionary) -> Image:
 
 static func _clear(img: Image) -> void:
 	img.fill(Color(0, 0, 0, 0))
+
+
+## Phase 20 Tidewrack: a wavy stalk with blades, seamless top to bottom.
+static func _kelp(img: Image, rng: RandomNumberGenerator, base: Color, bulb: Color, v: float) -> void:
+	for y in SIZE:
+		var x := 7 + roundi(1.4 * sin(y * TAU / SIZE))
+		for dx in 2:
+			var c := _shade(base, 0.85 + rng.randf_range(-v, v) + 0.1 * dx)
+			c.a = 1.0
+			img.set_pixel(clampi(x + dx, 0, SIZE - 1), y, c)
+		if y % 4 == 1:
+			var side := 1 if (y / 4) % 2 == 0 else -1
+			for i in 4:
+				var bx := x + (2 if side > 0 else -1) + side * i
+				var by := y - i / 2
+				if bx >= 0 and bx < SIZE and by >= 0:
+					var c2 := _shade(base, 1.05 + rng.randf_range(-v, v) - 0.05 * i)
+					c2.a = 1.0
+					img.set_pixel(bx, by, c2)
+					if by + 1 < SIZE:
+						img.set_pixel(bx, by + 1, c2.darkened(0.15))
+			var bb := x + (1 if side < 0 else 0) - side * 2
+			if bb >= 0 and bb < SIZE:
+				var c3 := bulb
+				c3.a = 1.0
+				img.set_pixel(bb, y, c3)
 
 
 static func _tuft(img: Image, rng: RandomNumberGenerator, base: Color, v: float) -> void:

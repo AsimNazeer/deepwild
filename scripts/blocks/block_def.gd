@@ -38,6 +38,9 @@ var sound: String = "stone"
 var tint: int = Tint.NONE
 ## Mesh surface: 0 opaque, 1 cutout, 2 water, 3 lava.
 var surface: int = 0
+## Lives under water (Phase 20 sea plants): the cell counts as water for
+## swimming, breathing and drawing, and turns back into water when broken.
+var wet: bool = false
 ## Whether an inventory item is registered for this block.
 var has_item: bool = true
 ## Texture names per face, resolved to texture-array layers by the registry.

@@ -449,6 +449,22 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	_note("p3_boat_seen", {})
 	await _read_note("p3_done", 120.0)
 	_check(boat == null or not is_instance_valid(boat) or boat.is_queued_for_deletion(), "the joiner broke the boat")
+	# 12. Phase 20: a little pool beside the joiner with Brinegrass and a fish.
+	var w3: VoxelWorld = g.world
+	var cp5: Vector3 = net.peers[cid].pos
+	var pc := Vector3i(floori(cp5.x) + 3, floori(cp5.y + 0.05), floori(cp5.z))
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			for yy in range(pc.y - 3, pc.y):
+				w3.set_block(pc.x + dx, yy, pc.z + dz, BlockRegistry.WATER)
+			w3.set_block(pc.x + dx, pc.y - 4, pc.z + dz, BlockRegistry.id_of("stone"))
+	var plant := Vector3i(pc.x, pc.y - 3, pc.z)
+	w3.set_block(plant.x, plant.y, plant.z, BlockRegistry.id_of("brinegrass"))
+	var fish: Mob = g.mobs.spawn("silverfin", Vector3(pc.x + 0.5, pc.y - 2.0, pc.z + 0.5))
+	_note("p4_sea", {"plant": [plant.x, plant.y, plant.z], "fish": fish.net_id})
+	_check(await _until(func(): return w3.get_block(plant.x, plant.y, plant.z) == BlockRegistry.WATER, 60.0), "the joiner broke the Brinegrass and the host has water there")
+	await _read_note("p4_done", 60.0)
+	_check(is_instance_valid(fish) and not fish.vitals.dead and fish.body.in_water, "the Silverfin lives on in the pool")
 
 
 func _client_part2(home: Vector3) -> void:
@@ -664,6 +680,16 @@ func _client_part2(home: Vector3) -> void:
 		sync.client_boat_hit(boat_id)
 		_check(await _until(func(): return not sync.boats.has(boat_id), 10.0), "two hits break the boat")
 	_note("p3_done", {})
+	# 12. The sea: a sea plant and a fish in a pool the host dug.
+	var pn4 := await _read_note("p4_sea", 120.0)
+	var plant := Vector3i(int(pn4.plant[0]), int(pn4.plant[1]), int(pn4.plant[2]))
+	var fish_id := int(pn4.fish)
+	var gw: VoxelWorld = g.world
+	_check(await _until(func(): return gw.get_block(plant.x, plant.y, plant.z) == BlockRegistry.id_of("brinegrass"), 20.0), "joiner sees the Brinegrass")
+	_check(await _until(func(): return sync.puppets.has(fish_id) and sync.puppets[fish_id].def.key == "silverfin", 20.0), "joiner sees the Silverfin")
+	p.inventory.selected = 4
+	_check(p.break_block(plant) and gw.get_block(plant.x, plant.y, plant.z) == BlockRegistry.WATER, "joiner breaks the Brinegrass: water is left")
+	_note("p4_done", {})
 
 
 ## Open, level grass near `at` (x..x+3 same height, nothing above), so a

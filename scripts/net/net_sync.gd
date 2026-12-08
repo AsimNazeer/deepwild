@@ -125,7 +125,7 @@ func _send_mobs() -> void:
 				continue
 			ids.append(m.net_id)
 			kinds.append(_kind_index(m.def.key))
-			vals.append_array([m.body.position.x, m.body.position.y, m.body.position.z, m.yaw, m._look_pitch])
+			vals.append_array([m.body.position.x, m.body.position.y, m.body.position.z, m.yaw, m.swim_pitch if m.def.aquatic else m._look_pitch])
 			flags.append(m.net_flags())
 		s_mobs.rpc_id(id, epoch, ids, kinds, vals, flags)
 

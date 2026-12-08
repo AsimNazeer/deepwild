@@ -63,6 +63,9 @@ class MobDef:
 	## Riding speed (blocks/s) and jump speed of a mount.
 	var ride_speed := 9.0
 	var ride_jump := 9.6
+	## Sea creatures (Phase 20): live in water, swim in any direction,
+	## choke and flop on land.
+	var aquatic := false
 
 
 static var defs: Dictionary = {}
@@ -247,6 +250,103 @@ static func _register_companions() -> void:
 	_add(d)
 
 
+## Phase 20: sea creatures. Behaviours "swim" (fish: wander in schools,
+## dart away when hurt), "drift" (Driftbell: drifts, stings what touches
+## it) and "swim_hunter" (Murkfang: hunts swimmers in deep water).
+static func _register_sea() -> void:
+	# --- Silverfin: a small silver-blue fish with a teal tail, in schools.
+	var d := MobDef.new()
+	d.key = "silverfin"
+	d.display_name = "Silverfin"
+	d.behaviour = "swim"
+	d.hostile = false
+	d.aquatic = true
+	d.max_health = 3
+	d.walk_speed = 1.8
+	d.chase_speed = 4.5
+	d.damage = 0
+	d.half_width = 0.2
+	d.height = 0.35
+	d.eye_height = 0.2
+	d.drops = [["silverfin", 1, 1]]
+	d.spawn_rules = PackedStringArray(["sea"])
+	d.spawn_weight = 12
+	d.group_size = Vector2i(3, 6)
+	var scale_c := Color("b8c8d8")
+	d.parts = [
+		["body", Vector3(0.16, 0.24, 0.46), Vector3(0, 0.17, 0), scale_c, Vector3.ZERO, "body"],
+		["belly", Vector3(0.12, 0.06, 0.36), Vector3(0, 0.06, -0.02), Color("e8eef4"), Vector3.ZERO, "fixed"],
+		["fin_top", Vector3(0.03, 0.1, 0.18), Vector3(0, 0.33, 0.02), Color("3aa8a0"), Vector3.ZERO, "fixed"],
+		["tail", Vector3(0.03, 0.22, 0.16), Vector3(0, 0.17, 0.3), Color("3aa8a0"), Vector3(0, 0, -0.08), "tail"],
+		["eye_l", Vector3(0.02, 0.05, 0.05), Vector3(-0.085, 0.21, -0.15), Color("101418"), Vector3.ZERO, "fixed"],
+		["eye_r", Vector3(0.02, 0.05, 0.05), Vector3(0.085, 0.21, -0.15), Color("101418"), Vector3.ZERO, "fixed"],
+	]
+	_add(d)
+	# --- Driftbell: a pale violet glowing bell that drifts and stings.
+	d = MobDef.new()
+	d.key = "driftbell"
+	d.display_name = "Driftbell"
+	d.behaviour = "drift"
+	d.hostile = false
+	d.aquatic = true
+	d.max_health = 6
+	d.walk_speed = 0.6
+	d.chase_speed = 0.6
+	d.damage = 2
+	d.attack_cooldown = 1.5
+	d.half_width = 0.32
+	d.height = 0.8
+	d.eye_height = 0.6
+	d.drops = [["drift_gel", 1, 2]]
+	d.spawn_rules = PackedStringArray(["sea"])
+	d.spawn_weight = 5
+	d.group_size = Vector2i(1, 3)
+	var bell := Color("c8b0f4")
+	d.parts = [
+		["bell", Vector3(0.6, 0.34, 0.6), Vector3(0, 0.62, 0), bell, Vector3.ZERO, "glow"],
+		["cap", Vector3(0.4, 0.12, 0.4), Vector3(0, 0.84, 0), bell.lightened(0.3), Vector3.ZERO, "glow"],
+		["core", Vector3(0.22, 0.16, 0.22), Vector3(0, 0.58, 0), Color("f8e8ff"), Vector3.ZERO, "glow"],
+	]
+	for i in 4:
+		var a := i * PI * 0.5 + PI * 0.25
+		var at := Vector3(cos(a) * 0.18, 0.28, sin(a) * 0.18)
+		d.parts.append(["tentacle_%d" % i, Vector3(0.05, 0.5, 0.05), at, Color("a890e0"), Vector3(0, 0.22, 0), "tentacle"])
+	_add(d)
+	# --- Murkfang: a long dark eel of the deep with glowing yellow eyes.
+	d = MobDef.new()
+	d.key = "murkfang"
+	d.display_name = "Murkfang"
+	d.behaviour = "swim_hunter"
+	d.hostile = true
+	d.aquatic = true
+	d.max_health = 16
+	d.walk_speed = 1.6
+	d.chase_speed = 4.2
+	d.damage = 4
+	d.attack_range = 1.5
+	d.attack_cooldown = 1.2
+	d.follow_range = 14.0
+	d.half_width = 0.28
+	d.height = 0.45
+	d.eye_height = 0.3
+	d.drops = [["murk_scale", 1, 2]]
+	d.spawn_rules = PackedStringArray(["deep_sea"])
+	d.spawn_weight = 10
+	d.group_size = Vector2i(1, 2)
+	var murk := Color("2a3a3c")
+	d.parts = [
+		["head", Vector3(0.3, 0.3, 0.42), Vector3(0, 0.22, -0.6), murk, Vector3(0, 0, 0.2), "head"],
+		["jaw", Vector3(0.26, 0.08, 0.36), Vector3(0, 0.06, -0.6), Color("4a2a2a"), Vector3.ZERO, "head_fixed"],
+		["eye_l", Vector3(0.06, 0.06, 0.06), Vector3(-0.13, 0.3, -0.72), Color("f0d040"), Vector3.ZERO, "eye"],
+		["eye_r", Vector3(0.06, 0.06, 0.06), Vector3(0.13, 0.3, -0.72), Color("f0d040"), Vector3.ZERO, "eye"],
+		["body", Vector3(0.28, 0.28, 0.6), Vector3(0, 0.2, -0.1), murk, Vector3.ZERO, "body"],
+		["ridge", Vector3(0.04, 0.1, 0.9), Vector3(0, 0.38, 0.0), Color("3a6a64"), Vector3.ZERO, "fixed"],
+		["tail", Vector3(0.22, 0.22, 0.6), Vector3(0, 0.2, 0.48), murk.darkened(0.15), Vector3(0, 0, -0.28), "tail"],
+		["tail_fin", Vector3(0.04, 0.3, 0.24), Vector3(0, 0.2, 0.86), Color("3a6a64"), Vector3(0, 0, -0.66), "tail"],
+	]
+	_add(d)
+
+
 static func _add(d: MobDef) -> void:
 	defs[d.key] = d
 
@@ -257,6 +357,7 @@ static func _add(d: MobDef) -> void:
 static func _register_all() -> void:
 	_register_animals()
 	_register_companions()
+	_register_sea()
 	_register_phase10()
 	# --- Rotwalker: a mossy, shambling corpse with glowing green eyes.
 	var d := MobDef.new()

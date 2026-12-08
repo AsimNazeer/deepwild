@@ -300,6 +300,27 @@ static func draw(img: Image, shape: String, c: Color, c2: Color) -> bool:
 			for x in range(11, 16):
 				_put(img, x, 28, Color("c8c8d0"))
 			_outline_pass(img, dark)
+		"gel":
+			# A soft see-through drop with a bright core.
+			for y in range(6, 28):
+				for x in range(5, 28):
+					var e := Vector2((x - 16) / 10.5, (y - 18) / (12.0 if y < 18 else 9.5))
+					if e.length() < 1.0:
+						var col := c
+						col.a = 0.75
+						img.set_pixel(x, y, hi if e.length() < 0.35 else col)
+			_outline_pass(img, dark)
+		"scale":
+			# Overlapping dark scales.
+			for row in 3:
+				for k in 3:
+					var cx := 9 + k * 7 + (row % 2) * 3
+					var cy := 9 + row * 7
+					for y in range(cy, cy + 8):
+						for x in range(cx - 4, cx + 4):
+							if Vector2(x - cx, (y - cy) * 0.8).length() < 4.2:
+								img.set_pixel(x, y, hi if y < cy + 2 else c)
+			_outline_pass(img, dark)
 		"scrap":
 			_blob(img, Vector2(16, 17), 9.0, c, c.lightened(0.25), 5)
 			for i in 6:

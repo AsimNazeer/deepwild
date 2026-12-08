@@ -252,6 +252,19 @@ How to play together: one player opens a world and presses **Open to others** in
 | Boats for joiners | Done | Joiners put boats down, sit in them, row, get out and break them (two hits, the boat item drops). Everyone sees every boat move |
 | Two riders on one Galloper or boat | Not done | One rider each |
 
+## Phase 20: oceans and underwater life (done 2026-12-09, version 1.8.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Sea plants | Done | Brinegrass (short, on sandy and muddy sea, river and lake floors), Tidewrack (tall swaying columns in open and deep ocean, up to 12 high, always under the surface), Glowpolyp (glowing reef plant, light 9, warm seas and reefs). They stand in the water: you swim and breathe through them as water, and breaking one leaves water. Cutting Tidewrack low frees every piece above. They can be planted only in still water on the floor (Tidewrack also on Tidewrack). Flowing water does not wash them away |
+| Underwater view | Done | With your head under water the view turns blue-green with near fog (about 14 blocks; darker at night). Night Sight adds 16 blocks, a Tide Helm clears it to 40 |
+| Silverfin | Done | Small silver-blue fish with a teal tail, in schools of 3-6 in water at least 3 deep. Swims about, darts away from nearby swimmers and when hit. Drops a Silverfin. Chokes on land |
+| Driftbell | Done | A pale violet, softly glowing bell with trailing tentacles. Drifts slowly; whoever bumps into it is stung (1 heart, 3 s slowness). Drops 1-2 Drift Gel |
+| Murkfang | Done | A long dark eel with glowing yellow eyes, in water at least 12 deep, day and night. Hunts people who are swimming (bites for 2 hearts), leaves people on land alone, never leaves the water. Drops 1-2 Murk Scales |
+| Sea gear and blocks | Done | Tide Helm (5 Murk Scales around Glass): air lasts three times as long, clear underwater view. Swimfins (2 Murk Scales over 2 Drift Gel): swim 1.6x as fast. Driftlamp (4 Drift Gel around Glass): full light, works under water. Roasted Tidewrack (smelt Tidewrack): small snack |
+| Sea creatures spawning | Done | Their own limit of 10 around the players, apart from land animals; they despawn when far away like monsters |
+| Multiplayer | Done | The host runs the sea creatures; joiners see them swim and tilt. Sea plant edits work both ways (breaking one leaves water for everyone); tested with two game copies |
+| Shipwrecks, sunken treasure | Not done | Planned for Phase 22 (ruins and treasure hunts) |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

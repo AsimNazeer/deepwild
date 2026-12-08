@@ -50,7 +50,8 @@ func _init(p_seed: int, p_settings: GenSettings = null) -> void:
 			"tall_grass", "fern", "dead_bush", "red_mushroom", "brown_mushroom",
 			"oak_door", "oak_fence", "oak_slab", "glass", "torch", "bed", "furnace", "anvil", "brewing_stand",
 			"tilled_soil", "sungrain_3", "sungrain_2", "sweetroot_2", "spruce_planks", "spruce_log",
-			"birch_planks", "acacia_planks", "acacia_log", "white_wool", "red_wool", "chest"]:
+			"birch_planks", "acacia_planks", "acacia_log", "white_wool", "red_wool", "chest",
+			"brinegrass", "tidewrack", "glowpolyp"]:
 		I[k] = BlockRegistry.id_of(k)
 	_terracottas = [I["terracotta"], I["orange_terracotta"], I["terracotta"], I["yellow_terracotta"],
 		I["white_terracotta"], I["terracotta"], I["brown_terracotta"], I["red_terracotta"], I["orange_terracotta"]]
@@ -223,6 +224,32 @@ func _fill_column(blocks: PackedInt32Array, x: int, z: int, wx: int, wz: int, h:
 		blocks[col | ((h + 1) << 8)] = cid
 		if rng.randf() < 0.5:
 			blocks[col | ((h + 2) << 8)] = cid
+	elif underwater and not frozen and h >= 4:
+		_sea_plants(blocks, col, h, top, b, rng)
+
+
+## Phase 20: Brinegrass meadows, Tidewrack columns in open sea and
+## glowing polyps on reefs. They stay at least one block below the surface.
+func _sea_plants(blocks: PackedInt32Array, col: int, h: int, top: int, b: BiomeRegistry.Biome, rng: RandomNumberGenerator) -> void:
+	if not top in [I["sand"], I["gravel"], I["dirt"], I["clay"], I["mud"]]:
+		return
+	var room := SEA - 1 - h  # water cells above the floor, keeping one free below the surface
+	if room < 1:
+		return
+	var r := rng.randf()
+	if b.has_feature("coral") or b.key == "warm_ocean":
+		if r < 0.07:
+			blocks[col | ((h + 1) << 8)] = I["glowpolyp"]
+		elif r < 0.22:
+			blocks[col | ((h + 1) << 8)] = I["brinegrass"]
+		return
+	if b.key in ["ocean", "deep_ocean"] and r < 0.06 and room >= 3:
+		var tall := mini(room - 1, rng.randi_range(3, 12))
+		for i in tall:
+			blocks[col | ((h + 1 + i) << 8)] = I["tidewrack"]
+		return
+	if r < 0.22:
+		blocks[col | ((h + 1) << 8)] = I["brinegrass"]
 
 
 # ================================================================== caves

@@ -125,7 +125,12 @@ func _process(dt: float) -> void:
 	var moved := Vector2(position.x - before.x, position.z - before.z).length() / maxf(dt, 0.001)
 	_speed = lerpf(_speed, moved, clampf(dt * 10.0, 0.0, 1.0))
 	if model != null:
-		model.animate(dt, _speed if not vitals.dead else 0.0, attack, fuse, pitch, burning)
+		if def.aquatic:
+			# Sea creatures tilt their whole body (pitch carries the swim angle).
+			model.rotation.x = lerpf(model.rotation.x, pitch, clampf(dt * 8.0, 0.0, 1.0))
+			model.animate(dt, maxf(_speed, 0.6) if not vitals.dead else 0.0, attack, fuse, 0.0, burning)
+		else:
+			model.animate(dt, _speed if not vitals.dead else 0.0, attack, fuse, pitch, burning)
 	if in_love:
 		_heart_t -= dt
 		if _heart_t <= 0.0:

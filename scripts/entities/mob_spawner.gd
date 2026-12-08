@@ -10,6 +10,8 @@ extends Node3D
 
 const HOSTILE_CAP := 24
 const PASSIVE_CAP := 12
+## Fish, Driftbells and Murkfangs together (Phase 20).
+const SEA_CAP := 10
 ## Phones keep fewer monsters around at once.
 var hostile_cap := 16 if OS.has_feature("mobile") else HOSTILE_CAP
 const SPAWN_MIN := 24.0
@@ -72,7 +74,16 @@ func mobs() -> Array:
 func count(hostile: bool) -> int:
 	var n := 0
 	for m in mobs():
-		if not m.vitals.dead and m.def.hostile == hostile and not m.def.trader and not m.def.boss:
+		if not m.vitals.dead and m.def.hostile == hostile and not m.def.trader and not m.def.boss and not m.def.aquatic:
+			n += 1
+	return n
+
+
+## Living sea creatures.
+func count_sea() -> int:
+	var n := 0
+	for m in mobs():
+		if not m.vitals.dead and m.def.aquatic:
 			n += 1
 	return n
 
@@ -125,13 +136,13 @@ func _despawn() -> void:
 	for m in mobs():
 		var bp: Vector3 = m.body.position
 		if not world.is_loaded_at(floori(bp.x), floori(bp.z)):
-			if (not m.def.hostile or m.def.boss) and not m.vitals.dead:
+			if (not m.def.hostile or m.def.boss) and not m.def.aquatic and not m.vitals.dead:
 				_stash(mob_data(m))
 			m.queue_free()
 			continue
-		if not m.def.hostile or m.def.boss:
+		if (not m.def.hostile and not m.def.aquatic) or m.def.boss or m.tamer != "":
 			continue
-		if peaceful:
+		if peaceful and m.def.hostile:
 			m.queue_free()
 			continue
 		if list.is_empty():
@@ -186,6 +197,14 @@ func try_spawn() -> Array:
 			y = _find_cave_spot(x, z, sy)
 			if y >= 0:
 				rule = "dark"
+	# Phase 20: open water gets fish and Driftbells; deep water Murkfangs.
+	if rule == "" and dimension == "overworld" and count_sea() < SEA_CAP and BlockRegistry.is_watery(world.get_block(x, sy + 1, z)):
+		var depth := 0
+		while depth < 48 and BlockRegistry.is_watery(world.get_block(x, sy + 1 + depth, z)):
+			depth += 1
+		if depth >= 3:
+			rule = "deep_sea" if (depth >= 12 and not peaceful and count(true) < hostile_cap and _rng.randf() < 0.3) else "sea"
+			y = sy + 1 + _rng.randi_range(0, depth - 2)
 	if rule == "" and not night and dimension == "overworld" and count(false) < PASSIVE_CAP and _rng.randf() < 0.25:
 		if world.get_block(x, sy, z) == BlockRegistry.id_of("grass") and _surface_ok(x, sy, z):
 			rule = "surface_day_grass"
@@ -199,11 +218,11 @@ func try_spawn() -> Array:
 	var n := _rng.randi_range(def.group_size.x, def.group_size.y)
 	var cap := hostile_cap if def.hostile else PASSIVE_CAP
 	for i in n:
-		if count(def.hostile) >= cap:
+		if (count_sea() >= SEA_CAP) if def.aquatic else (count(def.hostile) >= cap):
 			break
 		var px := x + (0 if i == 0 else _rng.randi_range(-2, 2))
 		var pz := z + (0 if i == 0 else _rng.randi_range(-2, 2))
-		if not _clear_at(px, y, pz, def):
+		if not (_clear_water_at(px, y, pz) if def.aquatic else _clear_at(px, y, pz, def)):
 			continue
 		out.append(spawn(def.key, Vector3(px + 0.5, y + 0.01, pz + 0.5)))
 	return out
@@ -485,6 +504,10 @@ func _find_cave_spot(x: int, z: int, sy: int) -> int:
 		if world.is_solid(x, yy - 1, z) and world.get_block(x, yy, z) == 0 and world.get_block(x, yy + 1, z) == 0:
 			return yy
 	return -1
+
+
+func _clear_water_at(x: int, y: int, z: int) -> bool:
+	return BlockRegistry.is_watery(world.get_block(x, y, z)) and BlockRegistry.is_watery(world.get_block(x, y + 1, z))
 
 
 func _clear_at(x: int, y: int, z: int, def: MobRegistry.MobDef) -> bool:

@@ -99,6 +99,10 @@ static func init() -> void:
 	shaped("map", 1, ["PPP", "PCP", "PPP"], {"P": "paper", "C": "compass"})
 	shaped("boat", 1, ["P P", "PPP"], {"P": "#planks"})
 	shaped("saddle", 1, ["WWW", "WIW", "I I"], {"W": "#wool", "I": "iron_ingot"})
+	# Phase 20: the sea.
+	shaped("tide_helm", 1, ["SSS", "SGS"], {"S": "murk_scale", "G": "glass"})
+	shaped("swimfins", 1, ["S S", "D D"], {"S": "murk_scale", "D": "drift_gel"})
+	shaped("driftlamp", 1, [" D ", "DGD", " D "], {"D": "drift_gel", "G": "glass"})
 	# Phase 18: Glowdust circuits.
 	shaped("lever", 1, ["S", "C"], {"S": "stick", "C": "#cobble"})
 	shaped("stone_button", 1, ["T"], {"T": "stone"})
@@ -169,6 +173,7 @@ static func init() -> void:
 		"raw_pebblehen": "cooked_pebblehen", "speckled_egg": "cooked_egg",
 		"silverfin": "cooked_silverfin", "ember_carp": "cooked_ember_carp",
 		"abyssal_debris": "abyssite_scrap",
+		"tidewrack": "roasted_tidewrack",
 	}
 	for l in logs:
 		smelting[l] = "charcoal"

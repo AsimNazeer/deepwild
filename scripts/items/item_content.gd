@@ -62,6 +62,9 @@ const MATERIALS := [
 	["boat", "Wooden Boat", "boat", "a8743c"],
 	# Phase 17: companions.
 	["saddle", "Saddle", "saddle", "8a5430"],
+	# Phase 20: the sea.
+	["drift_gel", "Drift Gel", "gel", "c8b8f8"],
+	["murk_scale", "Murk Scale", "scale", "3a6a64"],
 ]
 
 ## Food: key, name, hunger points (20 = full bar), icon shape, colour.
@@ -79,6 +82,7 @@ const FOODS := [
 	["cooked_ember_carp", "Cooked Ember Carp", 6, "fish", "a8502a"],
 	["sweetroot", "Sweetroot", 3, "root", "d8642a"],
 	["roasted_sweetroot", "Roasted Sweetroot", 6, "root", "9a4a1e"],
+	["roasted_tidewrack", "Roasted Tidewrack", 2, "grain", "4a5a22"],
 ]
 ## Bows (Phase 16): key, name, tier, power (arrow damage x), seconds to
 ## fully draw, durability, limb colour, grip colour. Emerald is strongest.
@@ -190,6 +194,20 @@ static func register_all() -> void:
 	crown.icon_shape = "crown"
 	crown.icon_color = Color("c8a040")
 	ItemRegistry.register(crown)
+	# Phase 20 sea gear: the Tide Helm makes air last three times as long and
+	# clears the view under water; Swimfins make you swim faster.
+	for g in [["tide_helm", "Tide Helm", 0, 2, 330, "helmet", "3a6a64"], ["swimfins", "Swimfins", 3, 1, 300, "boots", "2a9a8a"]]:
+		var gear := ItemDef.new()
+		gear.key = g[0]
+		gear.display_name = g[1]
+		gear.kind = ItemDef.Kind.ARMOR
+		gear.max_stack = 1
+		gear.armor_slot = g[2]
+		gear.armor_points = g[3]
+		gear.durability = g[4]
+		gear.icon_shape = g[5]
+		gear.icon_color = Color(g[6])
+		ItemRegistry.register(gear)
 	ItemRegistry.get_item("umbral_beacon").max_stack = 1
 	ItemRegistry.get_item("builder_wand").max_stack = 1
 	for k in ["compass", "map", "boat", "saddle"]:
