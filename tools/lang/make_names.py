@@ -129,6 +129,8 @@ WORDS = {
     "Overworld Bow": ("اوپری دنیا کی کمان", "Arco del mundo superior"), "Skylands Bow": ("آسمانی کمان", "Arco celeste"),
     "Diamond Bow": ("ہیرے کی کمان", "Arco de diamante"), "Emerald Bow": ("زمرد کی کمان", "Arco de esmeralda"),
     "Ember Arrow": ("انگاری تیر", "Flecha de ascua"), "Frost Arrow": ("برفیلا تیر", "Flecha de escarcha"),
+    "Saddle": ("زین", "Silla de montar"), "Duskpaw": ("شام پنجہ", "Garra crepuscular"),
+    "Galloper": ("سرپٹ دوڑ", "Galopante"),
     "Apple": ("سیب", "Manzana"), "Roasted Mushroom": ("بھنی کھمبی", "Seta asada"),
     "Sungrain Loaf": ("سورج دانے کی روٹی", "Pan de grano solar"), "Cooked Egg": ("پکا انڈا", "Huevo cocido"),
     "Sweetroot": ("میٹھی جڑ", "Raíz dulce"), "Roasted Sweetroot": ("بھنی میٹھی جڑ", "Raíz dulce asada"),

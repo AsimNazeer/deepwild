@@ -748,6 +748,7 @@ func _run_phase17() -> void:
 	tries = 0
 	while not gal.is_tamed() and tries < 40:
 		gal.body.velocity = Vector3.ZERO
+		await _step_up_to(p, gal)
 		_look_at_mob(p, gal)
 		await _wait(0.1)
 		await _tap("use")
@@ -755,6 +756,7 @@ func _run_phase17() -> void:
 		tries += 1
 	_check(gal.is_tamed(), "apples win a Galloper over (%d apples)" % tries)
 	p.inventory.selected = 2
+	await _step_up_to(p, gal)
 	_look_at_mob(p, gal)
 	await _wait(0.2)
 	await _tap("use")
@@ -763,6 +765,7 @@ func _run_phase17() -> void:
 	_look_at_mob(p, gal)
 	await _shot("p17_galloper_saddled")
 	p.inventory.selected = 3
+	await _step_up_to(p, gal)
 	_look_at_mob(p, gal)
 	await _wait(0.2)
 	await _tap("use")
@@ -818,6 +821,15 @@ func _wait_pet_near(p: Player, d: Mob, near: float, max_sec: float) -> float:
 		await _wait(0.25)
 		t += 0.25
 	return dist
+
+
+## Moves the player to 2 blocks from a creature (within reach).
+func _step_up_to(p: Player, m: Mob) -> void:
+	var to := m.body.position - p.body.position
+	to.y = 0.0
+	if to.length() > 2.6:
+		p.spawn_at(m.body.position - to.normalized() * 2.0 + Vector3(0, 0.01, 0))
+		await _wait(0.2)
 
 
 ## A real button tap through the input queue, so "just pressed" fires.
