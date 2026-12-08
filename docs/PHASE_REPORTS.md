@@ -715,3 +715,28 @@ damage), a Frost arrow slowed a boar, an arrow was picked back up. The
 two-copy network test now also has the joiner shoot a creature dead.
 Screenshots in docs/screenshots/phase16_*.
 
+
+## Phase 17 report (companions) - 2026-12-08, version 1.5.0
+
+**Done and tested**
+* Duskpaw: a slate-blue pet with amber eyes, found now and then on
+  grassland. Right-click it with a Bone (about one in three wins it over);
+  a tamed one wears a red collar, follows you, jumps to your side if left
+  more than 24 blocks behind, sits or follows when right-clicked with an
+  empty hand, and bites whatever hurts you or whatever you hit. Meat heals it.
+* Galloper: a tall grassland mount. Apples win it over, a Saddle (5 wool +
+  2 Iron Ingots) goes on with a right-click, then right-click to ride:
+  about 9 blocks a second, Jump leaps about 1.6 blocks, Sneak gets off.
+  Sungrain breeds them; a Galloper that dies drops its saddle.
+* Owner, sitting and saddle are saved. Joiners see collars and saddles;
+  taming and riding are for single player and the host for now.
+
+**Checks**: all 973 automated checks pass (new: taming chance and bone
+use, ownership, sit/follow, healing, save/load, following, catching up,
+defending, helping, never attacking your other pets, saddling, riding
+speed, jumping a wall, dismounting, saddle drop). `--dw-phase17`
+play-through with the real mouse buttons: tamed a Duskpaw and a Galloper,
+the pet followed, sat, came back and joined a fight, the Galloper was
+saddled and ridden at 9 blocks/s, and the save kept both. All older
+play-throughs (16, 15, 14, 13, 11, 10, 9, 8, 5, 4) and the two-copy
+network test pass. Screenshots in docs/screenshots/phase17_*.
