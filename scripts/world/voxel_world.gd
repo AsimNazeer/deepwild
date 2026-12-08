@@ -43,6 +43,8 @@ var mat_cutout: ShaderMaterial
 var mat_water: ShaderMaterial
 var mat_lava: ShaderMaterial
 var fluids: FluidSim
+## Glowdust circuits (Phase 18); null on joiners (the host runs them).
+var circuits: Circuits
 ## False in dimensions under a rock ceiling (Emberdeep): no sky light at all.
 var has_sky := true
 ## Multiplayer client: columns come from the server instead of the generator.
@@ -100,12 +102,14 @@ func setup(p_seed: int, p_type: int, p_storage: WorldStorage, p_render_distance:
 	mat_water = _make_material("res://shaders/voxel_water.gdshader")
 	mat_lava = _make_material("res://shaders/voxel_lava.gdshader")
 	fluids = FluidSim.new(self)
+	circuits = Circuits.new(self)
 
 
 ## Turns this world into a multiplayer client view of a server's world.
 func make_remote(source: Object) -> void:
 	remote_source = source
 	fluids = null
+	circuits = null
 	storage = null
 
 
@@ -165,6 +169,8 @@ func _process(delta: float) -> void:
 func _process_body(delta: float) -> void:
 	if fluids != null and not _shutting_down:
 		fluids.update(delta)
+	if circuits != null and not _shutting_down:
+		circuits.update(delta)
 	tick()
 
 
@@ -780,6 +786,8 @@ func set_raw(x: int, y: int, z: int, raw: int) -> bool:
 	var p := Vector3i(x, y, z)
 	if fluids != null:
 		fluids.notify_changed(p)
+	if circuits != null:
+		circuits.notify(p, old_raw, raw)
 	var old := old_raw & 0xFFFF
 	var id := raw & 0xFFFF
 	if old != id:

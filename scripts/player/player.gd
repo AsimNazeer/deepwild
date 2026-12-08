@@ -525,6 +525,10 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 			use_bed(target.block)
 			_update_selection_box()
 			return
+		if tkey == "lever" or tkey == "stone_button":
+			use_switch(target.block)
+			_update_selection_box()
+			return
 		if tkey in ["workbench", "furnace", "lit_furnace", "chest", "anvil", "enchanting_table", "brewing_stand"]:
 			station_opened.emit("furnace" if tkey == "lit_furnace" else tkey, target.block)
 			eat_progress = 0.0
@@ -561,7 +565,11 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 		if inp.get("use_pressed", false):
 			use_bucket()
 	elif inp.get("use", false) and target != null:
-		if inp.get("use_pressed", false) or _place_timer <= 0.0:
+		if held != null and held.key == "glowdust":
+			if inp.get("use_pressed", false) or _place_timer <= 0.0:
+				if place_trail():
+					_place_timer = PLACE_REPEAT
+		elif inp.get("use_pressed", false) or _place_timer <= 0.0:
 			if place_block_at_target():
 				_place_timer = PLACE_REPEAT
 	_update_selection_box()
@@ -945,8 +953,14 @@ func _place_shape(id: int, sdef: BlockDef) -> bool:
 		return false
 	if not BlockRegistry.get_def(existing).replaceable:
 		return false
-	if body.intersects_block(p) and sdef.shape != BlockShapes.Shape.DOOR:
+	if sdef.solid and body.intersects_block(p) and sdef.shape != BlockShapes.Shape.DOOR:
 		return false
+	# Circuit parts sit on a solid block (levers and buttons on walls too).
+	if sdef.shape in [BlockShapes.Shape.PLATE, BlockShapes.Shape.LEVER, BlockShapes.Shape.BUTTON]:
+		if target.normal.y < 0 or not world.is_solid(target.block.x, target.block.y, target.block.z):
+			return false
+		if sdef.shape == BlockShapes.Shape.PLATE and target.normal != Vector3i.UP:
+			return false
 	var state := BlockShapes.place_state(sdef.shape, look_direction(), target.normal, frac)
 	if sdef.shape == BlockShapes.Shape.DOOR:
 		var above := world.get_block(p.x, p.y + 1, p.z)
@@ -967,6 +981,42 @@ func _after_place(id: int, p: Vector3i) -> void:
 	Sfx.block("place", id, Vector3(p) + Vector3(0.5, 0.5, 0.5))
 	if not is_creative():
 		inventory.remove_from_slot(inventory.selected, 1)
+
+
+## Glowdust circuits (Phase 18): flips a lever or presses a button.
+func use_switch(p: Vector3i) -> bool:
+	var raw := world.get_raw(p.x, p.y, p.z)
+	if raw <= 0:
+		return false
+	var id := raw & 0xFFFF
+	var key := BlockRegistry.get_def(id).key
+	var st := (raw >> 16) & 0xFF
+	if key == "lever":
+		world.set_raw(p.x, p.y, p.z, id | ((st ^ 1) << 16))
+		Sfx.play("click", Vector3(p) + Vector3(0.5, 0.5, 0.5), -2.0, 1.2 if (st & 1) == 0 else 0.9)
+		return true
+	if key == "stone_button":
+		if st & 1:
+			world.set_raw(p.x, p.y, p.z, id | ((st & ~1) << 16))  # press again: restart it
+		world.set_raw(p.x, p.y, p.z, id | ((st | 1) << 16))
+		Sfx.play("click", Vector3(p) + Vector3(0.5, 0.5, 0.5), -2.0, 1.1)
+		return true
+	return false
+
+
+## Lays Glowdust on top of the targeted block as a Glowdust Trail.
+func place_trail() -> bool:
+	if target == null or target.normal != Vector3i.UP or not world.is_solid(target.block.x, target.block.y, target.block.z):
+		return false
+	var p: Vector3i = target.block + Vector3i.UP
+	var existing := world.get_block(p.x, p.y, p.z)
+	if existing < 0 or p.y >= VC.WORLD_HEIGHT or not BlockRegistry.get_def(existing).replaceable:
+		return false
+	var trail := BlockRegistry.id_of("glowdust_trail")
+	if not world.set_block(p.x, p.y, p.z, trail):
+		return false
+	_after_place(trail, p)
+	return true
 
 
 ## Opens or closes a door (both halves).

@@ -99,6 +99,14 @@ static func init() -> void:
 	shaped("map", 1, ["PPP", "PCP", "PPP"], {"P": "paper", "C": "compass"})
 	shaped("boat", 1, ["P P", "PPP"], {"P": "#planks"})
 	shaped("saddle", 1, ["WWW", "WIW", "I I"], {"W": "#wool", "I": "iron_ingot"})
+	# Phase 18: Glowdust circuits.
+	shaped("lever", 1, ["S", "C"], {"S": "stick", "C": "#cobble"})
+	shaped("stone_button", 1, ["T"], {"T": "stone"})
+	shaped("stone_plate", 1, ["TT"], {"T": "stone"})
+	shaped("glowdust_block", 1, ["GGG", "GGG", "GGG"], {"G": "glowdust"})
+	shapeless_recipe("glowdust", 9, ["glowdust_block"])
+	shaped("signal_lamp", 1, [" G ", "GXG", " G "], {"G": "glowdust", "X": "glass"})
+	shaped("pusher", 1, ["PPP", "CIC", "CGC"], {"P": "#planks", "C": "#cobble", "I": "iron_ingot", "G": "glowdust"})
 	# Bows and arrows (Phase 16). Each better bow is made from the one before.
 	shaped("overworld_bow", 1, [" ST", "S T", " ST"], {"S": "stick", "T": "silk_thread"})
 	shaped("skylands_bow", 1, [" X ", "XBX", " X "], {"X": "skyshard", "B": "overworld_bow"})

@@ -646,6 +646,126 @@ func _run_phase16() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 18 (Glowdust circuits): -- --dw-demo=<dir> --dw-phase18
+func _run_phase18() -> void:
+	WorldStorage.delete_world("P18_World")
+	var folder := WorldStorage.create_world("P18 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 18)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	g.mobs.enabled = false
+	await _wait(3.0)
+	var bp := p.body.position
+	var x0 := floori(bp.x)
+	var z0 := floori(bp.z)
+	var gy := floori(bp.y) - 1
+	var stone := BlockRegistry.id_of("stone")
+	for z in range(z0 - 16, z0 + 6):
+		for x in range(x0 - 10, x0 + 11):
+			w.set_block(x, gy, z, stone)
+			for y in range(gy + 1, gy + 10):
+				w.set_block(x, y, z, 0)
+	await _wait(2.0)
+	var y := gy + 1
+	p.spawn_at(Vector3(x0 + 0.5, y + 0.01, z0 + 0.5))
+	# --- Lay a trail with the real Use key: Glowdust in hand, look down.
+	p.inventory.set_slot(0, ItemStack.new("glowdust", 16))
+	p.inventory.selected = 0
+	p.yaw = 0.0
+	p.pitch = -0.9
+	await _wait(0.3)
+	var tgt_before := p.target
+	await _tap("use")
+	await _wait(0.3)
+	var laid := 0
+	for z in range(z0 - 4, z0 + 1):
+		if Circuits.is_trail(w.get_block(x0, y, z)):
+			laid += 1
+	_check(laid >= 1 and p.inventory.count_of("glowdust") == 15, "Use with Glowdust lays a trail on the ground (%s)" % str(tgt_before.block if tgt_before != null else "no target"))
+	# --- The circuit: lever, trail east to a lamp, a door and a pusher.
+	var lever := Vector3i(x0 - 2, y, z0 - 6)
+	w.set_raw(lever.x, lever.y, lever.z, Circuits.LEVER | ((4 << 1) << 16))
+	for x in range(x0 - 1, x0 + 6):
+		w.set_block(x, y, z0 - 6, Circuits.TRAIL)
+	var lamp := Vector3i(x0 + 6, y, z0 - 6)
+	w.set_block(lamp.x, lamp.y, lamp.z, Circuits.LAMP)
+	var door := BlockRegistry.id_of("oak_door")
+	w.set_raw(x0 + 2, y, z0 - 7, door | (2 << 16))
+	w.set_raw(x0 + 2, y + 1, z0 - 7, door | ((2 | 8) << 16))
+	w.set_raw(x0 + 4, y, z0 - 7, Circuits.PUSHER | (0 << 16))
+	w.set_block(x0 + 4, y, z0 - 8, BlockRegistry.id_of("oak_planks"))
+	await _wait(1.0)
+	_check(w.get_block(lamp.x, lamp.y, lamp.z) == Circuits.LAMP, "the lamp starts dark")
+	# Flip the lever with the real Use key.
+	p.inventory.selected = 3
+	p.spawn_at(Vector3(lever.x + 0.5, y + 0.01, lever.z + 2.5))
+	await _wait(0.3)
+	_look_at_cell(p, lever, 0.15)
+	await _wait(0.2)
+	await _tap("use")
+	await _wait(1.0)
+	_check(((w.get_raw(lever.x, lever.y, lever.z) >> 16) & 1) == 1, "right-click flips the lever on")
+	_check(w.get_block(lamp.x, lamp.y, lamp.z) == Circuits.LAMP_ON, "the Signal Lamp lights")
+	_check(((w.get_raw(x0 + 2, y, z0 - 7) >> 16) & 4) != 0, "the door beside the trail opens")
+	_check(w.get_block(x0 + 4, y, z0 - 8) == Circuits.HEAD and w.get_block(x0 + 4, y, z0 - 9) == BlockRegistry.id_of("oak_planks"), "the Pusher pushes the planks away")
+	p.spawn_at(Vector3(x0 + 2.5, y + 0.01, z0 - 1.5))
+	p.yaw = 0.0
+	p.pitch = -0.45
+	await _wait(1.0)
+	await _shot("p18_circuit_on")
+	p.spawn_at(Vector3(lever.x + 0.5, y + 0.01, lever.z + 2.5))
+	await _wait(0.3)
+	_look_at_cell(p, lever, 0.15)
+	await _wait(0.2)
+	await _tap("use")
+	await _wait(1.0)
+	_check(w.get_block(lamp.x, lamp.y, lamp.z) == Circuits.LAMP and ((w.get_raw(x0 + 2, y, z0 - 7) >> 16) & 4) == 0 and w.get_block(x0 + 4, y, z0 - 8) == 0, "lever off: lamp out, door shut, Pusher pulls back")
+	# --- Pressure plate and button at night.
+	g.time_of_day = 0.85
+	var plate := Vector3i(x0 - 4, y, z0 - 12)
+	w.set_block(plate.x, plate.y, plate.z, Circuits.PLATE)
+	w.set_block(plate.x + 1, y, plate.z, Circuits.LAMP)
+	var button := Vector3i(x0 + 4, y, z0 - 12)
+	w.set_raw(button.x, button.y, button.z, Circuits.BUTTON | ((4 << 1) << 16))
+	w.set_block(button.x + 1, y, button.z, Circuits.LAMP)
+	await _wait(1.0)
+	p.spawn_at(Vector3(plate.x + 0.5, y + 0.01, plate.z + 0.5))
+	await _wait(1.0)
+	_check(w.get_block(plate.x + 1, y, plate.z) == Circuits.LAMP_ON, "walking onto the pressure plate lights its lamp")
+	p.spawn_at(Vector3(plate.x + 0.5, y + 0.01, plate.z + 3.5))
+	await _wait(1.0)
+	_check(w.get_block(plate.x + 1, y, plate.z) == Circuits.LAMP, "stepping off puts it out")
+	p.spawn_at(Vector3(button.x + 0.5, y + 0.01, button.z + 2.5))
+	await _wait(0.3)
+	_look_at_cell(p, button, 0.05)
+	await _wait(0.2)
+	await _tap("use")
+	await _wait(0.3)
+	_check(w.get_block(button.x + 1, y, button.z) == Circuits.LAMP_ON, "pressing the button lights its lamp")
+	p.yaw = 0.0
+	p.pitch = -0.3
+	await _shot("p18_button_night")
+	var t := 0.0
+	while t < 5.0 and w.get_block(button.x + 1, y, button.z) == Circuits.LAMP_ON:
+		await _wait(0.25)
+		t += 0.25
+	_check(w.get_block(button.x + 1, y, button.z) == Circuits.LAMP, "and it goes out again by itself")
+	g.save_game()
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
+func _look_at_cell(p: Player, c: Vector3i, h: float) -> void:
+	var to: Vector3 = Vector3(c) + Vector3(0.5, h, 0.5) - p.eye_position()
+	p.yaw = atan2(-to.x, -to.z)
+	p.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+
+
 ## Phase 17 (companions): -- --dw-demo=<dir> --dw-phase17
 func _run_phase17() -> void:
 	WorldStorage.delete_world("P17_World")
@@ -1816,6 +1936,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase18" in OS.get_cmdline_user_args():
+		await _run_phase18()
 		return
 	if "--dw-phase17" in OS.get_cmdline_user_args():
 		await _run_phase17()
