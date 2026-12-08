@@ -241,5 +241,10 @@
  "No waypoints here yet.": "یہاں ابھی کوئی نشان نہیں۔",
  "Remove": "ہٹائیں",
  "Go to nearest village": "قریبی گاؤں جائیں",
- "Creative mode: teleport to the nearest village": "تخلیقی انداز: قریبی گاؤں تک فوراً جائیں"
+ "Creative mode: teleport to the nearest village": "تخلیقی انداز: قریبی گاؤں تک فوراً جائیں",
+ "Farshot": "دور مار",
+ "+20% arrow damage per level": "ہر درجے پر تیر کا نقصان 20% زیادہ",
+ "Quickdraw": "تیز کھنچاؤ",
+ "Draws 15% faster per level": "ہر درجے پر 15% تیز کھنچتی ہے",
+ "You have no arrows": "آپ کے پاس تیر نہیں"
 }

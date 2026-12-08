@@ -687,8 +687,8 @@ func _process_body(dt: float) -> void:
 	_rift_overlay.color.a = clampf(rt / Rifts.TRAVEL_TIME, 0.0, 1.0) * 0.6
 	status.span = hr.size.x - 8.0
 	_hurt_overlay.color.a = maxf(0.0, _hurt_overlay.color.a - dt * 0.8)
-	_mine_bar.visible = player.mine_progress > 0.0 or player.eat_progress > 0.0
-	_mine_bar.value = maxf(player.mine_progress, player.eat_progress)
+	_mine_bar.visible = player.mine_progress > 0.0 or player.eat_progress > 0.0 or player.bow_draw > 0.0
+	_mine_bar.value = maxf(maxf(player.mine_progress, player.eat_progress), player.bow_draw)
 	if _debug.visible:
 		_update_debug()
 

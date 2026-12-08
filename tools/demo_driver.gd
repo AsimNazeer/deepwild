@@ -556,6 +556,126 @@ func _run_phase15() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 16 (bows): -- --dw-demo=<dir> --dw-phase16
+func _run_phase16() -> void:
+	WorldStorage.delete_world("P16_World")
+	var folder := WorldStorage.create_world("P16 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 16)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	var hud = g.hud
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	await _wait(3.0)
+	var bows := ["overworld_bow", "skylands_bow", "diamond_bow", "emerald_bow"]
+	for i in 4:
+		p.inventory.set_slot(i, ItemStack.new(bows[i], 1))
+	p.inventory.set_slot(4, ItemStack.new("arrow", 32))
+	p.inventory.set_slot(5, ItemStack.new("frost_arrow", 8))
+	# Flat range: clear a strip to the north.
+	var bp := p.body.position
+	var x0 := floori(bp.x)
+	var z0 := floori(bp.z)
+	var gy := floori(bp.y) - 1
+	for z in range(z0 - 24, z0 + 2):
+		for x in range(x0 - 3, x0 + 4):
+			w.set_block(x, gy, z, BlockRegistry.id_of("grass"))
+			for y in range(gy + 1, gy + 8):
+				w.set_block(x, y, z, 0)
+	await _wait(2.0)
+	p.spawn_at(Vector3(x0 + 0.5, gy + 1.01, z0 + 0.5))
+	p.yaw = 0.0
+	p.pitch = 0.0
+	var dmg := []
+	var shots := 0
+	for i in 4:
+		var m: Mob = g.mobs.spawn("woolhorn", Vector3(x0 + 0.5, gy + 1.01, z0 - 12.5))
+		m.vitals.max_health = 200
+		m.vitals.health = 200
+		var bar := false
+		for attempt in 3:
+			if m.vitals.health < 200:
+				break
+			await _wait(0.5)
+			bar = await _shoot_at(p, m, bows[i], i) or bar
+			shots += 1
+		dmg.append(200 - m.vitals.health)
+		_check(bar and m.vitals.health < 200, "%s hits from about 12 blocks (%d damage)" % [bows[i], 200 - m.vitals.health])
+		m.queue_free()
+	_check(dmg[3] > dmg[2] and dmg[2] > dmg[1] and dmg[1] > dmg[0], "each bow hits harder; Emerald is the strongest (%s)" % str(dmg))
+	_check(p.inventory.count_of("arrow") == 32 - shots, "one arrow per shot (%d shots)" % shots)
+	_check(int(p.inventory.get_slot(3).meta.get("dmg", 0)) >= 1, "the bow wears")
+	# Frost arrows slow what they hit.
+	p.inventory.set_slot(4, null)
+	var fm: Mob = g.mobs.spawn("bristleboar", Vector3(x0 + 0.5, gy + 1.01, z0 - 9.5))
+	await _wait(0.5)
+	for attempt in 3:
+		if fm.vitals.has_effect("slowness") or fm.vitals.dead:
+			break
+		await _shoot_at(p, fm, "diamond_bow", 2)
+	_check(fm.vitals.has_effect("slowness") or fm.vitals.dead, "a Frost arrow slows the creature")
+	if is_instance_valid(fm):
+		fm.queue_free()
+	# Shoot into the ground, then walk over the arrow to get it back.
+	p.pitch = -0.5
+	Input.action_press("use")
+	await _wait(1.0)
+	Input.action_release("use")
+	await _wait(1.5)
+	var stuck: Arrow = null
+	for n in get_tree().get_nodes_in_group("projectiles"):
+		if n is Arrow and n.stuck and n.pickup_key == "frost_arrow":
+			stuck = n
+	_check(stuck != null, "the arrow is stuck in the ground")
+	await _shot("p16_stuck_arrow")
+	var before := p.inventory.count_of("frost_arrow")
+	if stuck != null:
+		p.spawn_at(stuck.global_position + Vector3(0, 0.05, 0))
+	await _wait(1.0)
+	_check(p.inventory.count_of("frost_arrow") == before + 1, "walking over it picks it up")
+	hud._open_overlay(hud.inventory_screen)
+	hud.inventory_screen.open()
+	await _wait(0.8)
+	await _shot("p16_bows_inventory")
+	hud.inventory_screen.close()
+	g.save_game()
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
+## Phase 16 demo: aims (allowing for the drop), draws fully with the real
+## Use key and lets go. True when the draw bar showed.
+func _aim(p: Player, m: Node3D, bow_key: String) -> void:
+	if not is_instance_valid(m):
+		return
+	var aim: Vector3 = m.body.position + Vector3(0, 0.7, 0) - p.eye_position()
+	var tof: float = Vector2(aim.x, aim.z).length() / Player.arrow_speed(ItemRegistry.get_item(bow_key), 1.0)
+	aim.y += 0.5 * Arrow.GRAVITY * tof * tof
+	p.yaw = atan2(-aim.x, -aim.z)
+	p.pitch = atan2(aim.y, Vector2(aim.x, aim.z).length())
+
+
+func _shoot_at(p: Player, m: Mob, bow_key: String, slot: int) -> bool:
+	p.inventory.selected = slot
+	_aim(p, m, bow_key)
+	await _wait(0.3)
+	Input.action_press("use")
+	# Keep the target in the sights while drawing (animals wander).
+	for k in 22:
+		_aim(p, m, bow_key)
+		await _wait(0.1)
+	_aim(p, m, bow_key)
+	if slot == 3:
+		await _shot("p16_drawing")
+	var bar: bool = _game().hud._mine_bar.visible
+	Input.action_release("use")
+	await _wait(1.5)
+	return bar
+
+
 func inv_give(p: Player, key: String) -> void:
 	p.inventory.set_slot(0, ItemStack.new(key, 1))
 	p.inventory.selected = 0
@@ -1489,6 +1609,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase16" in OS.get_cmdline_user_args():
+		await _run_phase16()
 		return
 	if "--dw-phase15" in OS.get_cmdline_user_args():
 		await _run_phase15()

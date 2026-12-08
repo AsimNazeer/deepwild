@@ -98,6 +98,14 @@ static func init() -> void:
 	shaped("compass", 1, [" I ", "IGI", " I "], {"I": "iron_ingot", "G": "glowdust"})
 	shaped("map", 1, ["PPP", "PCP", "PPP"], {"P": "paper", "C": "compass"})
 	shaped("boat", 1, ["P P", "PPP"], {"P": "#planks"})
+	# Bows and arrows (Phase 16). Each better bow is made from the one before.
+	shaped("overworld_bow", 1, [" ST", "S T", " ST"], {"S": "stick", "T": "silk_thread"})
+	shaped("skylands_bow", 1, [" X ", "XBX", " X "], {"X": "skyshard", "B": "overworld_bow"})
+	shaped("diamond_bow", 1, [" X ", "XBX", " X "], {"X": "diamond", "B": "skylands_bow"})
+	shaped("emerald_bow", 1, [" X ", "XBX", " X "], {"X": "emerald", "B": "diamond_bow"})
+	shaped("arrow", 4, ["C", "S", "F"], {"C": "cobblestone", "S": "stick", "F": "feather"})
+	shaped("ember_arrow", 8, ["AAA", "AEA", "AAA"], {"A": "arrow", "E": "ember_quartz"})
+	shaped("frost_arrow", 8, ["AAA", "AIA", "AAA"], {"A": "arrow", "I": "ice"})
 	# Building shapes.
 	for w in WOODS:
 		var pk := "%s_planks" % w

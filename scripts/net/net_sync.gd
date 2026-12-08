@@ -242,17 +242,48 @@ func s_hurt(amount: int, cause: String, from: Vector3) -> void:
 		net.game.player.vitals.damage(amount, cause, from)
 
 
-func arrow_fired(from: Vector3, vel: Vector3, kind: String = "arrow") -> void:
+func arrow_fired(from: Vector3, vel: Vector3, kind: String = "arrow", cause: String = "") -> void:
 	for id in _near_peers(from):
-		s_arrow.rpc_id(id, epoch, from, vel, kind)
+		s_arrow.rpc_id(id, epoch, from, vel, kind, cause)
 
 
 @rpc("authority", "call_remote", "unreliable", 2)
-func s_arrow(ep: int, from: Vector3, vel: Vector3, kind: String) -> void:
+func s_arrow(ep: int, from: Vector3, vel: Vector3, kind: String, cause: String = "") -> void:
 	if ep != epoch or not _game_ok():
 		return
-	var a := Arrow.fire(net.game.puppet_root(), net.game.world, from, vel, 0, null, kind)
+	var a := Arrow.fire(net.game.puppet_root(), net.game.world, from, vel, 0, null, kind, cause)
 	a.visual = true
+
+
+## Most damage a joiner's arrow may do, and its top speed (Phase 16).
+const MAX_ARROW_DAMAGE := 24
+const MAX_ARROW_SPEED := 60.0
+## Shots seen per joiner (tests).
+var shots_applied := 0
+
+
+## Joiner: the player shot an arrow; the host fires the real one.
+func client_shoot(from: Vector3, vel: Vector3, dmg: int, cause: String) -> void:
+	c_shoot.rpc_id(1, epoch, from, vel, dmg, cause)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_shoot(ep: int, from: Vector3, vel: Vector3, dmg: int, cause: String) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(info.get("shoot_t", 0)) < 250:
+		return
+	info.shoot_t = now
+	# Must start at the shooter's head, at a sane speed and damage.
+	if from.distance_to(Vector3(info.pos) + Vector3(0, 1.6, 0)) > 2.5 or vel.length() > MAX_ARROW_SPEED:
+		return
+	if not cause in ["", "ember", "frost"]:
+		cause = ""
+	var shooter: Node = net.remotes.get(multiplayer.get_remote_sender_id())
+	Arrow.fire(net.game.drops, net.game.world, from, vel, clampi(dmg, 1, MAX_ARROW_DAMAGE), shooter, "arrow", cause)
+	shots_applied += 1
 
 
 func explosion_fx(center: Vector3) -> void:

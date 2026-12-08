@@ -32,6 +32,9 @@ var armor_slot: int = -1
 var armor_points: int = 0
 ## Extra fraction of damage blocked per piece, above the normal armour cap.
 var armor_toughness: float = 0.0
+## Bows (Phase 16): arrow damage multiplier and seconds for a full draw.
+var bow_power: float = 0.0
+var draw_time: float = 1.0
 ## Second icon colour (tool heads use icon_color, handles this one).
 var icon_color2 := Color(0.45, 0.32, 0.18)
 

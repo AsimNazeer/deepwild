@@ -18,13 +18,20 @@ var stuck := false
 ## Joiner's copy of a host arrow: flies and sticks, hurts nobody.
 var visual := false
 var kind := "arrow"
+## What a hit does when it differs from `kind` (player Ember/Frost arrows
+## look like arrows but burn or slow): "ember", "frost" or "".
+var cause := ""
+## Item given back when a player walks over it once it is stuck (player
+## arrows in survival), or "".
+var pickup_key := ""
 var _age := 0.0
 var _stuck_t := 0.0
 
 
-static func fire(parent: Node, p_world: VoxelWorld, from: Vector3, vel: Vector3, dmg: int, p_shooter: Node, p_kind: String = "arrow") -> Arrow:
+static func fire(parent: Node, p_world: VoxelWorld, from: Vector3, vel: Vector3, dmg: int, p_shooter: Node, p_kind: String = "arrow", p_cause: String = "") -> Arrow:
 	var a := Arrow.new()
 	a.kind = p_kind
+	a.cause = p_cause
 	a.world = p_world
 	a.velocity = vel
 	a.damage = dmg
@@ -35,7 +42,7 @@ static func fire(parent: Node, p_world: VoxelWorld, from: Vector3, vel: Vector3,
 	Sfx.play("bow" if p_kind == "arrow" else "cast", from, -3.0, randf_range(0.9, 1.1) * (1.0 if p_kind == "arrow" else 0.6))
 	var net := NetSession.active()
 	if net != null and net.is_host():
-		net.sync.arrow_fired(from, vel, p_kind)
+		net.sync.arrow_fired(from, vel, p_kind, p_cause)
 	return a
 
 
@@ -91,7 +98,11 @@ func _ready() -> void:
 	tip.mesh = tb
 	tip.position = Vector3(0, 0, -0.38)
 	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color("9aa0a8")
+	tm.albedo_color = {"ember": Color("f08a2a"), "frost": Color("8ad8ff")}.get(cause, Color("9aa0a8"))
+	if cause != "":
+		tm.emission_enabled = true
+		tm.emission = tm.albedo_color
+		tm.emission_energy_multiplier = 1.5
 	tip.material_override = tm
 	add_child(tip)
 	var fl := MeshInstance3D.new()
@@ -119,7 +130,9 @@ func step(dt: float) -> void:
 	_age += dt
 	if stuck:
 		_stuck_t += dt
-		if _stuck_t > LIFETIME_STUCK:
+		if pickup_key != "" and _try_pickup():
+			return
+		if _stuck_t > (LIFETIME_STUCK * 7.5 if pickup_key != "" else LIFETIME_STUCK):
 			queue_free()
 		return
 	if _age > MAX_AGE:
@@ -137,7 +150,7 @@ func step(dt: float) -> void:
 		if _segment_hits_box(from, to, mn - Vector3.ONE * 0.1, mx + Vector3.ONE * 0.1):
 			# Bolts pass their kind as the cause: Vitals adds burning or
 			# slowness (also on joiners, whose damage arrives with the cause).
-			n.vitals.damage(damage, kind, from - velocity.normalized())
+			n.vitals.damage(damage, cause if cause != "" else kind, from - velocity.normalized())
 			queue_free()
 			return
 	# Then blocks.
@@ -177,3 +190,20 @@ static func _segment_hits_box(a: Vector3, b: Vector3, mn: Vector3, mx: Vector3) 
 			if t0 > t1:
 				return false
 	return true
+
+
+## A stuck player arrow goes back into the shooter's bag when they walk
+## over it.
+func _try_pickup() -> bool:
+	if shooter == null or not is_instance_valid(shooter) or not ("inventory" in shooter) or not ("body" in shooter):
+		return false
+	if shooter.body.position.distance_to(global_position) > 1.6:
+		return false
+	if shooter.inventory.add_item(pickup_key, 1) > 0:
+		return false
+	if shooter.has_signal("item_picked"):
+		shooter.item_picked.emit(pickup_key, 1)
+	Sfx.play("pickup", global_position, -8.0)
+	queue_free()
+	return true
+

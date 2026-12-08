@@ -336,6 +336,11 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	_note("p2_mob", {"id": mid})
 	_check(await _until(func(): return not is_instance_valid(m) or m.vitals.dead, 30.0), "joiner's hits killed the creature on the host (%d hits)" % sync.hits_applied)
 	await _read_note("p2_mob_seen_dead", 30.0)
+	# 1b. Phase 16: the joiner shoots a second creature with a bow.
+	var bm: Mob = g.mobs.spawn("mossback", _ground(w, cx + 3, cz + 3))
+	_note("p2_bow", {"id": bm.net_id})
+	_check(await _until(func(): return not is_instance_valid(bm) or bm.vitals.dead, 45.0), "joiner's arrows killed a creature on the host (%d shots)" % sync.shots_applied)
+	await _read_note("p2_bow_done", 30.0)
 	# 2. Items: the joiner walks over the creature's drops and gets them.
 	_check(await _until(func(): return _items_with(sync, "raw_mossback") == 0, 30.0), "joiner collected the creature's drops (host items left: %d)" % _items_with(sync, "raw_mossback"))
 	# 3. A hostile creature at night chases and hurts the joiner.
@@ -419,6 +424,30 @@ func _client_part2(home: Vector3) -> void:
 		tries += 1
 	_check(sync.puppets.has(mid) == false or sync.puppets[mid].vitals.dead, "creature died on the joiner's screen too (%d swings)" % tries)
 	_note("p2_mob_seen_dead", {})
+	# 1b. Shoot a creature with a bow (the host fires the real arrows).
+	var bn := await _read_note("p2_bow", 60.0)
+	var bid := int(bn.get("id", -1))
+	_check(await _until(func(): return sync.puppets.has(bid), 10.0), "bow target shows up for the joiner")
+	p.inventory.set_slot(0, ItemStack.new("emerald_bow", 1))
+	p.inventory.set_slot(1, ItemStack.new("arrow", 16))
+	p.inventory.selected = 0
+	var shots := 0
+	while shots < 12 and sync.puppets.has(bid) and is_instance_valid(sync.puppets[bid]) and not sync.puppets[bid].vitals.dead:
+		var bp: MobPuppet = sync.puppets[bid]
+		p.spawn_at(bp.target_pos + Vector3(4.0, 0.3, 0))
+		await _wait(0.4)
+		bp = sync.puppets.get(bid)
+		if bp == null or not is_instance_valid(bp):
+			break
+		var aim: Vector3 = bp.target_pos + Vector3(0, 0.6, 0) - p.eye_position()
+		p.yaw = atan2(-aim.x, -aim.z)
+		p.pitch = atan2(aim.y, Vector2(aim.x, aim.z).length())
+		p.shoot_bow(ItemRegistry.get_item("emerald_bow"), 1.0)
+		shots += 1
+		await _wait(0.7)
+	_check(not sync.puppets.has(bid) or sync.puppets[bid].vitals.dead, "creature shot dead on the joiner's screen (%d shots)" % shots)
+	_check((p.is_creative() or p.inventory.count_of("arrow") == 16 - shots) and shots > 0, "each shot used an arrow (%d left)" % p.inventory.count_of("arrow"))
+	_note("p2_bow_done", {})
 	# 2. Walk over the drops.
 	var got := false
 	for i in 40:

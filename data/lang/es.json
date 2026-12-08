@@ -241,5 +241,10 @@
  "No waypoints here yet.": "Aún no hay puntos aquí.",
  "Remove": "Quitar",
  "Go to nearest village": "Ir a la aldea más cercana",
- "Creative mode: teleport to the nearest village": "Modo creativo: ir al instante a la aldea más cercana"
+ "Creative mode: teleport to the nearest village": "Modo creativo: ir al instante a la aldea más cercana",
+ "Farshot": "Tiro lejano",
+ "+20% arrow damage per level": "+20% de daño de flecha por nivel",
+ "Quickdraw": "Tensado rápido",
+ "Draws 15% faster per level": "Se tensa un 15% más rápido por nivel",
+ "You have no arrows": "No tienes flechas"
 }

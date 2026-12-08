@@ -214,6 +214,16 @@ How to play together: one player opens a world and presses **Open to others** in
 | Creative: go to villages | Done (Asim asked) | Creative mode: the map's "Go to nearest village" button or /village teleports you to the nearest village (not the one you are in); you land on the ground once it loads |
 | Melting | Done | Snow cover and ice melt outside snowy biomes and next to lights (block light 11+, about 3 blocks from a torch), slowly, around each player |
 
+## Phase 16: Bows and arrows (done 2026-12-08, version 1.4.0, Asim asked)
+| Feature | Status | Notes |
+|---|---|---|
+| Four bows | Done | Overworld Bow (3 sticks + 3 Silk Thread), Skylands Bow (Overworld Bow + 4 Skyshard), Diamond Bow (Skylands Bow + 4 Diamonds), Emerald Bow (Diamond Bow + 4 Emeralds). Full-draw damage x1.0 / x1.3 / x1.6 / x2.0, draw time 1.0 / 0.85 / 0.75 / 0.6 s, durability 240 / 420 / 700 / 1100. Emerald is the strongest |
+| Shooting | Done | Hold Use to draw (bar under the crosshair, view zooms a little, you walk slower), let go to shoot. A longer draw flies faster and hits harder; a full draw adds a bonus. Uses one arrow and wears the bow; creative needs no arrows |
+| Arrows | Done | 4 Arrows = Cobblestone over a Stick over a Feather. 8 Ember Arrows = 8 arrows around Ember Quartz (set targets on fire). 8 Frost Arrows = 8 arrows around Ice (slow targets). Bonecasters still drop arrows; dungeons can hold bows and arrows |
+| Picking arrows up | Done | In survival, your arrows stuck in the ground or walls stay for a minute; walk over them to get them back |
+| Bow enchantments | Done | Farshot (+20% arrow damage per level, up to IV), Quickdraw (15% faster draw per level, up to III), Steadfast also works on bows |
+| Multiplayer | Done | A joiner's shot is fired by the host (checked: starts at the joiner, sane speed and damage, at most 4 a second) and everyone sees it |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

@@ -78,6 +78,20 @@ const FOODS := [
 	["sweetroot", "Sweetroot", 3, "root", "d8642a"],
 	["roasted_sweetroot", "Roasted Sweetroot", 6, "root", "9a4a1e"],
 ]
+## Bows (Phase 16): key, name, tier, power (arrow damage x), seconds to
+## fully draw, durability, limb colour, grip colour. Emerald is strongest.
+const BOWS := [
+	["overworld_bow", "Overworld Bow", 1, 1.0, 1.0, 240, "9a6a38", "e8e2d0"],
+	["skylands_bow", "Skylands Bow", 2, 1.3, 0.85, 420, "8cc8f0", "f4f8ff"],
+	["diamond_bow", "Diamond Bow", 3, 1.6, 0.75, 700, "5ee0d8", "e0fffc"],
+	["emerald_bow", "Emerald Bow", 4, 2.0, 0.6, 1100, "3ccf6a", "eaffea"],
+]
+## Arrows the bows shoot: key, name, tip colour, cause (what a hit does).
+const ARROWS := [
+	["arrow", "Arrow", "9aa0a8", "arrow"],
+	["ember_arrow", "Ember Arrow", "f08a2a", "ember"],
+	["frost_arrow", "Frost Arrow", "8ad8ff", "frost"],
+]
 ## Existing creature drops that become edible.
 const EDIBLE_DROPS := {"raw_mossback": 3, "rot_flesh": 2, "raw_woolhorn": 2, "raw_boar": 3, "raw_hopkit": 2, "raw_pebblehen": 2, "silverfin": 2, "ember_carp": 2}
 
@@ -178,6 +192,31 @@ static func register_all() -> void:
 	ItemRegistry.get_item("builder_wand").max_stack = 1
 	for k in ["compass", "map", "boat"]:
 		ItemRegistry.get_item(k).max_stack = 1
+	for bw in BOWS:
+		var bow := ItemDef.new()
+		bow.key = bw[0]
+		bow.display_name = bw[1]
+		bow.kind = ItemDef.Kind.TOOL
+		bow.max_stack = 1
+		bow.tool_type = "bow"
+		bow.tool_tier = bw[2]
+		bow.bow_power = bw[3]
+		bow.draw_time = bw[4]
+		bow.durability = bw[5]
+		bow.icon_shape = "bow"
+		bow.icon_color = Color(bw[6])
+		bow.icon_color2 = Color(bw[7])
+		ItemRegistry.register(bow)
+	for ar in ARROWS:
+		var it: ItemDef = ItemRegistry.get_item(ar[0])
+		if it == null:
+			it = ItemDef.new()
+			it.key = ar[0]
+			it.display_name = ar[1]
+			it.kind = ItemDef.Kind.MATERIAL
+			ItemRegistry.register(it)
+		it.icon_shape = "arrow_tip"
+		it.icon_color = Color(ar[2])
 	# Bottles and potions.
 	for b in [["glass_bottle", "Glass Bottle", Color(0, 0, 0, 0)], ["water_bottle", "Water Bottle", Color("3a6ad8")]]:
 		var bt := ItemDef.new()

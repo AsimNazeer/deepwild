@@ -223,6 +223,29 @@ static func draw(img: Image, shape: String, c: Color, c2: Color) -> bool:
 			_line(img, Vector2(6, 27), Vector2(21, 12), 2, Color("8a6a44"), Color("4a3a24"))
 			_disc(img, Vector2(23, 9), 5.0, c, dark)
 			_disc(img, Vector2(21.5, 7.5), 1.5, hi, hi)
+		"bow":
+			# Limb: an arc from top-right to bottom-left; string: straight line.
+			for i in 23:
+				var t := float(i) / 22.0
+				var a := lerpf(-PI * 0.25, PI * 0.75, t)
+				var p := Vector2(12, 12) + Vector2(cos(a - PI * 0.25), sin(a - PI * 0.25)) * 14.0
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						_put(img, int(p.x) + dx, int(p.y) + dy, dark if (absi(dx) + absi(dy)) == 2 else c)
+			_line(img, Vector2(25, 3), Vector2(3, 25), 0, c2, c2)
+			_disc(img, Vector2(17, 17), 2.0, Color("5a3a1e"), Color("3a2410"))
+		"arrow_tip":
+			for i in range(5, 26):
+				_put(img, i, 31 - i, Color("8a6a44"))
+				_put(img, i, 30 - i, Color("6a4a2c"))
+			for k in range(0, 6):
+				_put(img, 21 + k, 5, c)
+				_put(img, 26, 5 + k, c)
+				_put(img, 22 + k, 6, c)
+				_put(img, 25, 4 + k, c)
+			for k in range(0, 5):
+				_put(img, 4 + k, 24, Color("f0ece0"))
+				_put(img, 7, 23 + k, Color("f0ece0"))
 		"paper":
 			for y in range(6, 27):
 				for x in range(8, 25):

@@ -11,7 +11,7 @@ const TABLE := [
 	["lapis", 2, 8, 6], ["glowdust", 2, 8, 6], ["diamond", 1, 2, 3], ["emerald", 1, 3, 4],
 	["sungrain_seeds", 2, 6, 6], ["glass_bottle", 1, 3, 4], ["iron_pickaxe", 1, 1, 3],
 	["iron_sword", 1, 1, 3], ["iron_helmet", 1, 1, 2], ["rift_striker", 1, 1, 2],
-	["abyssite_scrap", 1, 1, 1],
+	["abyssite_scrap", 1, 1, 1], ["arrow", 4, 12, 6], ["overworld_bow", 1, 1, 3], ["ember_arrow", 2, 6, 2],
 ]
 
 

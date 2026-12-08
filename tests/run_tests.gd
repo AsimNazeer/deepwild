@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -3848,6 +3848,124 @@ func test_find_villages() -> void:
 	var t0 := Time.get_ticks_msec()
 	g.nearest_village(30000, -20000, 64.0)
 	check(Time.get_ticks_msec() - t0 < 4000, "the search is quick (%d ms)" % (Time.get_ticks_msec() - t0))
+
+
+func test_bow_items() -> void:
+	Recipes.init()
+	var bows := ["overworld_bow", "skylands_bow", "diamond_bow", "emerald_bow"]
+	var outs := {}
+	for r in Recipes.recipes:
+		outs[r.output] = r
+	var last_dmg := 0
+	var last_draw := 99.0
+	for i in bows.size():
+		var b := ItemRegistry.get_item(bows[i])
+		check(b != null and b.tool_type == "bow" and b.tool_tier == i + 1 and outs.has(bows[i]), "%s exists and can be crafted" % bows[i])
+		var d := Player.arrow_damage(b, 1.0)
+		check(d > last_dmg and b.draw_time < last_draw, "%s is stronger and quicker than the one before (%d damage, %.2f s)" % [bows[i], d, b.draw_time])
+		last_dmg = d
+		last_draw = b.draw_time
+		if i > 0:
+			check(outs[bows[i]].requirements().get(bows[i - 1], 0) == 1, "%s is made from the %s" % [bows[i], bows[i - 1]])
+	check(Player.arrow_damage(ItemRegistry.get_item("emerald_bow"), 1.0) >= 2 * Player.arrow_damage(ItemRegistry.get_item("overworld_bow"), 1.0) - 1, "the Emerald Bow is the strongest by far")
+	check(Player.arrow_damage(ItemRegistry.get_item("overworld_bow"), 0.2) < Player.arrow_damage(ItemRegistry.get_item("overworld_bow"), 1.0), "a full draw hits harder")
+	check(outs.has("arrow") and outs["arrow"].count == 4 and outs.has("ember_arrow") and outs.has("frost_arrow"), "arrows, Ember and Frost arrows can be crafted")
+	check(Enchanting.ENCHANTS["farshot"]["for"].has("bow") and Enchanting.ENCHANTS["quickdraw"]["for"].has("bow"), "bow enchantments")
+	check(ItemRegistry.get_icon("emerald_bow") != null and ItemRegistry.get_icon("ember_arrow") != null, "bow and arrow icons")
+
+
+func test_bow_shooting() -> void:
+	var a := _mob_arena(9160)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	MobRegistry.init()
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.01, 8.5))
+	p.inventory.clear()
+	p.inventory.set_slot(0, ItemStack.new("overworld_bow", 1))
+	p.inventory.set_slot(5, ItemStack.new("arrow", 5))
+	p.inventory.selected = 0
+	var bow := ItemRegistry.get_item("overworld_bow")
+	var shot := []
+	p.arrow_shot.connect(func(ar): shot.append(ar))
+	p.yaw = 0.0
+	p.pitch = 0.0
+	for i in 30:
+		p._update_bow(0.05, bow, {"use": true, "use_pressed": i == 0})
+	check(is_equal_approx(p.bow_draw, 1.0), "holding use draws the bow fully in a second")
+	p._update_bow(0.05, bow, {"use": false})
+	check(shot.size() == 1 and p.bow_draw == 0.0, "letting go shoots an arrow")
+	check(p.inventory.count_of("arrow") == 4 and int(p.inventory.get_slot(0).meta.get("dmg", 0)) == 1, "it uses an arrow and wears the bow")
+	var ar: Arrow = shot[0]
+	check(ar.damage == Player.arrow_damage(bow, 1.0) and ar.velocity.length() > 30.0 and ar.pickup_key == "arrow", "full-draw arrow: %d damage, %.0f blocks/s" % [ar.damage, ar.velocity.length()])
+	# A creature 12 blocks ahead (north) takes the hit.
+	var m: Mob = sp.spawn("rotwalker", Vector3(8.5, sy + 1.01, -3.5))
+	var hp := m.vitals.health
+	for i in 3:
+		p._update_bow(0.5, bow, {"use": true})
+	p.pitch = 0.02
+	p._update_bow(0.05, bow, {"use": false})
+	var ar2: Arrow = shot[1]
+	for i in 40:
+		if not is_instance_valid(ar2):
+			break
+		ar2.step(0.02)
+	check(m.vitals.health < hp, "the arrow hurts the creature (%d -> %d)" % [hp, m.vitals.health])
+	# Ember arrows set things on fire.
+	p.inventory.set_slot(5, ItemStack.new("ember_arrow", 3))
+	m.vitals.invuln = 0.0
+	for i in 3:
+		p._update_bow(0.5, bow, {"use": true})
+	p._update_bow(0.05, bow, {"use": false})
+	var ar3: Arrow = shot[2]
+	check(ar3.cause == "ember", "Ember arrows are shot when you carry them")
+	for i in 40:
+		if not is_instance_valid(ar3):
+			break
+		ar3.step(0.02)
+	check(m.vitals.burning > 0.0 or m.vitals.dead, "and set the creature burning")
+	m.queue_free()
+	# A short tap doesn't shoot.
+	p._update_bow(0.05, bow, {"use": true})
+	p._update_bow(0.05, bow, {"use": false})
+	check(shot.size() == 3, "a quick tap doesn't loose an arrow")
+	# Arrows stuck in the ground can be picked up again.
+	p.pitch = -0.6
+	for i in 3:
+		p._update_bow(0.5, bow, {"use": true})
+	p._update_bow(0.05, bow, {"use": false})
+	var ar4: Arrow = shot[3]
+	for i in 100:
+		if ar4.stuck:
+			break
+		ar4.step(0.02)
+	check(ar4.stuck, "the arrow sticks in the ground")
+	var before := p.inventory.count_of("ember_arrow")
+	p.spawn_at(ar4.global_position + Vector3(0, 0.1, 0))
+	ar4.step(0.05)
+	check(p.inventory.count_of("ember_arrow") == before + 1 and ar4.is_queued_for_deletion(), "walk over it to pick it up")
+	# No arrows: nothing happens.
+	p.inventory.set_slot(5, null)
+	p.inventory.set_slot(6, null)
+	for i in 30:
+		p._update_bow(0.05, bow, {"use": true})
+	check(p.bow_draw == 0.0, "no arrows, no draw in survival")
+	p.set_game_mode("creative")
+	for i in 30:
+		p._update_bow(0.05, bow, {"use": true})
+	p._update_bow(0.05, bow, {"use": false})
+	check(shot.size() == 5 and (shot[4] as Arrow).pickup_key == "", "creative shoots without arrows")
+	# Quickdraw.
+	var eb := ItemRegistry.get_item("emerald_bow")
+	p.inventory.set_slot(0, ItemStack.new("emerald_bow", 1))
+	var full := p.draw_seconds(eb)
+	Enchanting.apply(p.inventory.get_slot(0), {"quickdraw": 2})
+	check(p.draw_seconds(eb) < full * 0.75, "Quickdraw makes drawing faster")
+	for ar_any in shot:
+		if is_instance_valid(ar_any):
+			ar_any.queue_free()
+	_free_arena(a)
 
 
 func _cdist(a: Color, b: Color) -> float:

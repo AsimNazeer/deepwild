@@ -126,6 +126,10 @@ var waypoints: Array = []
 const MAX_WAYPOINTS := 50
 ## The boat being ridden (Phase 15), or null.
 var riding: Node3D = null
+## Bow draw 0..1 while the use button is held with a bow (Phase 16).
+var bow_draw := 0.0
+var _frame_dt := 0.0
+signal arrow_shot(arrow: Node3D)
 
 
 func setup(p_world: VoxelWorld, p_drops_root: Node3D, mode: String) -> void:
@@ -257,6 +261,9 @@ func _process(dt: float) -> void:
 
 
 func _process_body(dt: float) -> void:
+	# Timers the player waits on (drawing a bow) use real time even when
+	# the frame rate is low; physics steps are capped.
+	_frame_dt = minf(dt, 0.25)
 	dt = minf(dt, 0.05)
 	_clock += dt
 	if world == null:
@@ -345,6 +352,8 @@ func simulate(dt: float, inp: Dictionary) -> void:
 		speed *= 1.2
 	if vitals.has_effect("slowness"):
 		speed *= 0.55
+	if bow_draw > 0.0:
+		speed *= 0.4
 	# Hunger: resting costs least, walking more, running most.
 	var moving := wish.length_squared() > 0.01
 	vitals.activity = 3.0 if sprinting else (1.4 if moving else 1.0)
@@ -433,7 +442,7 @@ func _update_camera(dt: float, inp: Dictionary) -> void:
 	camera.position = Vector3(0, _eye, 0)
 	hurt_tilt = move_toward(hurt_tilt, 0.0, dt * 0.5)
 	camera.rotation = Vector3(pitch, yaw, hurt_tilt)
-	var want_fov := base_fov + (SPRINT_FOV if sprinting and not flying else 0.0)
+	var want_fov := base_fov + (SPRINT_FOV if sprinting and not flying else 0.0) - bow_draw * 12.0
 	camera.fov = lerpf(camera.fov, want_fov, clampf(dt * 8.0, 0.0, 1.0))
 
 
@@ -519,6 +528,11 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 			notice.emit("Use the striker inside a closed frame of Obsidian, Glow Lamps or Dark Bricks")
 		_update_selection_box()
 		return
+	if held != null and held.tool_type == "bow":
+		_update_bow(maxf(dt, _frame_dt), held, inp)
+		_update_selection_box()
+		return
+	bow_draw = 0.0
 	if inp.get("use_pressed", false) and use_special(held):
 		_update_selection_box()
 		return
@@ -1403,4 +1417,86 @@ func _ride(dt: float, inp: Dictionary) -> void:
 	body.position = riding.seat_position()
 	body.on_ground = true
 	body.in_water = false
+
+
+# ------------------------------------------------------------------ bows (Phase 16)
+
+const ARROW_KEYS := ["arrow", "ember_arrow", "frost_arrow"]
+## Arrow speed (blocks/s) at full draw with an Overworld Bow.
+const ARROW_SPEED := 34.0
+
+
+## Inventory slot of the arrows the bow will shoot: the first arrows in
+## the bag (hotbar first). -1 = none.
+func ammo_slot() -> int:
+	for i in Inventory.SIZE:
+		var s := inventory.get_slot(i)
+		if s != null and s.key in ARROW_KEYS:
+			return i
+	return -1
+
+
+## Seconds this bow needs for a full draw (Quickdraw makes it faster).
+func draw_seconds(bow: ItemDef) -> float:
+	var q := Enchanting.level(inventory.get_selected(), "quickdraw")
+	return maxf(0.2, bow.draw_time * (1.0 - 0.15 * q))
+
+
+func _update_bow(dt: float, bow: ItemDef, inp: Dictionary) -> void:
+	mine_progress = 0.0
+	eat_progress = 0.0
+	if inp.get("use", false):
+		if bow_draw == 0.0 and ammo_slot() < 0 and not is_creative():
+			if inp.get("use_pressed", false):
+				notice.emit("You have no arrows")
+			return
+		bow_draw = minf(1.0, bow_draw + dt / draw_seconds(bow))
+		return
+	if bow_draw > 0.0:
+		var d := bow_draw
+		bow_draw = 0.0
+		if d >= 0.15:
+			shoot_bow(bow, d)
+
+
+## Damage of an arrow from `bow` drawn `draw` (0..1): about 2 to 8 hearts'
+## worth of half hearts times the bow's power, more with Farshot; a full
+## draw adds one.
+static func arrow_damage(bow: ItemDef, draw: float, farshot: int = 0) -> int:
+	var base := (1.5 + 6.5 * draw) * bow.bow_power * (1.0 + 0.2 * farshot)
+	return roundi(base) + (1 if draw >= 0.98 else 0)
+
+
+static func arrow_speed(bow: ItemDef, draw: float) -> float:
+	return ARROW_SPEED * (0.25 + 0.75 * draw) * (1.0 + 0.08 * (bow.tool_tier - 1))
+
+
+## Fires an arrow from the held bow. Returns the arrow (null on a joiner,
+## where the host fires it).
+func shoot_bow(bow: ItemDef, draw: float) -> Node3D:
+	var slot := ammo_slot()
+	var key := "arrow"
+	if slot >= 0:
+		key = inventory.get_slot(slot).key
+	elif not is_creative():
+		return null
+	var cause: String = {"ember_arrow": "ember", "frost_arrow": "frost"}.get(key, "")
+	var dmg := arrow_damage(bow, draw, Enchanting.level(inventory.get_selected(), "farshot"))
+	var dir := look_direction()
+	var from := eye_position() + dir * 0.4 + Vector3(0, -0.1, 0)
+	var vel := dir * arrow_speed(bow, draw)
+	if not is_creative():
+		inventory.remove_from_slot(slot, 1)
+		use_selected_tool(1)
+	var gs := get_tree().root.get_node_or_null("GameState")
+	if gs != null and gs.net.is_client():
+		gs.net.sync.client_shoot(from, vel, dmg, cause)
+		Sfx.play("bow", from, -3.0)
+		return null
+	var parent: Node = drops_root if drops_root != null else get_parent()
+	var a := Arrow.fire(parent, world, from, vel, dmg, self, "arrow", cause)
+	if not is_creative():
+		a.pickup_key = key
+	arrow_shot.emit(a)
+	return a
 

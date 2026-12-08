@@ -8,7 +8,7 @@ extends RefCounted
 const ENCHANTS := {
 	"swiftcut": {"name": "Swiftcut", "max": 3, "for": ["pickaxe", "axe", "shovel", "hoe"],
 			"text": "Mines 25% faster per level"},
-	"steadfast": {"name": "Steadfast", "max": 3, "for": ["pickaxe", "axe", "shovel", "hoe", "sword", "rod", "armor"],
+	"steadfast": {"name": "Steadfast", "max": 3, "for": ["pickaxe", "axe", "shovel", "hoe", "sword", "rod", "bow", "armor"],
 			"text": "Wears out slower"},
 	"bounty": {"name": "Bounty", "max": 3, "for": ["pickaxe"],
 			"text": "Ores sometimes drop extra"},
@@ -22,6 +22,10 @@ const ENCHANTS := {
 			"text": "Less fall damage"},
 	"lure": {"name": "Lure", "max": 3, "for": ["rod"],
 			"text": "Fish bite sooner"},
+	"farshot": {"name": "Farshot", "max": 4, "for": ["bow"],
+			"text": "+20% arrow damage per level"},
+	"quickdraw": {"name": "Quickdraw", "max": 3, "for": ["bow"],
+			"text": "Draws 15% faster per level"},
 }
 const ROMAN := ["", "I", "II", "III", "IV", "V"]
 
