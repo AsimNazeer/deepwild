@@ -692,3 +692,26 @@ docs/screenshots/phase15_*.
 **Not done**: boats are not shared in multiplayer yet (joiners are told);
 maps show only land that has been loaded, not a saved explored-area map.
 
+## Phase 16 report (bows and arrows, Asim asked) - 2026-12-08, version 1.4.0
+
+**Done and tested**
+* Four bows, each made from the one before: Overworld Bow (sticks and Silk
+  Thread), Skylands Bow (+4 Skyshard), Diamond Bow (+4 Diamonds) and
+  Emerald Bow (+4 Emeralds), the strongest. Each is stronger, draws faster
+  and lasts longer than the one before.
+* Hold Use to draw (a bar shows, the view zooms in, you walk slower), let
+  go to shoot. A full draw flies furthest and hits hardest.
+* Arrows: 4 from Cobblestone, a Stick and a Feather. Ember Arrows set
+  things on fire, Frost Arrows slow them (8 at a time from 8 arrows and
+  Ember Quartz or Ice). Your arrows stuck in the ground can be picked up.
+* Bow enchantments: Farshot (more damage) and Quickdraw (faster draw).
+* Works for joiners too: the host fires their arrows (with checks).
+
+**Checks**: all automated checks pass (new: bow tiers and recipes,
+drawing, shooting, arrow use, wear, hits, fire, short taps, pickup, no
+arrows, creative, Quickdraw). `--dw-phase16` play-through with the real
+Use key: each bow hit a creature 12 blocks away (9, 11, 14 and 17
+damage), a Frost arrow slowed a boar, an arrow was picked back up. The
+two-copy network test now also has the joiner shoot a creature dead.
+Screenshots in docs/screenshots/phase16_*.
+

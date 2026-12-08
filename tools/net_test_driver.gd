@@ -448,10 +448,11 @@ func _client_part2(home: Vector3) -> void:
 	_check(not sync.puppets.has(bid) or sync.puppets[bid].vitals.dead, "creature shot dead on the joiner's screen (%d shots)" % shots)
 	_check((p.is_creative() or p.inventory.count_of("arrow") == 16 - shots) and shots > 0, "each shot used an arrow (%d left)" % p.inventory.count_of("arrow"))
 	_note("p2_bow_done", {})
-	# 2. Walk over the drops.
+	# 2. Walk over the drops (of both creatures: the bow one dropped some too).
 	var got := false
-	for i in 40:
-		if p.inventory.count_of("raw_mossback") > 0:
+	for i in 60:
+		var left := sync.items.values().filter(func(d): return is_instance_valid(d) and d.stack.key == "raw_mossback").size()
+		if p.inventory.count_of("raw_mossback") > 0 and left == 0:
 			got = true
 			break
 		for d in sync.items.values():
