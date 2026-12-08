@@ -193,6 +193,14 @@ How to play together: one player opens a world and presses **Open to others** in
 | Village raids | Done | Some nights (35% per village per night) when you are in a village, a war horn sounds and 4 Rotwalkers and 2 Bonecasters march in from outside, attacking villagers and players. Beat them all and the Wayfolk give you 5 emeralds |
 | Fix: villagers arriving late | Done | Villages were filled with Wayfolk about a minute after arriving instead of 2 seconds (timer counted frames, not checks) |
 
+## Phase 14: Languages and accessibility (done 2026-12-08, version 1.2.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Bigger text | Done | Settings > Accessibility > Text and screen size: Normal, Large (115%), Larger (130%), Largest (150%). Scales every menu, the HUD and the game screen; saved |
+| Colour-blind help | Done | Settings > Accessibility > Colour-blind help: red-weak (protanopia), green-weak (deuteranopia), blue-weak (tritanopia). A full-screen colour filter (daltonize) moves colour differences the player can't see into ones they can; greys stay the same; clicks pass through |
+| English only | Done | Asim asked for English only (2026-12-08). The Language page is hidden and every player gets English |
+| Urdu and Spanish names and messages | Ready, switched off | All 319 item, block, creature and place names, effects, enchantments, death messages and in-game messages have Urdu and Spanish text (data/lang/*_names.json, made by tools/lang/make_names.py). Switch on with Lang.CHOICE_ENABLED = true |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

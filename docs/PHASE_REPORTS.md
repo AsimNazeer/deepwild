@@ -633,3 +633,31 @@ Screenshots in docs/screenshots/phase13_*.
 **Not done**: snow and ice don't melt; joiners brew only while the stand is
 open and don't see the raid message; dungeons and raids only use existing
 creatures.
+
+## Phase 14 report (languages and accessibility) - 2026-12-08, version 1.2.0
+
+**Done and tested**
+* Bigger text. Settings now has an Accessibility page. "Text and screen
+  size" makes every menu, the HUD and the game screen 115%, 130% or 150%
+  bigger. The hotbar still fits on a 1280x720 screen at 150%, and the
+  inventory shrinks itself to fit.
+* Colour-blind help. Three filters (red-weak, green-weak, blue-weak) shift
+  colours that are hard to tell apart into ones that can be seen. It works
+  over the whole game and every menu, leaves greys alone and does not get
+  in the way of clicks.
+* English only, as Asim asked. The Language page is gone and the game
+  always starts in English.
+* The Urdu and Spanish work is kept but switched off: every item, block,
+  creature and place name, plus messages, tooltips and death messages, has
+  a translation and is ready if the language choice is ever wanted again.
+
+**Checks**: 850 automated checks pass (new: every name and message has
+both translations with the same value slots, tooltips and messages in each
+language, English unchanged; text size scales and is capped, the filter is
+added and removed, it separates red from green for red-weak and green-weak
+viewers, greys untouched). `--dw-phase14` play-through in the real game
+PASS. Screenshots in docs/screenshots/phase14_*.
+
+**Not done**: sound subtitles, a high-contrast HUD and remapping the
+on-screen touch buttons.
+

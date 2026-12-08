@@ -352,6 +352,11 @@ func start_raid(center: Vector3, from: Vector3) -> Array:
 	if dir.length() < 1.0:
 		dir = Vector3(1, 0, 0)
 	dir = dir.normalized()
+	# One raid per village per night, also when a raid is started by hand.
+	if _vgen != null:
+		for v in _vgen.villages_near(floori(center.x), floori(center.z), 40.0):
+			var cell: Vector2i = v["cell"]
+			_raid_checked["%d,%d" % [cell.x, cell.y]] = true
 	var raiders := []
 	var kinds := ["rotwalker", "rotwalker", "rotwalker", "rotwalker", "bonecaster", "bonecaster"]
 	for i in kinds.size():
