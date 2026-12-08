@@ -217,6 +217,12 @@ static func mob_data(m: Mob) -> Dictionary:
 		d["b"] = m.baby_left
 	if m.breed_cd > 0.0:
 		d["c"] = m.breed_cd
+	if m.tamer != "":
+		d["tm"] = m.tamer
+		if m.sitting:
+			d["st"] = true
+	if m.saddled:
+		d["sd"] = true
 	if m.def.trader:
 		d["pr"] = m.profession
 		if m.home != Vector3.INF:
@@ -246,6 +252,10 @@ func _restore(d: Dictionary) -> Mob:
 		var hm: Array = d.get("hm", [])
 		if hm.size() == 3:
 			m.home = Vector3(float(hm[0]), float(hm[1]), float(hm[2]))
+	m.tamer = String(d.get("tm", ""))
+	m.sitting = bool(d.get("st", false))
+	m.saddled = bool(d.get("sd", false))
+	m.refresh_gear()
 	m._apply_size()
 	return m
 

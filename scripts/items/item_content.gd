@@ -60,6 +60,8 @@ const MATERIALS := [
 	["compass", "Compass", "compass", "c8c8d0"],
 	["map", "Map", "map", "e8dcb0"],
 	["boat", "Wooden Boat", "boat", "a8743c"],
+	# Phase 17: companions.
+	["saddle", "Saddle", "saddle", "8a5430"],
 ]
 
 ## Food: key, name, hunger points (20 = full bar), icon shape, colour.
@@ -190,7 +192,7 @@ static func register_all() -> void:
 	ItemRegistry.register(crown)
 	ItemRegistry.get_item("umbral_beacon").max_stack = 1
 	ItemRegistry.get_item("builder_wand").max_stack = 1
-	for k in ["compass", "map", "boat"]:
+	for k in ["compass", "map", "boat", "saddle"]:
 		ItemRegistry.get_item(k).max_stack = 1
 	for bw in BOWS:
 		var bow := ItemDef.new()

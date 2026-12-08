@@ -83,6 +83,8 @@ func _ready() -> void:
 	player.setup(world, drops, String(level.get("game_mode", "survival")))
 	player.mouse_sensitivity = float(GameState.settings.mouse_sensitivity)
 	player.invert_y = bool(GameState.settings.get("invert_y", false))
+	if net != null and String(net.player_name) != "":
+		player.player_name = String(net.player_name)
 	add_child(player)
 	player.base_fov = float(GameState.settings.fov)
 	player.camera.fov = player.base_fov

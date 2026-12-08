@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -4267,4 +4267,204 @@ func test_raids() -> void:
 			emeralds += d.stack.count
 	check(sp.raid.is_empty() and emeralds == MobSpawner.RAID_REWARD, "beating the raid gives %d emeralds" % emeralds)
 	check(SoundSynth.has_sound("raid_horn"), "raid horn sound")
+	_free_arena(a)
+
+
+# ------------------------------------------------------------------ Phase 17: companions
+
+func test_companion_taming() -> void:
+	MobRegistry.init()
+	var dp := MobRegistry.get_def("duskpaw")
+	var gl := MobRegistry.get_def("galloper")
+	check(dp != null and dp.pet and dp.tame_item == "bone" and "surface_day_grass" in dp.spawn_rules, "Duskpaw: a wild pet, tamed with bones, found on grassland")
+	check(gl != null and gl.rideable and gl.tame_item == "apple" and "surface_day_grass" in gl.spawn_rules, "Galloper: a wild mount, tamed with apples, found on grassland")
+	Recipes.init()
+	var outs := {}
+	for r in Recipes.recipes:
+		outs[r.output] = r
+	check(ItemRegistry.exists("saddle") and outs.has("saddle") and ItemRegistry.get_item("saddle").max_stack == 1, "a Saddle can be crafted")
+	var a := _mob_arena(9170)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.01, 8.5))
+	p.player_name = "Asim"
+	var m: Mob = sp.spawn("duskpaw", Vector3(10.5, sy + 1.01, 8.5))
+	check(not m.model.role_visible("collar"), "a wild Duskpaw has no collar")
+	check(not m.try_tame(p, 0.9), "a bone does not always work")
+	check(m.try_tame(p, 0.1) and m.tamer == "Asim" and m.is_owned_by(p), "a lucky bone tames it, and it knows its owner by name")
+	check(m.model.role_visible("collar"), "a tamed Duskpaw wears a collar")
+	# Taming through the right-click: bones are used up, tries repeat.
+	var m2: Mob = sp.spawn("duskpaw", Vector3(6.5, sy + 1.01, 8.5))
+	p.inventory.clear()
+	p.inventory.set_slot(0, ItemStack.new("bone", 30))
+	p.inventory.selected = 0
+	var tries := 0
+	while not m2.is_tamed() and tries < 30:
+		p.companion_use(m2)
+		tries += 1
+	check(m2.is_tamed() and p.inventory.count_of("bone") == 30 - tries, "right-clicking with bones tames it in the end (%d bones)" % tries)
+	# Sit / stand.
+	p.inventory.clear()
+	p.companion_use(m)
+	check(m.sitting, "right-click with an empty hand: it sits")
+	p.companion_use(m)
+	check(not m.sitting, "again: it follows")
+	# Healing with meat.
+	m.vitals.health = 5
+	p.inventory.set_slot(0, ItemStack.new("raw_boar", 2))
+	p.companion_use(m)
+	check(m.vitals.health == 11 and p.inventory.count_of("raw_boar") == 1, "meat heals a tamed Duskpaw")
+	# Someone else's pet does not obey.
+	var other: Mob = sp.spawn("duskpaw", Vector3(8.5, sy + 1.01, 11.5))
+	other.tamer = "SomeoneElse"
+	other.refresh_gear()
+	p.inventory.clear()
+	check(other.is_owned_by(p), "in single player you look after every tamed creature (even after a name change)")
+	var p2 := Player.new()
+	p2.setup(w, a[3], "survival")
+	root.add_child(p2)
+	p2.player_name = "SomeoneElse"
+	check(other.owner_node() == p2 and not other.is_owned_by(p), "a pet with another owner's name is not yours")
+	# Save and load keep the owner and sitting.
+	m.toggle_sit()
+	var d := MobSpawner.mob_data(m)
+	check(d.get("tm", "") == "Asim" and d.get("st", false) == true, "saving keeps the owner and sitting")
+	var back: Mob = sp._restore(d)
+	check(back.tamer == "Asim" and back.sitting and back.model.role_visible("collar"), "loading brings them back")
+	root.remove_child(p2)
+	p2.free()
+	_free_arena(a)
+
+
+func test_pet_follow_fight() -> void:
+	MobRegistry.init()
+	var a := _mob_arena(9171)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.01, 8.5))
+	p.player_name = "Asim"
+	var m: Mob = sp.spawn("duskpaw", Vector3(14.5, sy + 1.01, 8.5))
+	m.try_tame(p, 0.0)
+	for i in 100:
+		m.update(0.05)
+	var d := Vector2(m.body.position.x - 8.5, m.body.position.z - 8.5).length()
+	check(d < Mob.PET_FOLLOW + 1.0, "a tamed Duskpaw comes to its owner (%.1f blocks away)" % d)
+	# Sitting: it stays.
+	m.toggle_sit()
+	p.spawn_at(Vector3(8.5, sy + 1.01, 18.5))
+	var sit_at := m.body.position
+	for i in 60:
+		m.update(0.05)
+	check(m.body.position.distance_to(sit_at) < 0.5, "a sitting Duskpaw stays put")
+	m.toggle_sit()
+	# Far away: it jumps to you.
+	p.spawn_at(Vector3(8.5, sy + 1.01, -22.5))
+	for i in 3:
+		m.update(0.05)
+	d = Vector2(m.body.position.x - 8.5, m.body.position.z + 22.5).length()
+	check(d < 4.0, "left far behind, it catches up by jumping to you (%.1f blocks)" % d)
+	# It bites what hurts you.
+	var z: Mob = sp.spawn("rotwalker", Vector3(m.body.position.x + 3.0, sy + 1.01, m.body.position.z))
+	z.is_night = true
+	var hp := z.vitals.health
+	Mob.note_attack(z, p)
+	check(p.last_attacker == z, "the owner remembers who hurt them")
+	for i in 120:
+		m.update(0.05)
+		z.vitals.invuln = 0.0
+		if z.vitals.dead:
+			break
+	check(z.vitals.health < hp, "the Duskpaw attacks the creature that hurt its owner (%d -> %d)" % [hp, z.vitals.health])
+	# And what you attack.
+	var boar: Mob = sp.spawn("bristleboar", Vector3(m.body.position.x - 3.0, sy + 1.01, m.body.position.z))
+	m.pet_target = null
+	p.last_attacker = null
+	p.last_attacker_ms = 0
+	m.last_attacker = null
+	var bhp := boar.vitals.health
+	p.attack_mob(boar)
+	check(p.last_attacked == boar, "the owner remembers what they hit")
+	boar.vitals.invuln = 0.0
+	for i in 80:
+		m.update(0.05)
+		boar.vitals.invuln = 0.0
+		if boar.vitals.dead:
+			break
+	check(boar.vitals.health < bhp - 1 or boar.vitals.dead, "and helps fight what its owner attacks")
+	# It never attacks its owner's other pets.
+	var m3: Mob = sp.spawn("duskpaw", Vector3(m.body.position.x + 1.5, sy + 1.01, m.body.position.z))
+	m3.try_tame(p, 0.0)
+	m.pet_target = null
+	p.last_attacked = m3
+	p.last_attacked_ms = Time.get_ticks_msec()
+	m.update(0.05)
+	check(m.pet_target == null, "it leaves its owner's other pets alone")
+	_free_arena(a)
+
+
+func test_galloper_riding() -> void:
+	MobRegistry.init()
+	var a := _mob_arena(9172)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var drops: Node3D = a[3]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.01, 8.5))
+	var g: Mob = sp.spawn("galloper", Vector3(8.5, sy + 1.01, 6.5))
+	p.inventory.clear()
+	p.companion_use(g)
+	check(p.riding == null, "a wild Galloper cannot be ridden")
+	p.inventory.set_slot(0, ItemStack.new("apple", 40))
+	p.inventory.selected = 0
+	var tries := 0
+	while not g.is_tamed() and tries < 40:
+		p.companion_use(g)
+		tries += 1
+	check(g.is_tamed(), "apples win a Galloper over (%d apples)" % tries)
+	p.inventory.clear()
+	p.companion_use(g)
+	check(p.riding == null and not g.saddled, "no saddle, no riding")
+	p.inventory.set_slot(0, ItemStack.new("saddle", 1))
+	p.companion_use(g)
+	check(g.saddled and p.inventory.count_of("saddle") == 0 and g.model.role_visible("saddle"), "a Saddle goes on (and shows)")
+	p.companion_use(g)
+	check(p.riding == g and g.rider == p, "right-click a saddled Galloper to ride it")
+	check(p.body.position.distance_to(g.seat_position()) < 0.01, "you sit in the saddle")
+	p.yaw = 0.0
+	var start := g.body.position
+	var t := 0.0
+	while t < 2.0:
+		p.simulate(0.05, {"move": Vector2(0, 1)})
+		t += 0.05
+	var moved := Vector2(g.body.position.x - start.x, g.body.position.z - start.z).length()
+	check(moved > 12.0, "it gallops much faster than walking (%.1f blocks in 2 s)" % moved)
+	check(p.body.position.distance_to(g.seat_position()) < 0.01, "the rider moves with it")
+	# Jump a two-block wall... no, one and a half: it clears a 1-block wall with ease.
+	var gx := floori(g.body.position.x)
+	var gz := floori(g.body.position.z)
+	for x in range(gx - 3, gx + 4):
+		w.set_block(x, sy + 1, gz - 3, BlockRegistry.id_of("stone"))
+	var top := 0.0
+	for i in 30:
+		p.simulate(0.05, {"move": Vector2(0, 1), "jump": i < 3})
+		top = maxf(top, g.body.position.y - (sy + 1))
+	check(top > 1.2, "Jump leaps high (%.2f blocks)" % top)
+	check(g.body.position.z < gz - 3, "and over a wall")
+	p.simulate(0.05, {"move": Vector2.ZERO, "sneak": true})
+	check(p.riding == null and g.rider == null, "Sneak gets off")
+	var d := MobSpawner.mob_data(g)
+	check(d.get("sd", false) == true and d.get("tm", "") != "", "saving keeps the saddle and the owner")
+	# A Galloper that dies drops its saddle.
+	var before := drops.get_child_count()
+	g.vitals.damage(1000, "void")
+	var saddle_dropped := false
+	for n in drops.get_children():
+		if n is DroppedItem and n.stack != null and n.stack.key == "saddle":
+			saddle_dropped = true
+	check(saddle_dropped and drops.get_child_count() > before, "a lost Galloper drops its saddle")
 	_free_arena(a)

@@ -98,6 +98,7 @@ static func init() -> void:
 	shaped("compass", 1, [" I ", "IGI", " I "], {"I": "iron_ingot", "G": "glowdust"})
 	shaped("map", 1, ["PPP", "PCP", "PPP"], {"P": "paper", "C": "compass"})
 	shaped("boat", 1, ["P P", "PPP"], {"P": "#planks"})
+	shaped("saddle", 1, ["WWW", "WIW", "I I"], {"W": "#wool", "I": "iron_ingot"})
 	# Bows and arrows (Phase 16). Each better bow is made from the one before.
 	shaped("overworld_bow", 1, [" ST", "S T", " ST"], {"S": "stick", "T": "silk_thread"})
 	shaped("skylands_bow", 1, [" X ", "XBX", " X "], {"X": "skyshard", "B": "overworld_bow"})

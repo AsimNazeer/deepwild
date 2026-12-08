@@ -150,7 +150,8 @@ func step(dt: float) -> void:
 		if _segment_hits_box(from, to, mn - Vector3.ONE * 0.1, mx + Vector3.ONE * 0.1):
 			# Bolts pass their kind as the cause: Vitals adds burning or
 			# slowness (also on joiners, whose damage arrives with the cause).
-			n.vitals.damage(damage, cause if cause != "" else kind, from - velocity.normalized())
+			if n.vitals.damage(damage, cause if cause != "" else kind, from - velocity.normalized()):
+				Mob.note_attack(shooter, n)
 			queue_free()
 			return
 	# Then blocks.

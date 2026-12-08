@@ -124,8 +124,15 @@ var _edit_mat: ShaderMaterial
 ## Waypoints (Phase 15): [{"name", "pos": [x, y, z], "dim"}], saved.
 var waypoints: Array = []
 const MAX_WAYPOINTS := 50
-## The boat being ridden (Phase 15), or null.
+## The boat or mount being ridden (Phase 15/17), or null.
 var riding: Node3D = null
+## Name pets and mounts know their owner by (Phase 17).
+var player_name := "Player"
+## Who hit us last and what we hit last (msec), for pets.
+var last_attacker: Node3D = null
+var last_attacker_ms := 0
+var last_attacked: Node3D = null
+var last_attacked_ms := 0
 ## Bow draw 0..1 while the use button is held with a bow (Phase 16).
 var bow_draw := 0.0
 var _frame_dt := 0.0
@@ -486,6 +493,10 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 		var bt2 := boat_in_sight()
 		if bt2 != null and bt2.rider == null:
 			mount(bt2)
+			_update_selection_box()
+			return
+		var cm := mob_in_sight()
+		if cm != null and companion_use(cm):
 			_update_selection_box()
 			return
 		if _selected_item_key() == "boat" and place_boat():
@@ -1070,7 +1081,7 @@ func mob_in_sight() -> Node3D:
 	var best_t := reach
 	for n in get_tree().get_nodes_in_group("mobs"):
 		var m = n  # a Mob, or a MobPuppet when joined to a host
-		if not (m is Mob or m is MobPuppet) or m.vitals.dead:
+		if not (m is Mob or m is MobPuppet) or m.vitals.dead or m == riding:
 			continue
 		var t: float = _ray_box(o, dir, m.body.aabb_min() - Vector3.ONE * 0.05, m.body.aabb_max() + Vector3.ONE * 0.05)
 		if t >= 0.0 and t < best_t:
@@ -1094,6 +1105,8 @@ func attack_mob(m) -> bool:
 		dmg = 1000
 	vitals.add_exhaustion(0.08)
 	var hit: bool = m.hurt(dmg, body.position, "player")
+	if hit and m is Mob:
+		Mob.note_attack(self, m)
 	if hit and flame > 0 and "vitals" in m and m.vitals is Vitals:
 		m.vitals.burning = maxf(m.vitals.burning, 4.0 * flame)
 	if hit and it != null and it.is_tool():
@@ -1362,7 +1375,7 @@ func break_boat(b: Boat) -> void:
 	b.queue_free()
 
 
-func mount(b: Boat) -> void:
+func mount(b: Node3D) -> void:
 	riding = b
 	b.rider = self
 	flying = false
@@ -1408,15 +1421,79 @@ func _ride(dt: float, inp: Dictionary) -> void:
 	var mv: Vector2 = inp.get("move", Vector2.ZERO)
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
-	var wish := forward * mv.y + right * mv.x * 0.4
+	if riding is Mob and riding.vitals.dead:
+		dismount()
+		return
+	var wish := forward * mv.y + right * mv.x * (0.7 if riding is Mob else 0.4)
 	if wish.length_squared() > 1.0:
 		wish = wish.normalized()
-	riding.step(dt, wish)
+	if riding.has_method("ride_step"):
+		riding.ride_step(dt, wish, bool(inp.get("jump", false)))
+	else:
+		riding.step(dt, wish)
 	vitals.activity = 1.2 if wish.length_squared() > 0.01 else 1.0
 	body.velocity = Vector3.ZERO
 	body.position = riding.seat_position()
 	body.on_ground = true
 	body.in_water = false
+
+
+# ------------------------------------------------------------------ companions (Phase 17)
+
+## Right-click on a creature that can be a companion: tame it, heal it,
+## saddle it, ride it or tell it to sit. Returns true if something happened.
+func companion_use(m: Node3D) -> bool:
+	if not ("def" in m) or not (m.def.pet or m.def.rideable):
+		return false
+	var held := held_key()
+	if m is MobPuppet:
+		if held == m.def.tame_item or held == "saddle" or held == "":
+			notice.emit("Pets and mounts work in single player and for the host for now")
+			return true
+		return false
+	var mob: Mob = m
+	if mob.vitals.dead or mob.is_baby():
+		return false
+	if not mob.is_tamed():
+		if held != mob.def.tame_item:
+			if held == "" and mob.def.rideable:
+				notice.emit(Lang.f("Win the %s over with an %s first", [mob.def.display_name, ItemRegistry.get_item(mob.def.tame_item).display_name]))
+				return true
+			return false
+		if not is_creative():
+			inventory.remove_from_slot(inventory.selected, 1)
+		if mob.try_tame(self, 0.0 if is_creative() else -1.0):
+			notice.emit(Lang.f("The %s is now yours!", [mob.def.display_name]))
+		else:
+			notice.emit(Lang.f("The %s is not sure about you yet", [mob.def.display_name]))
+		return true
+	if held in mob.def.heal_foods and mob.heal_with(held):
+		if not is_creative():
+			inventory.remove_from_slot(inventory.selected, 1)
+		return true
+	if not mob.is_owned_by(self):
+		notice.emit(Lang.f("This %s belongs to %s", [mob.def.display_name, mob.tamer]))
+		return true
+	if mob.def.rideable:
+		if not mob.saddled:
+			if held == "saddle":
+				mob.saddled = true
+				mob.refresh_gear()
+				Sfx.play("click", mob.body.position, -2.0, 0.7)
+				if not is_creative():
+					inventory.remove_from_slot(inventory.selected, 1)
+				return true
+			notice.emit(Lang.f("Put a Saddle on the %s to ride it", [mob.def.display_name]))
+			return true
+		if mob.rider == null:
+			mount(mob)
+			return true
+		return false
+	if mob.def.pet:
+		mob.toggle_sit()
+		notice.emit(Lang.f("%s: sitting" if mob.sitting else "%s: following you", [mob.def.display_name]))
+		return true
+	return false
 
 
 # ------------------------------------------------------------------ bows (Phase 16)

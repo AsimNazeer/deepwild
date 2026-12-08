@@ -224,6 +224,15 @@ How to play together: one player opens a world and presses **Open to others** in
 | Bow enchantments | Done | Farshot (+20% arrow damage per level, up to IV), Quickdraw (15% faster draw per level, up to III), Steadfast also works on bows |
 | Multiplayer | Done | A joiner's shot is fired by the host (checked: starts at the joiner, sane speed and damage, at most 4 a second) and everyone sees it |
 
+## Phase 17: Companions (done 2026-12-08, version 1.5.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Duskpaw (pet) | Done | A lean slate-blue hunter with amber eyes and a violet tail tip, found now and then on grassland. Right-click it with a Bone: about one bone in three wins it over (hearts, and it gets a red collar). Tamed, it follows you, jumps to your side if left more than 24 blocks behind, and bites what hurts you or what you hit (never your other pets). Right-click with an empty hand: sit / follow. Meat heals it. It does not run away when hurt |
+| Galloper (mount) | Done | A tall sand-coloured strider with dark back stripes, found on grassland in small herds. Apples win it over (about one in three), Sungrain makes tamed or wild pairs breed, Apples / Sungrain / Bread heal it |
+| Saddle and riding | Done | Saddle = 5 wool + 2 Iron Ingots (`WWW / WIW / I I`). Right-click a tamed Galloper with it, then right-click to ride: forward/back where you look, about 9 blocks/s, Jump leaps about 1.6 blocks, Sneak gets off. A Galloper that dies drops its saddle |
+| Saving | Done | Owner, sitting and saddle are saved with the creature. Pets know their owner by player name; in single player you look after every tamed creature in the world |
+| Multiplayer | Partly | Joiners see collars, saddles and sitting pets; taming, saddling and riding are for single player and the host for now (joiners get a notice) |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

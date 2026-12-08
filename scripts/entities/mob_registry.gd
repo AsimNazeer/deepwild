@@ -52,6 +52,17 @@ class MobDef:
 	var boss := false
 	## Size multiplier of the model (boss).
 	var model_scale := 1.0
+	## Companions (Phase 17): a pet follows and defends its owner; a mount
+	## can be saddled and ridden. Both are tamed with tame_item (a chance
+	## each time) and healed with heal_foods once tamed.
+	var pet := false
+	var rideable := false
+	var tame_item := ""
+	var tame_chance := 0.34
+	var heal_foods: PackedStringArray = PackedStringArray()
+	## Riding speed (blocks/s) and jump speed of a mount.
+	var ride_speed := 9.0
+	var ride_jump := 9.6
 
 
 static var defs: Dictionary = {}
@@ -171,6 +182,71 @@ static func _register_animals() -> void:
 	_add(d)
 
 
+## Phase 17 companions.
+static func _register_companions() -> void:
+	# --- Duskpaw: a lean slate-blue hunter with amber eyes, dark-tipped ears
+	# and a violet tail tip. Wild ones keep their distance; a bone may win
+	# one over. Tamed, it follows you, sits when told and bites what you fight.
+	var d := _animal("duskpaw", "Duskpaw", 16, 0.28, 0.85, [], [], 3, Vector2i(1, 2))
+	d.pet = true
+	d.tame_item = "bone"
+	d.heal_foods = PackedStringArray(["raw_mossback", "raw_woolhorn", "raw_boar", "raw_hopkit", "raw_pebblehen",
+			"cooked_mossback", "cooked_woolhorn", "cooked_boar", "cooked_hopkit", "cooked_pebblehen", "rot_flesh"])
+	d.walk_speed = 1.4
+	d.chase_speed = 5.2
+	d.damage = 4
+	d.attack_range = 1.4
+	d.attack_cooldown = 0.8
+	var fur := Color("56627a")
+	var dark := Color("2e3444")
+	d.parts = _quad_legs(Vector3(0.1, 0.34, 0.1), 0.11, 0.22, dark) + [
+		["body", Vector3(0.32, 0.3, 0.66), Vector3(0, 0.5, 0), fur, Vector3.ZERO, "body"],
+		["belly", Vector3(0.26, 0.06, 0.5), Vector3(0, 0.34, 0), Color("a8b0c0"), Vector3.ZERO, "fixed"],
+		["head", Vector3(0.3, 0.28, 0.3), Vector3(0, 0.68, -0.42), fur.lightened(0.06), Vector3(0, 0, 0.12), "head"],
+		["snout", Vector3(0.14, 0.12, 0.16), Vector3(0, 0.62, -0.63), Color("a8b0c0"), Vector3.ZERO, "head_fixed"],
+		["nose", Vector3(0.06, 0.05, 0.02), Vector3(0, 0.67, -0.72), Color("1a1820"), Vector3.ZERO, "head_fixed"],
+		["ear_l", Vector3(0.08, 0.14, 0.06), Vector3(-0.09, 0.89, -0.4), dark, Vector3.ZERO, "head_fixed"],
+		["ear_r", Vector3(0.08, 0.14, 0.06), Vector3(0.09, 0.89, -0.4), dark, Vector3.ZERO, "head_fixed"],
+		["eye_l", Vector3(0.05, 0.05, 0.02), Vector3(-0.08, 0.72, -0.571), Color("f0a830"), Vector3.ZERO, "eye"],
+		["eye_r", Vector3(0.05, 0.05, 0.02), Vector3(0.08, 0.72, -0.571), Color("f0a830"), Vector3.ZERO, "eye"],
+		["tail", Vector3(0.1, 0.1, 0.4), Vector3(0, 0.6, 0.5), fur, Vector3.ZERO, "fixed"],
+		["tail_tip", Vector3(0.11, 0.11, 0.12), Vector3(0, 0.6, 0.74), Color("8a5ad0"), Vector3.ZERO, "fixed"],
+		["collar", Vector3(0.34, 0.08, 0.16), Vector3(0, 0.58, -0.3), Color("d83a3a"), Vector3.ZERO, "collar"],
+		["tag", Vector3(0.06, 0.07, 0.02), Vector3(0, 0.51, -0.39), Color("f2cf4a"), Vector3.ZERO, "collar"],
+	]
+	_add(d)
+	# --- Galloper: a tall, sand-coloured grassland strider with a dark
+	# stripy back and a short bristle mane. Win it over with apples, put a
+	# Saddle on it and ride it at a gallop.
+	d = _animal("galloper", "Galloper", 24, 0.5, 1.6, [], ["sungrain"], 4, Vector2i(1, 3))
+	d.rideable = true
+	d.tame_item = "apple"
+	d.heal_foods = PackedStringArray(["apple", "sungrain", "bread"])
+	d.walk_speed = 1.3
+	d.chase_speed = 6.0
+	var coat := Color("a8804e")
+	var mane := Color("4a3426")
+	d.parts = _quad_legs(Vector3(0.16, 0.8, 0.16), 0.2, 0.42, coat.darkened(0.25)) + [
+		["body", Vector3(0.6, 0.55, 1.2), Vector3(0, 1.06, 0), coat, Vector3.ZERO, "body"],
+		["stripe_a", Vector3(0.62, 0.12, 0.1), Vector3(0, 1.28, 0.1), mane, Vector3.ZERO, "fixed"],
+		["stripe_b", Vector3(0.62, 0.12, 0.1), Vector3(0, 1.28, 0.38), mane, Vector3.ZERO, "fixed"],
+		["neck", Vector3(0.28, 0.62, 0.3), Vector3(0, 1.45, -0.56), coat, Vector3.ZERO, "fixed"],
+		["mane", Vector3(0.1, 0.56, 0.14), Vector3(0, 1.52, -0.46), mane, Vector3.ZERO, "fixed"],
+		["head", Vector3(0.3, 0.32, 0.56), Vector3(0, 1.74, -0.82), coat.lightened(0.05), Vector3(0, -0.04, 0.22), "head"],
+		["muzzle", Vector3(0.24, 0.2, 0.12), Vector3(0, 1.66, -1.12), Color("6a5040"), Vector3.ZERO, "head_fixed"],
+		["ear_l", Vector3(0.07, 0.16, 0.06), Vector3(-0.1, 1.97, -0.66), mane, Vector3.ZERO, "head_fixed"],
+		["ear_r", Vector3(0.07, 0.16, 0.06), Vector3(0.1, 1.97, -0.66), mane, Vector3.ZERO, "head_fixed"],
+		["eye_l", Vector3(0.02, 0.06, 0.06), Vector3(-0.151, 1.8, -0.86), Color("1a1410"), Vector3.ZERO, "eye_dark"],
+		["eye_r", Vector3(0.02, 0.06, 0.06), Vector3(0.151, 1.8, -0.86), Color("1a1410"), Vector3.ZERO, "eye_dark"],
+		["tail", Vector3(0.1, 0.55, 0.1), Vector3(0, 1.0, 0.64), mane, Vector3.ZERO, "fixed"],
+		["saddle", Vector3(0.64, 0.1, 0.46), Vector3(0, 1.37, -0.08), Color("7a4a26"), Vector3.ZERO, "saddle"],
+		["saddle_back", Vector3(0.5, 0.12, 0.08), Vector3(0, 1.45, 0.13), Color("5a3418"), Vector3.ZERO, "saddle"],
+		["stirrup_l", Vector3(0.04, 0.3, 0.08), Vector3(-0.33, 1.2, -0.08), Color("c8c8d0"), Vector3.ZERO, "saddle"],
+		["stirrup_r", Vector3(0.04, 0.3, 0.08), Vector3(0.33, 1.2, -0.08), Color("c8c8d0"), Vector3.ZERO, "saddle"],
+	]
+	_add(d)
+
+
 static func _add(d: MobDef) -> void:
 	defs[d.key] = d
 
@@ -180,6 +256,7 @@ static func _add(d: MobDef) -> void:
 ## "body", "eye" (emissive), "fixed", "bulb" (swells), "leg_N" (crawler legs).
 static func _register_all() -> void:
 	_register_animals()
+	_register_companions()
 	_register_phase10()
 	# --- Rotwalker: a mossy, shambling corpse with glowing green eyes.
 	var d := MobDef.new()
