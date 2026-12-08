@@ -486,6 +486,7 @@ static func _register_phase10() -> void:
 	d.behaviour = "passive"
 	d.hostile = false
 	d.trader = true
+	d.food = PackedStringArray(["bread"])
 	d.max_health = 20
 	d.walk_speed = 0.8
 	d.chase_speed = 2.4

@@ -111,10 +111,11 @@ func _process_body(dt: float) -> void:
 	_despawn()
 	if not enabled or players().is_empty():
 		return
-	_village_t -= dt
+	_village_t -= TRY_INTERVAL  # (this runs every TRY_INTERVAL, not every frame)
 	if _village_t <= 0.0:
 		_village_t = 2.0
 		populate_villages()
+		update_raid()
 	for i in 3:
 		try_spawn()
 
@@ -307,6 +308,94 @@ func spawn(key: String, pos: Vector3) -> Mob:
 	m.is_night = is_night()
 	add_child(m)
 	return m
+
+
+# ------------------------------------------------------------------ raids
+## Phase 13: some nights a band of monsters marches on a village while a
+## player is there. Beat every raider and the Wayfolk reward you.
+
+const RAID_CHANCE := 0.35
+const RAID_REWARD := 5
+## {"center": Vector3, "raiders": Array[Mob]} while a raid is on.
+var raid := {}
+## Villages already checked this night ("cell" keys), cleared at day.
+var _raid_checked := {}
+
+
+func update_raid() -> void:
+	if not raid.is_empty():
+		_raid_progress()
+		return
+	if not is_night():
+		_raid_checked.clear()
+		return
+	if peaceful or dimension != "overworld" or _vgen == null:
+		return
+	for p in players():
+		var pp: Vector3 = p.body.position
+		for v in _vgen.villages_near(floori(pp.x), floori(pp.z), 40.0):
+			var cell: Vector2i = v["cell"]
+			var key := "%d,%d" % [cell.x, cell.y]
+			if _raid_checked.has(key):
+				continue
+			_raid_checked[key] = true
+			if _rng.randf() < RAID_CHANCE:
+				var c: Vector2i = v["center"]
+				start_raid(Vector3(c.x * 16 + 8, pp.y, c.y * 16 + 8), pp)
+				return
+
+
+## Sends a raiding party at the village centred on `center`, from the side
+## away from `from`.
+func start_raid(center: Vector3, from: Vector3) -> Array:
+	var dir := Vector3(center.x - from.x, 0, center.z - from.z)
+	if dir.length() < 1.0:
+		dir = Vector3(1, 0, 0)
+	dir = dir.normalized()
+	var raiders := []
+	var kinds := ["rotwalker", "rotwalker", "rotwalker", "rotwalker", "bonecaster", "bonecaster"]
+	for i in kinds.size():
+		var side := Vector3(-dir.z, 0, dir.x) * (float(i) - 2.5) * 2.0
+		var at := center + dir * 30.0 + side
+		var sy := world.surface_y(floori(at.x), floori(at.z))
+		if sy < 0:
+			continue
+		var m := spawn(kinds[i], Vector3(floori(at.x) + 0.5, sy + 1.01, floori(at.z) + 0.5))
+		m.raider = true
+		m.raid_center = Vector3(center.x, sy + 1, center.z)
+		raiders.append(m)
+	if raiders.is_empty():
+		return raiders
+	raid = {"center": center, "raiders": raiders}
+	for p in players():
+		if p.has_signal("notice"):
+			p.notice.emit("A raid is coming! Defend the village!")
+	Sfx.play("raid_horn", from, -2.0)
+	return raiders
+
+
+func _raid_progress() -> void:
+	var alive := 0
+	for m in raid["raiders"]:
+		if is_instance_valid(m) and not m.vitals.dead:
+			alive += 1
+	if alive > 0:
+		return
+	var center: Vector3 = raid["center"]
+	raid = {}
+	var best: Node3D = null
+	var bd := 64.0
+	for p in players():
+		var d: float = p.body.position.distance_to(center)
+		if d < bd:
+			bd = d
+			best = p
+	if best == null:
+		return
+	if best.has_signal("notice"):
+		best.notice.emit("The village is safe! The Wayfolk give you %d emeralds" % RAID_REWARD)
+	if drops_root != null:
+		DroppedItem.spawn(drops_root, world, best.body.position + Vector3(0, 0.5, 0), ItemStack.new("emerald", RAID_REWARD))
 
 
 ## Gives each village near a player its villagers, once (they are then

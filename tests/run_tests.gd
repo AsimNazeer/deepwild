@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -3624,3 +3624,229 @@ func test_phone_settings() -> void:
 	gs.save_settings()
 	Engine.max_fps = 0
 	root.scaling_3d_scale = 1.0
+
+
+func test_snowfall() -> void:
+	var w := VoxelWorld.new()
+	w.setup(9131, TerrainGenerator.WorldType.FLAT, null, 2)
+	root.add_child(w)
+	w.focus_position = Vector3(8, 10, 8)
+	_pump(w)
+	BiomeRegistry.init()
+	var snowy := BiomeRegistry.id_of("snowy_plains")
+	var col = w.get_column(Vector2i(0, 0))
+	var plains_col = w.get_column(Vector2i(1, 0))
+	col.biomes.resize(256)
+	plains_col.biomes.resize(256)
+	for i in 256:
+		col.biomes[i] = snowy
+		plains_col.biomes[i] = BiomeRegistry.id_of("plains")
+	var layer := BlockRegistry.get_by_key("snow_layer")
+	check(layer != null and BlockShapes.shape_of(layer.id) == BlockShapes.Shape.LAYER, "snow cover block exists")
+	check(is_equal_approx(BlockShapes.boxes(BlockShapes.Shape.LAYER, 0)[0].size.y, 0.125), "snow cover is one eighth high")
+	var sy := w.surface_y(4, 4)
+	check(Snowfall.settle_at(w, 4, 4) and w.get_block(4, sy + 1, 4) == layer.id, "snow settles on the ground")
+	check(Snowfall.settle_at(w, 4, 4) and (w.get_raw(4, sy + 1, 4) >> 16) == 1, "and gets thicker")
+	Snowfall.settle_at(w, 4, 4)
+	check(not Snowfall.settle_at(w, 4, 4) and (w.get_raw(4, sy + 1, 4) >> 16) == 2, "up to three eighths")
+	check(not Snowfall.settle_at(w, 20, 4), "no snow in plains")
+	var water := BlockRegistry.get_by_key("water").id
+	w.set_block(6, sy, 6, water)
+	check(Snowfall.settle_at(w, 6, 6) and w.get_block(6, sy, 6) == BlockRegistry.get_by_key("ice").id, "still water freezes")
+	w.set_block(8, sy + 1, 8, BlockRegistry.get_by_key("torch").id)
+	check(not Snowfall.settle_at(w, 8, 8) and w.get_block(8, sy + 2, 8) == 0, "no snow on a torch")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for c in w.columns.values():
+		if c != plains_col:
+			c.biomes.resize(256)
+			c.biomes.fill(snowy)
+	var n := Snowfall.step(w, rng, Vector3(8, sy, 8), 200)
+	check(n > 30, "a snowfall covers the ground (%d spots)" % n)
+	w.wait_all_tasks()
+	w.get_parent().remove_child(w)
+	w.free()
+
+
+class RawMapWorld:
+	extends RefCounted
+	var world_seed := 4242
+	var blocks := {}
+	func get_raw(x: int, y: int, z: int) -> int:
+		return blocks.get(Vector3i(x, y, z), 0)
+	func get_block(x: int, y: int, z: int) -> int:
+		return get_raw(x, y, z) & 0xFFFF
+	func set_raw(x: int, y: int, z: int, raw: int) -> bool:
+		blocks[Vector3i(x, y, z)] = raw
+		return true
+
+
+func test_dungeons() -> void:
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var chest_id := BlockRegistry.id_of("chest")
+	var found := []
+	for cz in range(-6, 6):
+		for cx in range(-6, 6):
+			var blocks: PackedInt32Array = g.generate_column(cx, cz)[0]
+			for i in blocks.size():
+				var raw: int = blocks[i]
+				if raw > 0 and (raw & 0xFFFF) == chest_id and Loot.has_loot(raw):
+					found.append(Vector3i(cx * 16 + (i & 15), i >> 8, cz * 16 + ((i >> 4) & 15)))
+	check(found.size() >= 2, "dungeon chests in 144 chunks of seed 4242 (%d)" % found.size())
+	if found.is_empty():
+		return
+	var pos: Vector3i = found[0]
+	var bw := RawMapWorld.new()
+	bw.blocks[pos] = chest_id | OverworldGen.LOOT_BIT
+	var cm := ChestManager.new()
+	cm.setup(bw, null)
+	var c := cm.get_chest(pos)
+	var stacks := 0
+	for s in c.slots:
+		if s != null:
+			stacks += 1
+			check(ItemRegistry.exists(s.key), "loot item %s exists" % s.key)
+	check(stacks >= 3, "first opening fills the chest (%d stacks)" % stacks)
+	check(bw.blocks[pos] == chest_id, "and clears the loot mark")
+	cm.chests.clear()
+	check(cm.get_chest(pos).is_empty(), "opening again gives nothing new")
+	var a := Chest.new()
+	var b := Chest.new()
+	Loot.fill(a, 77)
+	Loot.fill(b, 77)
+	check(str(a.to_data()) == str(b.to_data()), "same chest, same loot")
+	cm.free()
+
+
+func test_brewing_away() -> void:
+	var a := _mob_arena(9141)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sy: int = w.surface_y(8, 8)
+	var pos := Vector3i(9, sy + 1, 8)
+	w.set_block(pos.x, pos.y, pos.z, BlockRegistry.id_of("brewing_stand"))
+	var sm := StandManager.new()
+	root.add_child(sm)
+	sm.setup(w, a[3])
+	var scr := InventoryScreen.new()
+	root.add_child(scr)
+	scr.setup(p)
+	scr.open(InventoryScreen.Station.BREW, null, null, sm.get_stand(pos))
+	scr.work[0] = ItemStack.new("water_bottle", 1)
+	scr.work[1] = ItemStack.new("water_bottle", 1)
+	scr.work[3] = ItemStack.new("skyshard", 1)
+	check(scr.brew_ready(), "stand ready")
+	scr.start_brew()
+	scr.close()
+	check(p.inventory.count_of("water_bottle") == 0, "closing leaves the bottles in the stand")
+	for i in 30:
+		sm.tick(0.1)
+	var st := sm.get_stand(pos)
+	check(st.brew_time > 2.5 and st.slots[0].key == "water_bottle", "still brewing with the screen closed")
+	for i in 30:
+		sm.tick(0.1)
+	check(st.slots[0].key == "potion_swiftness" and st.slots[1].key == "potion_swiftness" and st.slots[3] == null, "potions finished while away")
+	var data := sm.to_data()
+	var sm2 := StandManager.new()
+	sm2.from_data(JSON.parse_string(JSON.stringify(data)))
+	check(sm2.get_stand(pos).slots[1].key == "potion_swiftness", "stands are saved")
+	scr.open(InventoryScreen.Station.BREW, null, null, sm.get_stand(pos))
+	check(scr.work[0] != null and scr.work[0].key == "potion_swiftness", "opening it again shows the potions")
+	scr.close()
+	w.set_block(pos.x, pos.y, pos.z, 0)
+	sm.tick(0.1)
+	var spilled := 0
+	for d in a[3].get_children():
+		if d is DroppedItem and d.stack.key == "potion_swiftness":
+			spilled += 1
+	check(spilled == 2 and sm.stands.is_empty(), "breaking the stand drops its potions")
+	scr.free()
+	sm.free()
+	sm2.free()
+	_free_arena(a)
+
+
+func test_villager_families() -> void:
+	var a := _mob_arena(9151)
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	for o in root.get_tree().get_nodes_in_group("player"):
+		if o != p:
+			o.remove_from_group("player")
+	var sy: int = a[0].surface_y(8, 8)
+	p.spawn_at(Vector3(4.5, sy + 1.0, 4.5))
+	var home := Vector3(8.5, sy + 1, 8.5)
+	var f1 := sp.spawn("wayfolk", Vector3(8.5, sy + 1.01, 8.5))
+	var f2 := sp.spawn("wayfolk", Vector3(10.5, sy + 1.01, 8.5))
+	for f in [f1, f2]:
+		f.home = home
+		f.set_profession(0)
+	check(f1.feed("bread") and f1.love > 0.0, "bread makes a villager want a family")
+	f2.feed("bread")
+	var before := sp.mobs().size()
+	var t := 0.0
+	while t < 15.0 and sp.mobs().size() == before:
+		f1.update(1.0 / 30.0)
+		f2.update(1.0 / 30.0)
+		t += 1.0 / 30.0
+	var child: Mob = null
+	for m in sp.mobs():
+		if m.def.trader and m.is_baby():
+			child = m
+	check(child != null and child.home == home and child.profession >= 0, "a child is born with the same home (%.1f s)" % t)
+	# Children don't trade; bread on a grown villager doesn't open trading.
+	p.yaw = 0.0
+	var opened := []
+	p.trade_opened.connect(func(m): opened.append(m))
+	p.inventory.set_slot(0, ItemStack.new("bread", 3))
+	p.inventory.selected = 0
+	# A full village refuses.
+	for i in 8:
+		var e := sp.spawn("wayfolk", Vector3(6.5 + i, sy + 1.01, 12.5))
+		e.home = home
+	var f3 := sp.spawn("wayfolk", Vector3(12.5, sy + 1.01, 4.5))
+	f3.home = home
+	check(f3.village_full() and not f3.feed("bread"), "no more children when the village has 10")
+	var data := MobSpawner.mob_data(child)
+	check(data.has("hm"), "the child's home is saved")
+	_free_arena(a)
+
+
+func test_raids() -> void:
+	var a := _mob_arena(9152)
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	for o in root.get_tree().get_nodes_in_group("player"):
+		if o != p:
+			o.remove_from_group("player")
+	var sy: int = a[0].surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.0, 8.5))
+	p.set_game_mode("creative")  # raiders ignore creative players
+	var center := Vector3(8.5, sy + 1, 8.5)
+	var folk := sp.spawn("wayfolk", center + Vector3(2, 0.01, 0))
+	folk.home = center
+	var raiders := sp.start_raid(center, center + Vector3(-20, 0, 0))
+	check(raiders.size() >= 4 and not sp.raid.is_empty(), "a raiding party arrives (%d)" % raiders.size())
+	var r0: Mob = raiders[0]
+	check(r0.raider and r0.body.position.distance_to(center) > 20.0, "raiders start outside the village")
+	r0.is_night = true
+	var d0 := r0.body.position.distance_to(center)
+	for i in 90:
+		r0.update(1.0 / 30.0)
+	check(r0.body.position.distance_to(center) < d0 - 2.0, "raiders march on the village")
+	r0.body.position = folk.body.position + Vector3(1.5, 0, 0)
+	r0._pick_target(0.1)
+	check(r0.target == folk, "raiders go for villagers")
+	sp.update_raid()
+	check(not sp.raid.is_empty(), "raid goes on while raiders live")
+	for m in raiders:
+		m.vitals.invuln = 0.0
+		m.vitals.damage(1000, "player")
+	sp.update_raid()
+	var emeralds := 0
+	for d in a[3].get_children():
+		if d is DroppedItem and d.stack.key == "emerald":
+			emeralds += d.stack.count
+	check(sp.raid.is_empty() and emeralds == MobSpawner.RAID_REWARD, "beating the raid gives %d emeralds" % emeralds)
+	check(SoundSynth.has_sound("raid_horn"), "raid horn sound")
+	_free_arena(a)

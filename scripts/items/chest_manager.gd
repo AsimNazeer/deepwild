@@ -20,7 +20,14 @@ func setup(p_world, p_drops: Node3D) -> void:
 
 func get_chest(pos: Vector3i) -> Chest:
 	if not chests.has(pos):
-		chests[pos] = Chest.new()
+		var c := Chest.new()
+		chests[pos] = c
+		# A dungeon chest gets its loot the first time it is opened.
+		if world != null and world.has_method("get_raw"):
+			var raw: int = world.get_raw(pos.x, pos.y, pos.z)
+			if Loot.has_loot(raw) and (raw & 0xFFFF) == _chest_id:
+				Loot.fill(c, Loot.seed_for(int(world.get("world_seed")), pos))
+				world.set_raw(pos.x, pos.y, pos.z, _chest_id)
 	return chests[pos]
 
 

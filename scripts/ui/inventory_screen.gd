@@ -60,8 +60,18 @@ var _work_note: Label
 var _offer_list: VBoxContainer
 var _brew_bar: ProgressBar
 var _brew_button: Button
+## The open Brewing Stand (its slots are `work`). A stand from the world
+## keeps brewing after the screen closes; a temporary one (joiners, tests)
+## hands its items back on close.
+var stand: BrewStand
+var _stand_temp := false
 ## Seconds brewed so far (-1 = not brewing).
-var brew_time := -1.0
+var brew_time: float:
+	get:
+		return stand.brew_time if stand != null else -1.0
+	set(v):
+		if stand != null:
+			stand.brew_time = v
 ## The villager being traded with.
 var trader: Node3D
 
@@ -303,7 +313,13 @@ func _layout_work() -> void:
 
 
 func _return_work() -> void:
+	if stand != null and not _stand_temp:
+		# A real stand keeps its bottles (and keeps brewing).
+		stand = null
+		work = [null, null, null, null]
+		return
 	brew_time = -1.0
+	stand = null
 	for i in work.size():
 		if work[i] != null:
 			_give_back(work[i])
@@ -432,40 +448,17 @@ func _fill_trades() -> void:
 
 ## Brewing Stand: what the stand would make, or "" if nothing.
 func brew_ready() -> bool:
-	if station != Station.BREW or work[3] == null:
-		return false
-	for i in 3:
-		var s: ItemStack = work[i]
-		if s != null and Brewing.result(s.key, work[3].key) != "":
-			return true
-	return false
+	return station == Station.BREW and stand != null and stand.ready()
 
 
 func start_brew() -> void:
-	if brew_time < 0.0 and brew_ready():
-		brew_time = 0.0
+	if stand != null and stand.start():
 		Sfx.play("brew", player.eye_position(), -6.0)
 
 
-## Advances brewing; finishes after Brewing.BREW_TIME seconds.
+## Advances a temporary stand (a real one is ticked by the StandManager).
 func step_brew(dt: float) -> void:
-	if brew_time < 0.0:
-		return
-	if not brew_ready():
-		brew_time = -1.0
-		return
-	brew_time += dt
-	if brew_time >= Brewing.BREW_TIME:
-		brew_time = -1.0
-		for i in 3:
-			var s: ItemStack = work[i]
-			if s != null:
-				var out := Brewing.result(s.key, work[3].key)
-				if out != "":
-					work[i] = ItemStack.new(out, 1)
-		work[3].count -= 1
-		if work[3].count <= 0:
-			work[3] = null
+	if stand != null and _stand_temp and stand.tick(dt):
 		Sfx.play("pickup", player.eye_position(), -4.0)
 		inv.changed.emit()
 
@@ -511,10 +504,16 @@ func _new_slot(role: String, i: int) -> ItemSlot:
 # ------------------------------------------------------------------ open / close
 
 ## Opens the screen. `which` picks the station; `f` is the furnace to show.
-func open(which: int = Station.CRAFT, f: Furnace = null, box: Chest = null) -> void:
+func open(which: int = Station.CRAFT, f: Furnace = null, box: Chest = null, brew: BrewStand = null) -> void:
 	_return_grid()
 	_return_work()
 	station = which
+	if which == Station.BREW:
+		stand = brew if brew != null else BrewStand.new()
+		_stand_temp = brew == null
+		work = stand.slots
+		if not stand.finished.is_connected(_on_stand_finished):
+			stand.finished.connect(_on_stand_finished)
 	furnace = f if which == Station.FURNACE else null
 	chest = box if which == Station.CHEST else null
 	if furnace != null and not furnace.changed.is_connected(_refresh):
@@ -810,6 +809,11 @@ func _process(_d: float) -> void:
 		if furnace != null:
 			_fire_bar.value = furnace.burn_left / furnace.burn_total if furnace.burn_total > 0.0 else 0.0
 			_cook_bar.value = furnace.progress
+
+
+func _on_stand_finished() -> void:
+	if visible and station == Station.BREW:
+		_refresh()
 
 
 # ------------------------------------------------------------------ clicks

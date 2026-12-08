@@ -13,6 +13,7 @@ var hud: Hud
 var drops: Node3D
 var mobs: MobSpawner
 var furnaces: FurnaceManager
+var stands: StandManager
 var chests: ChestManager
 var ambient: AmbientFx
 var net: NetSession
@@ -103,6 +104,11 @@ func _ready() -> void:
 	add_child(furnaces)
 	furnaces.setup(world, drops)
 	furnaces.from_data(level.get("furnaces", {}).get(dimension, {}))
+	stands = StandManager.new()
+	stands.name = "Stands"
+	add_child(stands)
+	stands.setup(world, drops)
+	stands.from_data(level.get("stands", {}).get(dimension, {}))
 	chests = ChestManager.new()
 	chests.name = "Chests"
 	add_child(chests)
@@ -178,6 +184,8 @@ func _multiplayer_limits() -> void:
 		mobs.process_mode = Node.PROCESS_MODE_DISABLED
 	if furnaces != null:
 		furnaces.process_mode = Node.PROCESS_MODE_DISABLED
+	if stands != null:
+		stands.process_mode = Node.PROCESS_MODE_DISABLED
 	if chests != null:
 		chests.process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -285,6 +293,7 @@ func travel_to(dim: String) -> void:
 	save_game()
 	world.wait_all_tasks()
 	furnaces.furnaces.clear()
+	stands.stands.clear()
 	chests.chests.clear()
 	for m in mobs.get_children():
 		m.queue_free()
@@ -306,6 +315,8 @@ func travel_to(dim: String) -> void:
 	mobs.from_data(level.get("mobs", {}).get(dim, []))
 	furnaces.world = world
 	furnaces.from_data(level.get("furnaces", {}).get(dim, {}))
+	stands.world = world
+	stands.from_data(level.get("stands", {}).get(dim, {}))
 	chests.world = world
 	chests.from_data(level.get("chests", {}).get(dim, {}))
 	farming.setup(world)
@@ -357,6 +368,7 @@ func client_travel(dim: String, at: Vector3) -> void:
 	player.body.velocity = Vector3.ZERO
 	mobs.set_world(world)
 	furnaces.world = world
+	stands.world = world
 	chests.world = world
 	farming.setup(world)
 	hud.world = world
@@ -699,6 +711,10 @@ func save_game() -> bool:
 		var fd: Dictionary = level.get("furnaces", {})
 		fd[dimension] = furnaces.to_data()
 		level["furnaces"] = fd
+	if stands != null:
+		var sd: Dictionary = level.get("stands", {})
+		sd[dimension] = stands.to_data()
+		level["stands"] = sd
 	if mobs != null:
 		var md: Dictionary = level.get("mobs", {})
 		md[dimension] = mobs.to_data()

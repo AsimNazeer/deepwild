@@ -120,6 +120,192 @@ func _run_soak() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 13 (snow, dungeons, brewing while away, villager families, raids):
+## -- --dw-demo=<dir> --dw-phase13
+func _run_phase13() -> void:
+	WorldStorage.delete_world("P13_World")
+	var folder := WorldStorage.create_world("P13 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 13)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	var hud = g.hud
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	p.frozen = true
+	var gen := OverworldGen.new(4242, GenSettings.new())
+	# --- Snow: find snowy plains and let it snow there.
+	var snow_at := Vector2i(999999, 0)
+	for r in range(0, 2400, 48):
+		for k in 16:
+			var x := int(cos(k * TAU / 16.0) * r)
+			var z := int(sin(k * TAU / 16.0) * r)
+			var bb := BiomeRegistry.get_biome(gen.climate.column(x, z).y)
+			if bb != null and bb.key == "snowy_plains":
+				snow_at = Vector2i(x, z)
+				break
+		if snow_at.x != 999999:
+			break
+	_check(snow_at.x != 999999, "found snowy plains at %s" % str(snow_at))
+	p.spawn_at(Vector3(snow_at.x + 0.5, 140.0, snow_at.y + 0.5))
+	var t := 0.0
+	while t < 90.0 and not w.is_meshed_at(snow_at.x, snow_at.y):
+		await _wait(0.5)
+		t += 0.5
+	await _wait(2.0)
+	var sy := w.surface_y(snow_at.x, snow_at.y)
+	p.spawn_at(Vector3(snow_at.x + 0.5, sy + 6.0, snow_at.y + 8.5))
+	p.flying = true
+	p.yaw = 0.0
+	p.pitch = -0.35
+	g.weather.set_state(Weather.RAIN, 9999.0)
+	g.weather.rain = 1.0
+	var layer := BlockRegistry.id_of("snow_layer")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13
+	for i in 60:
+		Snowfall.step(w, rng, p.body.position, 40)
+	await _wait(4.0)
+	var layers := 0
+	for dz in range(-20, 21):
+		for dx in range(-20, 21):
+			var yy := w.surface_y(snow_at.x + dx, snow_at.y + dz)
+			if w.get_block(snow_at.x + dx, yy, snow_at.y + dz) == layer:
+				layers += 1
+	_check(layers > 60, "snow covers the ground (%d spots)" % layers)
+	await _shot("p13_snow")
+	g.weather.set_state(Weather.CLEAR, 9999.0)
+	g.weather.rain = 0.0
+	# --- A dungeon: find a loot chest near spawn.
+	var chest_id := BlockRegistry.id_of("chest")
+	var found := Vector3i.MIN
+	for r in range(0, 10):
+		for cz in range(-r, r + 1):
+			for cx in range(-r, r + 1):
+				if maxi(absi(cx), absi(cz)) != r or found != Vector3i.MIN:
+					continue
+				var blocks: PackedInt32Array = gen.generate_column(cx, cz)[0]
+				for i in blocks.size():
+					if (blocks[i] & 0xFFFF) == chest_id and Loot.has_loot(blocks[i]):
+						found = Vector3i(cx * 16 + (i & 15), i >> 8, cz * 16 + ((i >> 4) & 15))
+						break
+	_check(found != Vector3i.MIN, "a dungeon near spawn (%s)" % str(found))
+	p.spawn_at(Vector3(found.x + 0.5, found.y + 3.0, found.z + 3.5))
+	t = 0.0
+	while t < 90.0 and not w.is_meshed_at(found.x, found.z):
+		await _wait(0.5)
+		t += 0.5
+	await _wait(2.0)
+	p.spawn_at(Vector3(found.x + 0.5, found.y, found.z + 3.5))
+	p.flying = true
+	p.yaw = 0.0
+	p.pitch = -0.25
+	var torch := BlockRegistry.id_of("torch")
+	w.set_block(found.x - 2, found.y, found.z + 1, torch)
+	w.set_block(found.x + 2, found.y, found.z + 1, torch)
+	await _wait(2.0)
+	await _shot("p13_dungeon")
+	_check(Loot.has_loot(w.get_raw(found.x, found.y, found.z)), "the chest still holds its loot")
+	hud._on_station_opened("chest", found)
+	await _wait(1.0)
+	var c: Chest = g.chests.get_chest(found)
+	var stacks := 0
+	for st in c.slots:
+		if st != null:
+			stacks += 1
+	_check(stacks >= 3 and not Loot.has_loot(w.get_raw(found.x, found.y, found.z)), "opening it hands out the loot (%d stacks)" % stacks)
+	await _shot("p13_dungeon_loot")
+	hud.inventory_screen.close()
+	# --- Brewing while away.
+	var base := Vector3i(found.x, found.y, found.z + 2)
+	w.set_block(base.x, base.y, base.z, BlockRegistry.id_of("brewing_stand"))
+	hud._on_station_opened("brewing_stand", base)
+	var scr = hud.inventory_screen
+	scr.work[0] = ItemStack.new("water_bottle", 1)
+	scr.work[1] = ItemStack.new("water_bottle", 1)
+	scr.work[2] = ItemStack.new("water_bottle", 1)
+	scr.work[3] = ItemStack.new("glowgill", 1)
+	scr.start_brew()
+	scr.close()
+	await _wait(6.0)
+	var stand: BrewStand = g.stands.get_stand(base)
+	_check(stand.slots[0] != null and stand.slots[0].key == "potion_night_sight", "potions brewed with the screen closed")
+	# --- The village of seed 4242: a family and a raid.
+	g.time_of_day = 0.4
+	p.spawn_at(Vector3(-72.5, 120.0, 46.5))
+	t = 0.0
+	while t < 90.0 and not w.is_meshed_at(-72, 24):
+		await _wait(0.5)
+		t += 0.5
+	await _wait(3.0)
+	var folk: Array = g.mobs.populate_villages()
+	if folk.is_empty():
+		for m in g.mobs.mobs():
+			if m.def.trader:
+				folk.append(m)
+	_check(folk.size() >= 2, "villagers at home (%d)" % folk.size())
+	var vy := w.surface_y(-72, 24)
+	var a1: Mob = folk[0]
+	var a2: Mob = folk[1]
+	# On the road south of the well, where they can walk to each other.
+	var ry := w.surface_y(-72, 30)
+	if ry < 0:
+		ry = vy
+	a1.body.position = Vector3(-72.5, ry + 1.01, 30.5)
+	a2.body.position = Vector3(-72.5, ry + 1.01, 33.5)
+	_log("family spot y=%d: %s / %s" % [ry, BlockRegistry.get_def(w.get_block(-73, ry, 30)).key, BlockRegistry.get_def(w.get_block(-73, ry + 1, 30)).key])
+	_check(a1.feed("bread") and a2.feed("bread"), "bread for two villagers")
+	var child: Mob = null
+	t = 0.0
+	while t < 20.0 and child == null:
+		await _wait(0.25)
+		t += 0.25
+		for m in g.mobs.mobs():
+			if m.def.trader and m.is_baby():
+				child = m
+	_check(child != null, "a Wayfolk child is born (%.1f s; parents %.1f apart, love %.1f/%.1f)" % [t, a1.body.position.distance_to(a2.body.position), a1.love, a2.love])
+	p.spawn_at(Vector3(child.body.position.x if child != null else -72.5, ry + 3.0, (child.body.position.z if child != null else 32.0) + 5.0))
+	p.yaw = 0.0
+	p.pitch = -0.3
+	await _wait(1.0)
+	await _shot("p13_village_family")
+	# Night: a raid.
+	g.time_of_day = 0.8
+	var center := Vector3(-72.0, vy + 1, 24.0)
+	var raiders: Array = g.mobs.start_raid(center, p.body.position)
+	_check(raiders.size() >= 4, "a raid arrives at night (%d raiders)" % raiders.size())
+	for i in raiders.size():
+		var m: Mob = raiders[i]
+		m.body.position = center + Vector3((float(i) - 2.5) * 2.0, 0, 7.0)
+		m.body.position.y = w.surface_y(floori(m.body.position.x), floori(m.body.position.z)) + 1.01
+	p.spawn_at(Vector3(-72.5, vy + 6.0, 40.5))
+	p.pitch = -0.3
+	await _wait(3.0)
+	await _shot("p13_raid")
+	inv_give(p, "abyssite_sword")
+	for m in raiders:
+		if is_instance_valid(m) and not m.vitals.dead:
+			m.vitals.invuln = 0.0
+			m.hurt(1000, p.body.position)
+	await _wait(3.0)
+	var emeralds := p.inventory.count_of("emerald")
+	for d in g.drops.get_children():
+		if d is DroppedItem and d.stack.key == "emerald":
+			emeralds += d.stack.count
+	_check(g.mobs.raid.is_empty(), "raid beaten")
+	_check(emeralds >= MobSpawner.RAID_REWARD, "the Wayfolk's reward: %d emeralds" % emeralds)
+	g.save_game()
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
+func inv_give(p: Player, key: String) -> void:
+	p.inventory.set_slot(0, ItemStack.new(key, 1))
+	p.inventory.selected = 0
+
+
 ## Phase 11 screens: -- --dw-demo=<dir> --dw-phase11
 func _run_phase11() -> void:
 	WorldStorage.delete_world("P11_World")
@@ -814,6 +1000,11 @@ func _run_phase9() -> void:
 	await _shot("p9_brewing")
 	await _wait(3.6)
 	_check(scr.work[0] != null and scr.work[0].key == "potion_night_sight", "5 seconds later: Potions of Night Sight")
+	# Take the potions (since Phase 13 the stand keeps what is left in it).
+	for i in 3:
+		if scr.work[i] != null:
+			inv.add_item(scr.work[i].key, scr.work[i].count)
+			scr.work[i] = null
 	scr.close()
 	# Night sight at midnight.
 	g.time_of_day = 0.0
@@ -1043,6 +1234,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase13" in OS.get_cmdline_user_args():
+		await _run_phase13()
 		return
 	if "--dw-phase11" in OS.get_cmdline_user_args():
 		await _run_phase11()

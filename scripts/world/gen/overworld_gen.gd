@@ -520,6 +520,37 @@ func _place_structures(blocks: PackedInt32Array, cx: int, cz: int, hts: PackedIn
 		_mineshaft(blocks, rng.randi_range(18, 42), rng)
 	if rng.randf() < 0.008:
 		_vault(blocks, 8, rng.randi_range(14, 28), 8, rng)
+	elif rng.randf() < DUNGEON_CHANCE and h > 30:
+		_dungeon(blocks, 8, rng.randi_range(12, mini(40, h - 14)), 8, rng)
+
+
+## Chance per chunk of an underground dungeon (about one per 25 chunks).
+const DUNGEON_CHANCE := 0.04
+## Chest raw state bit: "loot not handed out yet" (see Loot / ChestManager).
+const LOOT_BIT := 1 << 16
+
+
+## A dark mossy room with one or two loot chests (filled when first opened).
+func _dungeon(blocks: PackedInt32Array, cx: int, y: int, cz: int, rng: RandomNumberGenerator) -> void:
+	for dy in range(0, 6):
+		for dz in range(-4, 5):
+			for dx in range(-4, 5):
+				var shell := dy == 0 or dy == 5 or absi(dx) == 4 or absi(dz) == 4
+				var id: int = I["air"]
+				if shell:
+					id = I["mossy_cobblestone"] if rng.randf() < 0.45 else I["cobblestone"]
+				_put_block(blocks, cx + dx, y + dy, cz + dz, id)
+	for c in [Vector2i(-3, -3), Vector2i(3, -3), Vector2i(-3, 3), Vector2i(3, 3)]:
+		if rng.randf() < 0.6:
+			_put_block(blocks, cx + c.x, y + 4, cz + c.y, I["cobweb"])
+	_put_block(blocks, cx, y + 1, cz - 3, I["chest"] | LOOT_BIT)
+	if rng.randf() < 0.5:
+		_put_block(blocks, cx, y + 1, cz + 3, I["chest"] | LOOT_BIT)
+	# Doorways so the room joins caves around it.
+	for d in [Vector2i(4, 0), Vector2i(-4, 0)]:
+		if rng.randf() < 0.7:
+			_put_block(blocks, cx + d.x, y + 1, cz + d.y, I["air"])
+			_put_block(blocks, cx + d.x, y + 2, cz + d.y, I["air"])
 
 
 func _put_block(blocks: PackedInt32Array, x: int, y: int, z: int, id: int) -> void:

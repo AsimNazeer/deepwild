@@ -596,3 +596,40 @@ both sides.
 SDK; it can't be downloaded here, so the .aab must be built on a PC with
 Android Studio. The privacy policy must be put on a public web page for
 Google Play. Nothing was checked on a real phone or controller.
+
+## Phase 13 report (world content update) - 2026-12-08, version 1.1.0
+
+**Done and tested**
+* Snow cover and ice. When it snows, open ground in snowy biomes gets a thin
+  layer of snow that thickens up to three eighths of a block, and still
+  water open to the sky freezes. It happens around every player and joiners
+  see it too.
+* Dungeons. Mossy rooms deep underground (about one chunk in 25 in newly
+  explored land) with cobwebs and one or two chests. A chest is filled the
+  first time anyone opens it (food, iron, gold, lapis, glowdust, diamonds,
+  emeralds, iron tools and armour, sometimes a Rift Striker or Abyssite
+  Scrap) and never refills.
+* Brewing while away. A Brewing Stand now keeps its bottles when you close
+  it and finishes brewing on its own; stands are saved, and breaking one
+  drops what is inside.
+* Villager families. Right-click two grown Wayfolk with bread and a child
+  is born with the same home and a random trade (up to 10 per village).
+* Raids. Some nights in a village a war horn sounds and a band of four
+  Rotwalkers and two Bonecasters marches in and attacks villagers and
+  players. Beat them all and the Wayfolk give you 5 emeralds.
+* Fix found on the way: Wayfolk took about a minute to appear in a newly
+  reached village instead of 2 seconds.
+
+**Checks**: 830 automated checks pass (new: snow settling, thickening, not
+in plains, not on torches, ice; dungeons in real generated land, first
+opening fills a chest, no refill, same loot for the same chest; brewing
+with the screen closed, saving, spilling; villager children, home saved,
+full village; raids marching, targeting villagers, reward). `--dw-phase13`
+play-through in the real game PASS: snow over a snowy plain, a dungeon
+found and its chest opened, potions finished with the stand closed, a
+Wayfolk child born, a raid at dusk beaten for 5 emeralds.
+Screenshots in docs/screenshots/phase13_*.
+
+**Not done**: snow and ice don't melt; joiners brew only while the stand is
+open and don't see the raid message; dungeons and raids only use existing
+creatures.

@@ -200,6 +200,21 @@ func step(dt: float) -> void:
 	_rain_fx.global_position = top
 	_snow_fx.global_position = Vector3(pp.x, pp.y + 10.0, pp.z)
 	_update_lightning(dt, world, pp)
+	_update_snowfall(dt, world)
+
+
+var _snow_t := 0.0
+
+
+## Snow settles and water freezes in snowy biomes while it snows.
+func _update_snowfall(dt: float, world: VoxelWorld) -> void:
+	_snow_t -= dt
+	if _snow_t > 0.0 or not _authority() or not _has_weather() or state == CLEAR or rain < 0.5:
+		return
+	_snow_t = 0.25
+	for pl in get_tree().get_nodes_in_group("player"):
+		if "body" in pl and pl.body != null:
+			Snowfall.step(world, _rng, pl.body.position, 6)
 
 
 func _update_lightning(dt: float, world: VoxelWorld, pp: Vector3) -> void:

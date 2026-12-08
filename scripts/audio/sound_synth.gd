@@ -363,6 +363,11 @@ static func _make_samples(key: String, probe: bool) -> PackedFloat32Array:
 			for k in 7:
 				var f2 := 520.0 * pow(1.122, [0, 4, 7, 11, 7, 12, 16][k])
 				_tone(b, k * 0.11, 0.5, f2, f2, 0.18, 0, 0.02, 0.2)
+		"raid_horn":
+			b = _buf(2.6)
+			_tone(b, 0.0, 2.4, 147.0, 140.0, 0.45, 1, 0.25, 0.8)
+			_tone(b, 0.0, 2.4, 220.0, 210.0, 0.25, 1, 0.3, 0.8)
+			_tone(b, 0.0, 2.4, 294.0, 282.0, 0.12, 0, 0.3, 0.8)
 		"brew":
 			b = _buf(0.8)
 			for k in 9:
@@ -392,7 +397,7 @@ static func _amb_wind(r: RandomNumberGenerator, lp: float, amp: float) -> Packed
 
 const KEYS := ["hurt", "mob_hurt", "mob_death", "grazer_call", "eat", "burp", "splash", "explosion", "fuse",
 		"bow", "arrow_hit", "pickup", "click", "swing", "rift",
-		"thunder", "till", "cast", "bobber", "reel", "animal_call", "bird_call", "love",
+		"thunder", "till", "cast", "bobber", "reel", "animal_call", "bird_call", "love", "raid_horn",
 		"amb_wind", "amb_breeze", "amb_water", "amb_birds", "amb_night", "amb_cave", "amb_lava", "amb_rain"]
 
 

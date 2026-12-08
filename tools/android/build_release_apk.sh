@@ -12,11 +12,12 @@ APKSIG=${APKSIG:-/tmp/signer/apksig.jar}
 KEY_ALIAS=${KEY_ALIAS:-deepwild}
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
+VERSION=$(sed -n 's/^version\/name="\(.*\)"/\1/p' "$ROOT/export_presets.cfg" | head -1)
 OUT=/tmp/deepwild-signer
 X="--add-exports java.base/sun.security.x509=ALL-UNNAMED --add-exports java.base/sun.security.pkcs=ALL-UNNAMED --add-exports java.base/sun.security.util=ALL-UNNAMED"
 mkdir -p "$OUT" "$ROOT/build"
 javac -d "$OUT" -cp "$APKSIG" "$HERE/Sign.java"
 godot --headless --path "$ROOT" --export-release "Android" "$ROOT/build/deepwild-release-unsigned.apk"
 java $X -cp "$APKSIG:$OUT" Sign "$KEYSTORE" "$KEY_ALIAS" "$KEY_PASS" \
-  "$ROOT/build/deepwild-release-unsigned.apk" "$ROOT/build/Deepwild-1.0.0.apk"
-java $X -cp "$APKSIG:$OUT" Sign verify "$ROOT/build/Deepwild-1.0.0.apk"
+  "$ROOT/build/deepwild-release-unsigned.apk" "$ROOT/build/Deepwild-$VERSION.apk"
+java $X -cp "$APKSIG:$OUT" Sign verify "$ROOT/build/Deepwild-$VERSION.apk"

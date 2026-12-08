@@ -600,7 +600,15 @@ func use_special(held: ItemDef) -> bool:
 	var m := mob_in_sight()
 	if held.key == "umbral_beacon":
 		return use_beacon()
-	if m != null and m.def.trader and not m.vitals.dead:
+	if m != null and m.def.trader and not m.vitals.dead and held.key in m.def.food and not m.is_baby():
+		# Bread: Wayfolk start a family (while the village has room).
+		if m.feed(held.key):
+			if not is_creative():
+				inventory.remove_from_slot(inventory.selected, 1)
+		else:
+			notice.emit("This village is full" if m.village_full() else "Not now")
+		return true
+	if m != null and m.def.trader and not m.vitals.dead and not m.is_baby():
 		trade_opened.emit(m)
 		return true
 	if m != null and m.has_method("feed") and m.feed(held.key):

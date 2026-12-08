@@ -47,6 +47,10 @@ var _tempter: Node3D = null
 var profession := 0
 ## Villagers: the middle of their village; they wander back to it.
 var home := Vector3.INF
+## Village raid (Phase 13): raiders march on raid_center and attack
+## villagers as well as players.
+var raider := false
+var raid_center := Vector3.INF
 ## Boss: attack pattern timers.
 var _boss_t := 0.0
 var _boss_phase2 := false
@@ -250,8 +254,13 @@ func update(dt: float) -> void:
 	if exploded:
 		return
 	if target == null and def.behaviour != "passive" and _flee_timer <= 0.0:
-		wish = _wander(dt)
-		speed = def.walk_speed
+		if raider and raid_center != Vector3.INF and _flat(raid_center - body.position).length() > 0.0 \
+				and Vector2(raid_center.x - body.position.x, raid_center.z - body.position.z).length() > 5.0:
+			wish = _flat(raid_center - body.position)
+			speed = def.chase_speed
+		else:
+			wish = _wander(dt)
+			speed = def.walk_speed
 	_move(dt, wish, speed)
 	position = body.position
 	rotation.y = yaw
@@ -266,7 +275,7 @@ func _pick_target(dt: float) -> void:
 		target = null
 		return
 	if target != null:
-		if not is_instance_valid(target) or target.dead or (target.has_method("is_creative") and target.is_creative()) \
+		if not is_instance_valid(target) or _target_gone(target) or (target.has_method("is_creative") and target.is_creative()) \
 				or target.body.position.distance_to(body.position) > def.follow_range * 1.5:
 			target = null
 	if target == null:
@@ -278,10 +287,27 @@ func _pick_target(dt: float) -> void:
 			if d < best:
 				best = d
 				target = p
+		if raider and target == null:
+			# Raiders also go for the villagers.
+			var sp := get_parent()
+			if sp != null and sp.has_method("mobs"):
+				for m in sp.mobs():
+					if m == self or not m.def.trader or m.vitals.dead:
+						continue
+					var d2: float = m.body.position.distance_to(body.position)
+					if d2 < best:
+						best = d2
+						target = m
 	_los_timer -= dt
 	if target != null and _los_timer <= 0.0:
 		_los_timer = LOS_INTERVAL
 		_has_los = line_of_sight(target.eye_position())
+
+
+func _target_gone(t: Node3D) -> bool:
+	if "dead" in t and t.dead:
+		return true
+	return "vitals" in t and t.vitals != null and t.vitals.dead
 
 
 func eye_position() -> Vector3:
@@ -571,6 +597,8 @@ func feed(item_key: String) -> bool:
 		return true
 	if love > 0.0 or breed_cd > 0.0:
 		return false
+	if def.trader and village_full():
+		return false
 	love = LOVE_TIME
 	_hearts()
 	Sfx.play("love", body.position + Vector3(0, def.height, 0), -4.0, mob_pitch())
@@ -660,6 +688,22 @@ func find_mate() -> Mob:
 	return best
 
 
+const VILLAGE_MAX := 10
+
+
+## Wayfolk only have children while their village has fewer than 10.
+func village_full() -> bool:
+	var sp := get_parent()
+	if sp == null or not sp.has_method("mobs"):
+		return false
+	var centre := home if home != Vector3.INF else body.position
+	var n := 0
+	for m in sp.mobs():
+		if m.def.trader and not m.vitals.dead and m.body.position.distance_to(centre) < 48.0:
+			n += 1
+	return n >= VILLAGE_MAX
+
+
 ## Two animals in love make a baby between them.
 func breed_with(mate: Mob) -> Mob:
 	love = 0.0
@@ -675,6 +719,9 @@ func breed_with(mate: Mob) -> Mob:
 		baby.baby_left = BABY_TIME
 		baby._apply_size()
 		baby._hearts()
+		if def.trader:
+			baby.home = home if home != Vector3.INF else at
+			baby.set_profession(_rng.randi_range(0, Trading.PROFESSIONS.size() - 1))
 	return baby
 
 

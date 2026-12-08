@@ -436,7 +436,10 @@ func _on_station_opened(kind: String, pos: Vector3i) -> void:
 	elif kind == "enchanting_table":
 		inventory_screen.open(InventoryScreen.Station.ENCHANT)
 	elif kind == "brewing_stand":
-		inventory_screen.open(InventoryScreen.Station.BREW)
+		var st: BrewStand = null
+		if not GameState.net.is_client() and game.get("stands") != null:
+			st = game.stands.get_stand(pos)
+		inventory_screen.open(InventoryScreen.Station.BREW, null, null, st)
 	elif kind == "furnace":
 		inventory_screen.open(InventoryScreen.Station.FURNACE, game.furnaces.get_furnace(pos))
 	elif kind == "chest":

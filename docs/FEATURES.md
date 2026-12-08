@@ -182,6 +182,17 @@ How to play together: one player opens a world and presses **Open to others** in
 | Google Play upload (AAB) | Not done | Google Play wants an App Bundle (.aab); building one needs the Android SDK, which can't be downloaded here. Build it on a PC with Android Studio, or use the APK for direct installs / other stores |
 | Hosted privacy policy | Not done | Play needs docs/PRIVACY.md at a public web address |
 
+## Phase 13: World content update (done 2026-12-08, version 1.1.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Snow cover and ice | Done | While it snows, open ground in snowy biomes (snowy plains, snowy forest, ice spikes, frozen ocean/river, snowy beach, snowy mountains, jagged peaks) gets a thin Snow Cover that thickens up to 3/8 of a block, and still water open to the sky freezes into ice. Within 28 blocks of each player; host only, joiners see the edits. Snow Cover is dug quickly with a shovel |
+| Melting | Not done | Snow and ice stay (they only form in snowy biomes) |
+| Dungeons | Done | About one chunk in 25 (where the land is high enough) has a mossy cobblestone room 12-40 deep with cobwebs, openings to caves and 1-2 chests. Each chest is filled the first time it is opened (bread, bones, coal, iron, gold, lapis, glowdust, diamonds, emeralds, seeds, iron tools/armour, a Rift Striker, rarely Abyssite Scrap) and never refills. Only in newly explored land |
+| Brewing while away | Done | Each Brewing Stand keeps its bottles and keeps brewing with its screen closed; saved with the world; breaking it drops the contents. (Joiners still brew only while the screen is open) |
+| Villager families | Done | Give two adult Wayfolk bread (right-click with bread) and a child is born, with the same home and a random trade. Up to 10 villagers per village. Children don't trade |
+| Village raids | Done | Some nights (35% per village per night) when you are in a village, a war horn sounds and 4 Rotwalkers and 2 Bonecasters march in from outside, attacking villagers and players. Beat them all and the Wayfolk give you 5 emeralds |
+| Fix: villagers arriving late | Done | Villages were filled with Wayfolk about a minute after arriving instead of 2 seconds (timer counted frames, not checks) |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

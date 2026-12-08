@@ -12,7 +12,7 @@ extends RefCounted
 ## The mesher, collision and block targeting all use these boxes, so what
 ## you see is what you bump into and what you can click.
 
-enum Shape { NONE, SLAB, STAIRS, FENCE, DOOR, ANVIL, TABLE, STAND }
+enum Shape { NONE, SLAB, STAIRS, FENCE, DOOR, ANVIL, TABLE, STAND, LAYER }
 
 const DIRS := [Vector3i(0, 0, -1), Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0)]
 const DOOR_T := 0.1875
@@ -37,6 +37,7 @@ static func parse(name: String) -> int:
 		"anvil": return Shape.ANVIL
 		"table": return Shape.TABLE
 		"stand": return Shape.STAND
+		"layer": return Shape.LAYER
 	return Shape.NONE
 
 
@@ -47,6 +48,9 @@ static func boxes(shape: int, state: int, conn: int = 0) -> Array:
 		return _cache[key]
 	var out: Array = []
 	match shape:
+		Shape.LAYER:
+			# Snow cover: (state + 1) eighths of a block, state 0-7.
+			out.append(AABB(Vector3.ZERO, Vector3(1, float((state & 7) + 1) / 8.0, 1)))
 		Shape.SLAB:
 			if state & 1:
 				out.append(AABB(Vector3(0, 0.5, 0), Vector3(1, 0.5, 1)))

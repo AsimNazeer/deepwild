@@ -1076,6 +1076,16 @@
    "sound": "glass"
   },
   {
+   "key": "snow_layer",
+   "name": "Snow Cover",
+   "tex": "snow",
+   "render": "shape",
+   "shape": "layer",
+   "hardness": 0.1,
+   "tool": "shovel",
+   "sound": "snow"
+  },
+  {
    "key": "bedrock",
    "name": "Bedrock",
    "hardness": -1.0,
