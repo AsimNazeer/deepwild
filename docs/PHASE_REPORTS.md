@@ -764,6 +764,10 @@ pulling back, too-long rows, unmovable chests, lifting a player, breaking
 a pushed-out Pusher, plates with a player and an animal, button timing,
 levers, placing). `--dw-phase18` play-through with the real mouse button:
 laid Glowdust, flipped a lever (lamp lit, door opened, Pusher pushed),
-flipped it back, walked over a plate and pressed a button at night. The
-network test now has the joiner flip a lever and stand on a plate.
+flipped it back, walked over a plate and pressed a button at night. All
+older play-throughs (17 down to 4) pass. The two-copy network test now
+has the joiner flip a lever and stand on a plate, and passes. It also
+found a bug left from Phase 16: arrows stuck in the ground kept running
+after rift travel and filled the log with errors; they now vanish with
+their world. Play-throughs now run side by side to save time.
 Screenshots in docs/screenshots/phase18_*.

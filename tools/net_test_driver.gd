@@ -404,17 +404,26 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	# 10. Phase 18: the joiner flips a lever and steps on a plate; the host's
 	# circuits light the lamps and the joiner sees them lit.
 	await _wait(2.0)
+	var w2: VoxelWorld = g.world
 	var cp2: Vector3 = net.peers[cid].pos
-	var spot := _flat_spot(w, cp2 + Vector3(4, 0, 0))
+	var spot := _flat_spot(w2, cp2 + Vector3(4, 0, 0))
 	var lv := Vector3i(floori(spot.x), floori(spot.y), floori(spot.z))
-	w.set_raw(lv.x, lv.y, lv.z, Circuits.LEVER | ((4 << 1) << 16))
-	w.set_block(lv.x + 1, lv.y, lv.z, Circuits.LAMP)
-	var pl := lv + Vector3i(0, 0, 2)
-	w.set_block(pl.x, pl.y, pl.z, Circuits.PLATE)
-	w.set_block(pl.x + 1, pl.y, pl.z, Circuits.LAMP)
-	_note("p2_circuit", {"lever": [lv.x, lv.y, lv.z], "plate": [pl.x, pl.y, pl.z]})
-	_check(await _until(func(): return w.get_block(lv.x + 1, lv.y, lv.z) == Circuits.LAMP_ON, 30.0), "joiner's lever lit the host's lamp")
-	_check(await _until(func(): return w.get_block(pl.x + 1, pl.y, pl.z) == Circuits.LAMP_ON, 30.0), "joiner standing on a plate lit the host's lamp")
+	w2.set_raw(lv.x, lv.y, lv.z, Circuits.LEVER | ((4 << 1) << 16))
+	w2.set_block(lv.x + 1, lv.y, lv.z, Circuits.LAMP)
+	_note("p2_circuit", {"lever": [lv.x, lv.y, lv.z]})
+	_check(await _until(func(): return w2.get_block(lv.x + 1, lv.y, lv.z) == Circuits.LAMP_ON, 30.0), "joiner's lever lit the host's lamp")
+	# A plate where the joiner stands now (teleporting them would be pulled back).
+	await _read_note("p2_lever_done", 30.0)
+	var cp3: Vector3 = net.peers[cid].pos
+	var pl := Vector3i(floori(cp3.x), floori(cp3.y + 0.05), floori(cp3.z))
+	w2.set_block(pl.x, pl.y, pl.z, Circuits.PLATE)
+	if w2.get_block(pl.x + 1, pl.y, pl.z) == 0 or BlockRegistry.replace_tbl[w2.get_block(pl.x + 1, pl.y, pl.z)] == 1:
+		w2.set_block(pl.x + 1, pl.y, pl.z, Circuits.LAMP)
+	else:
+		w2.set_block(pl.x, pl.y + 2, pl.z, Circuits.LAMP)
+	var lamp2 := Vector3i(pl.x + 1, pl.y, pl.z) if w2.get_block(pl.x + 1, pl.y, pl.z) == Circuits.LAMP else Vector3i(pl.x, pl.y + 2, pl.z)
+	_note("p2_plate", {"lamp": [lamp2.x, lamp2.y, lamp2.z]})
+	_check(await _until(func(): return w2.get_block(lamp2.x, lamp2.y, lamp2.z) == Circuits.LAMP_ON, 30.0), "joiner standing on a plate lit the host's lamp")
 	await _read_note("p2_circuit_seen", 40.0)
 
 
@@ -547,14 +556,16 @@ func _client_part2(home: Vector3) -> void:
 	# 10. Circuits: flip the host's lever, stand on its plate.
 	var cn2 := await _read_note("p2_circuit", 120.0)
 	var lv := Vector3i(int(cn2.lever[0]), int(cn2.lever[1]), int(cn2.lever[2]))
-	var pl := Vector3i(int(cn2.plate[0]), int(cn2.plate[1]), int(cn2.plate[2]))
 	_check(await _until(func(): return g.world.get_block(lv.x, lv.y, lv.z) == BlockRegistry.id_of("lever"), 30.0), "joiner sees the host's lever")
 	p.spawn_at(Vector3(lv.x + 0.5, lv.y + 0.01, lv.z - 1.5))
 	await _wait(0.5)
 	p.use_switch(lv)
 	_check(await _until(func(): return g.world.get_block(lv.x + 1, lv.y, lv.z) == BlockRegistry.id_of("signal_lamp_on"), 30.0), "joiner sees the lamp light after flipping the lever")
-	p.spawn_at(Vector3(pl.x + 0.5, pl.y + 0.01, pl.z + 0.5))
-	_check(await _until(func(): return g.world.get_block(pl.x + 1, pl.y, pl.z) == BlockRegistry.id_of("signal_lamp_on"), 30.0), "joiner sees the plate's lamp light while standing on it")
+	await _wait(1.0)
+	_note("p2_lever_done", {})
+	var pn := await _read_note("p2_plate", 40.0)
+	var lamp2 := Vector3i(int(pn.lamp[0]), int(pn.lamp[1]), int(pn.lamp[2]))
+	_check(await _until(func(): return g.world.get_block(lamp2.x, lamp2.y, lamp2.z) == BlockRegistry.id_of("signal_lamp_on"), 30.0), "joiner sees the plate's lamp light while standing on it")
 	_note("p2_circuit_seen", {})
 
 
