@@ -416,6 +416,12 @@ static func _emit_shapes(pd: PackedInt32Array, pl: PackedByteArray, bufs: Array,
 					for f in 4:
 						if BlockShapes.connects_to(pd[nbs[f]]):
 							conn |= 1 << f
+				elif sh == BlockShapes.Shape.TRAIL:
+					var nbs2 := [pi - P, pi + 1, pi + P, pi - 1]
+					for f in 4:
+						var nb: int = nbs2[f]
+						if BlockShapes._links(pd[nb]) or BlockShapes._is_trail(pd[nb - P2]) or BlockShapes._is_trail(pd[nb + P2]):
+							conn |= 1 << f
 				var lk := _flat_light(plt[pi], LightEngine.emit_tbl[b]) if has_lt else LIGHT_FULL
 				var buf: Buf = bufs[BlockRegistry.surface_tbl[b]]
 				var o := Vector3(x, y, z)

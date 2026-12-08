@@ -970,6 +970,48 @@
    "pattern": "noise",
    "base": "#7a7a80",
    "var": 0.08
+  },
+  "glowdust_trail": {
+   "pattern": "noise",
+   "base": "#5a1814",
+   "var": 0.12
+  },
+  "glowdust_trail_on": {
+   "pattern": "noise",
+   "base": "#ff3a24",
+   "var": 0.1
+  },
+  "glowdust_block": {
+   "pattern": "speckle",
+   "base": "#b82a20",
+   "second": "#ff7050",
+   "var": 0.1,
+   "density": 0.25
+  },
+  "signal_lamp": {
+   "pattern": "speckle",
+   "base": "#5a4034",
+   "second": "#8a6448",
+   "var": 0.08,
+   "density": 0.3
+  },
+  "signal_lamp_on": {
+   "pattern": "speckle",
+   "base": "#ffd27a",
+   "second": "#ff9a3a",
+   "var": 0.08,
+   "density": 0.3
+  },
+  "pusher_side": {
+   "pattern": "bands",
+   "base": "#7a7a7e",
+   "second": "#5a4a3a",
+   "var": 0.08
+  },
+  "pusher_face": {
+   "pattern": "planks",
+   "base": "#b08a55",
+   "var": 0.06
   }
  },
  "blocks": [
@@ -2616,6 +2658,115 @@
    "hardness": 0.8,
    "tool": "pickaxe",
    "sound": "stone"
+  },
+  {
+   "key": "glowdust_trail",
+   "name": "Glowdust Trail",
+   "tex": "glowdust_trail",
+   "render": "shape",
+   "shape": "trail",
+   "solid": false,
+   "replaceable": false,
+   "hardness": 0.0,
+   "sound": "stone",
+   "drop": "glowdust",
+   "item": false
+  },
+  {
+   "key": "glowdust_trail_on",
+   "name": "Glowdust Trail",
+   "tex": "glowdust_trail_on",
+   "render": "shape",
+   "shape": "trail",
+   "solid": false,
+   "hardness": 0.0,
+   "sound": "stone",
+   "drop": "glowdust",
+   "item": false,
+   "light": 4
+  },
+  {
+   "key": "lever",
+   "name": "Lever",
+   "tex": "cobblestone",
+   "render": "shape",
+   "shape": "lever",
+   "solid": false,
+   "hardness": 0.5,
+   "sound": "stone"
+  },
+  {
+   "key": "stone_button",
+   "name": "Stone Button",
+   "tex": "stone",
+   "render": "shape",
+   "shape": "button",
+   "solid": false,
+   "hardness": 0.5,
+   "tool": "pickaxe",
+   "sound": "stone"
+  },
+  {
+   "key": "stone_plate",
+   "name": "Stone Pressure Plate",
+   "tex": "stone",
+   "render": "shape",
+   "shape": "plate",
+   "solid": false,
+   "hardness": 0.5,
+   "tool": "pickaxe",
+   "sound": "stone"
+  },
+  {
+   "key": "glowdust_block",
+   "name": "Glowdust Block",
+   "tex": "glowdust_block",
+   "hardness": 2.0,
+   "tool": "pickaxe",
+   "sound": "stone",
+   "light": 3
+  },
+  {
+   "key": "signal_lamp",
+   "name": "Signal Lamp",
+   "tex": "signal_lamp",
+   "hardness": 0.3,
+   "sound": "glass"
+  },
+  {
+   "key": "signal_lamp_on",
+   "name": "Signal Lamp (lit)",
+   "tex": "signal_lamp_on",
+   "hardness": 0.3,
+   "sound": "glass",
+   "light": 15,
+   "drop": "signal_lamp",
+   "item": false
+  },
+  {
+   "key": "pusher",
+   "name": "Pusher",
+   "tex_side": "pusher_side",
+   "tex_top": "pusher_face",
+   "tex_bottom": "pusher_side",
+   "render": "shape",
+   "shape": "pusher",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "sound": "stone"
+  },
+  {
+   "key": "pusher_head",
+   "name": "Pusher Head",
+   "tex_side": "pusher_side",
+   "tex_top": "pusher_face",
+   "tex_bottom": "pusher_face",
+   "render": "shape",
+   "shape": "pusher_head",
+   "hardness": 1.5,
+   "sound": "wood",
+   "drop": "none",
+   "item": false
   }
  ]
 }

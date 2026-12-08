@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -4467,4 +4467,241 @@ func test_galloper_riding() -> void:
 		if n is DroppedItem and n.stack != null and n.stack.key == "saddle":
 			saddle_dropped = true
 	check(saddle_dropped and drops.get_child_count() > before, "a lost Galloper drops its saddle")
+	_free_arena(a)
+
+
+# ------------------------------------------------------------------ Phase 18: Glowdust circuits
+
+func test_circuit_items() -> void:
+	Recipes.init()
+	var outs := {}
+	for r in Recipes.recipes:
+		outs[r.output] = r
+	for k in ["lever", "stone_button", "stone_plate", "glowdust_block", "signal_lamp", "pusher"]:
+		check(ItemRegistry.exists(k) and outs.has(k), "%s can be crafted" % k)
+	check(outs.has("glowdust") and outs["glowdust"].count == 9, "a Glowdust Block turns back into 9 Glowdust")
+	check(BlockRegistry.get_by_key("glowdust_trail").drop == "glowdust" and not BlockRegistry.get_by_key("glowdust_trail").solid, "a trail is walked through and drops its Glowdust")
+	check(BlockRegistry.get_by_key("signal_lamp_on").light == 15, "a lit Signal Lamp gives full light")
+
+
+func _circuit_arena(seed_v: int) -> Array:
+	var a := _mob_arena(seed_v)
+	var w: VoxelWorld = a[0]
+	check(w.circuits != null, "the world runs circuits")
+	return a
+
+
+func test_circuit_power() -> void:
+	var a := _circuit_arena(9180)
+	var w: VoxelWorld = a[0]
+	var c: Circuits = w.circuits
+	var y := w.surface_y(8, 8) + 1
+	# A trail 20 long from x=0, a lever at x=-1.
+	for x in range(0, 20):
+		w.set_block(x, y, 4, Circuits.TRAIL)
+	c.settle()
+	check(Circuits.trail_power(w.get_raw(0, y, 4)) == 0 and w.get_block(5, y, 4) == Circuits.TRAIL, "a trail with no source is dark")
+	w.set_raw(-1, y, 4, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	check(w.get_block(-1, y, 4) == Circuits.LEVER, "a lever placed")
+	w.set_raw(-1, y, 4, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	c.settle()
+	check(Circuits.trail_power(w.get_raw(0, y, 4)) == 15 and w.get_block(0, y, 4) == Circuits.TRAIL_ON, "lever on: the trail next to it has power 15")
+	check(Circuits.trail_power(w.get_raw(14, y, 4)) == 1, "power drops 1 a block (15 blocks reach)")
+	check(Circuits.trail_power(w.get_raw(15, y, 4)) == 0 and w.get_block(16, y, 4) == Circuits.TRAIL, "and stops after that")
+	# Climbing a step.
+	w.set_block(20, y, 4, BlockRegistry.id_of("stone"))
+	w.set_block(20, y + 1, 4, Circuits.TRAIL)
+	w.set_raw(-1, y, 4, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	check(w.get_block(5, y, 4) == Circuits.TRAIL, "lever off: the trail goes dark")
+	w.set_block(19, y, 5, Circuits.GLOW_BLOCK)
+	c.settle()
+	check(Circuits.trail_power(w.get_raw(19, y, 4)) == 15 and Circuits.trail_power(w.get_raw(20, y + 1, 4)) == 14, "a Glowdust Block powers the trail, which climbs a step")
+	# Cutting the trail cuts the power.
+	w.set_block(18, y, 4, 0)
+	c.settle()
+	check(Circuits.trail_power(w.get_raw(17, y, 4)) == 0, "breaking a trail block cuts the power beyond it")
+	_free_arena(a)
+
+
+func test_circuit_outputs() -> void:
+	var a := _circuit_arena(9181)
+	var w: VoxelWorld = a[0]
+	var c: Circuits = w.circuits
+	var y := w.surface_y(8, 8) + 1
+	var lamp := Vector3i(5, y, 0)
+	w.set_block(lamp.x, lamp.y, lamp.z, Circuits.LAMP)
+	for x in range(1, 5):
+		w.set_block(x, y, 0, Circuits.TRAIL)
+	w.set_raw(0, y, 0, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	check(w.get_block(lamp.x, lamp.y, lamp.z) == Circuits.LAMP, "an unpowered Signal Lamp is dark")
+	w.set_raw(0, y, 0, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	c.settle()
+	check(w.get_block(lamp.x, lamp.y, lamp.z) == Circuits.LAMP_ON, "power on: the lamp lights")
+	w.set_raw(0, y, 0, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	check(w.get_block(lamp.x, lamp.y, lamp.z) == Circuits.LAMP, "power off: it goes out")
+	# A lamp right next to a Glowdust Block.
+	w.set_block(8, y, 0, Circuits.GLOW_BLOCK)
+	w.set_block(9, y, 0, Circuits.LAMP)
+	c.settle()
+	check(w.get_block(9, y, 0) == Circuits.LAMP_ON, "a lamp touching a Glowdust Block is lit")
+	# A door at the end of a trail.
+	var door := BlockRegistry.id_of("oak_door")
+	w.set_raw(4, y, 3, door | (0 << 16))
+	w.set_raw(4, y + 1, 3, door | (8 << 16))
+	for x in range(1, 4):
+		w.set_block(x, y, 3, Circuits.TRAIL)
+	var lev := Vector3i(0, y, 3)
+	w.set_raw(lev.x, lev.y, lev.z, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	check(((w.get_raw(4, y, 3) >> 16) & 4) == 0, "the door starts closed")
+	w.set_raw(lev.x, lev.y, lev.z, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	c.settle()
+	check(((w.get_raw(4, y, 3) >> 16) & 4) != 0 and ((w.get_raw(4, y + 1, 3) >> 16) & 4) != 0, "power opens both halves of the door")
+	w.set_raw(lev.x, lev.y, lev.z, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	check(((w.get_raw(4, y, 3) >> 16) & 4) == 0, "power off closes it")
+	var p: Player = a[1]
+	p.toggle_door(Vector3i(4, y, 3))
+	c.settle()
+	check(((w.get_raw(4, y, 3) >> 16) & 4) != 0, "you can still open it by hand")
+	_free_arena(a)
+
+
+func test_pusher() -> void:
+	var a := _circuit_arena(9182)
+	var w: VoxelWorld = a[0]
+	var c: Circuits = w.circuits
+	var y := w.surface_y(8, 8) + 1
+	var stone := BlockRegistry.id_of("stone")
+	var dirt := BlockRegistry.id_of("dirt")
+	# Pusher at x=2 facing east (+X), two blocks in front.
+	w.set_raw(2, y, 0, Circuits.PUSHER | (1 << 16))
+	w.set_block(3, y, 0, stone)
+	w.set_block(4, y, 0, dirt)
+	w.set_raw(2, y, -1, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	check(w.get_block(3, y, 0) == stone, "an unpowered Pusher does nothing")
+	w.set_raw(2, y, -1, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	c.settle()
+	check(w.get_block(3, y, 0) == Circuits.HEAD and w.get_block(4, y, 0) == stone and w.get_block(5, y, 0) == dirt, "powered: it pushes the row one block")
+	check(((w.get_raw(2, y, 0) >> 16) & 8) != 0, "and shows as pushed out")
+	w.set_raw(2, y, -1, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	check(w.get_block(3, y, 0) == 0 and w.get_block(4, y, 0) == stone and ((w.get_raw(2, y, 0) >> 16) & 8) == 0, "power off: the head pulls back (the blocks stay)")
+	# Too long a row, or something unmovable: nothing moves.
+	for x in range(3, 18):
+		w.set_block(x, y, 0, stone)
+	w.set_raw(2, y, -1, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	c.settle()
+	check(w.get_block(3, y, 0) == stone and ((w.get_raw(2, y, 0) >> 16) & 8) == 0, "a row of more than 12 is too heavy")
+	for x in range(3, 18):
+		w.set_block(x, y, 0, 0)
+	w.set_block(3, y, 0, BlockRegistry.id_of("chest"))
+	w.set_raw(2, y, -1, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	w.set_raw(2, y, -1, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	c.settle()
+	check(w.get_block(3, y, 0) == BlockRegistry.id_of("chest") and w.get_block(4, y, 0) == 0, "chests can't be pushed")
+	# Upward pusher lifts a player standing on the block above.
+	w.set_block(3, y, 0, 0)
+	w.set_raw(8, y, 6, Circuits.PUSHER | (4 << 16))
+	w.set_block(8, y + 1, 6, stone)
+	var p: Player = a[1]
+	p.spawn_at(Vector3(8.5, y + 2.0, 6.5))
+	var py := p.body.position.y
+	w.set_block(9, y, 6, Circuits.GLOW_BLOCK)
+	c.settle()
+	check(w.get_block(8, y + 2, 6) == stone and w.get_block(8, y + 1, 6) == Circuits.HEAD, "an upward Pusher lifts the block")
+	check(p.body.position.y > py + 0.9, "and the player standing on it")
+	# Breaking an extended pusher removes its head.
+	w.set_block(8, y, 6, 0)
+	c.settle()
+	check(w.get_block(8, y + 1, 6) == 0, "breaking a Pusher takes its head too")
+	_free_arena(a)
+
+
+func test_plates_buttons() -> void:
+	var a := _circuit_arena(9183)
+	var w: VoxelWorld = a[0]
+	var c: Circuits = w.circuits
+	var p: Player = a[1]
+	var y := w.surface_y(8, 8) + 1
+	w.set_block(6, y, 6, Circuits.PLATE)
+	w.set_block(7, y, 6, Circuits.LAMP)
+	c.settle()
+	p.spawn_at(Vector3(2.5, y, 2.5))
+	c.update(0.2)
+	c.settle()
+	check(w.get_block(7, y, 6) == Circuits.LAMP, "nobody on the plate: lamp dark")
+	p.spawn_at(Vector3(6.5, y, 6.5))
+	c.update(0.2)
+	c.settle()
+	check(((w.get_raw(6, y, 6) >> 16) & 1) == 1 and w.get_block(7, y, 6) == Circuits.LAMP_ON, "stepping on a pressure plate powers the lamp")
+	p.spawn_at(Vector3(2.5, y, 2.5))
+	c.update(0.2)
+	c.settle()
+	check(w.get_block(7, y, 6) == Circuits.LAMP, "stepping off turns it off")
+	# A creature works too.
+	var m: Mob = a[2].spawn("woolhorn", Vector3(6.5, y + 0.01, 6.5))
+	c.update(0.2)
+	c.settle()
+	check(w.get_block(7, y, 6) == Circuits.LAMP_ON, "an animal on the plate presses it")
+	m.queue_free()
+	a[2].remove_child(m)
+	m.free()
+	c.update(0.2)
+	c.settle()
+	# Buttons: on for a second.
+	w.set_raw(10, y, 10, Circuits.BUTTON | ((4 << 1) << 16))
+	w.set_block(11, y, 10, Circuits.LAMP)
+	p.use_switch(Vector3i(10, y, 10))
+	c.settle()
+	check(w.get_block(11, y, 10) == Circuits.LAMP_ON, "pressing a button powers the lamp")
+	c.update(0.5)
+	c.settle()
+	check(w.get_block(11, y, 10) == Circuits.LAMP_ON, "still on after half a second")
+	c.update(0.6)
+	c.settle()
+	check(w.get_block(11, y, 10) == Circuits.LAMP and ((w.get_raw(10, y, 10) >> 16) & 1) == 0, "the button springs back after a second")
+	# Levers through use_switch.
+	w.set_raw(10, y, 14, Circuits.LEVER | ((4 << 1) << 16))
+	w.set_block(11, y, 14, Circuits.LAMP)
+	p.use_switch(Vector3i(10, y, 14))
+	c.settle()
+	check(w.get_block(11, y, 14) == Circuits.LAMP_ON, "flipping a lever on lights the lamp")
+	c.update(2.0)
+	c.settle()
+	check(w.get_block(11, y, 14) == Circuits.LAMP_ON, "a lever stays on")
+	_free_arena(a)
+
+
+func test_circuit_placing() -> void:
+	var a := _circuit_arena(9184)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var y := w.surface_y(8, 8) + 1
+	p.spawn_at(Vector3(8.5, y, 8.5))
+	p.inventory.clear()
+	p.inventory.set_slot(0, ItemStack.new("glowdust", 5))
+	p.inventory.selected = 0
+	p.pitch = -1.2
+	p.yaw = 0.0
+	p._update_interaction(0.05, {})
+	check(p.target != null and p.target.normal == Vector3i.UP, "looking at the ground")
+	check(p.place_trail() and Circuits.is_trail(w.get_block(p.target.block.x, y, p.target.block.z)), "Glowdust is laid on the ground as a trail")
+	check(p.inventory.count_of("glowdust") == 4, "using one Glowdust")
+	# Lever on a wall: facing away from the wall.
+	var st := BlockShapes.place_state(BlockShapes.Shape.LEVER, Vector3(0, 0, -1), Vector3i(0, 0, 1), 0.5)
+	check((st >> 1) == 2 and (st & 1) == 0, "a lever on a wall faces out of it, off")
+	check(BlockShapes.place_state(BlockShapes.Shape.LEVER, Vector3(0, -1, 0), Vector3i.UP, 0.5) >> 1 == 4, "a lever on the floor stands up")
+	check(BlockShapes.place_state(BlockShapes.Shape.PUSHER, Vector3(0, 0.9, -0.1), Vector3i.UP, 0.5) == 4, "a Pusher faces where you look (up)")
+	# Shapes face the right way.
+	var bx: Array = BlockShapes.boxes(BlockShapes.Shape.PUSHER, 1 | 8, 0)
+	check(bx.size() == 1 and is_equal_approx(bx[0].position.x, 0.0) and is_equal_approx(bx[0].size.x, 0.75), "a pushed-out east Pusher is the back 3/4 of its cell")
+	var hd: Array = BlockShapes.boxes(BlockShapes.Shape.PUSHER_HEAD, 1, 0)
+	check(is_equal_approx(hd[0].position.x, 0.75), "its head plate is on the east side")
 	_free_arena(a)

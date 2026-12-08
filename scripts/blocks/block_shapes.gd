@@ -12,7 +12,19 @@ extends RefCounted
 ## The mesher, collision and block targeting all use these boxes, so what
 ## you see is what you bump into and what you can click.
 
-enum Shape { NONE, SLAB, STAIRS, FENCE, DOOR, ANVIL, TABLE, STAND, LAYER }
+enum Shape { NONE, SLAB, STAIRS, FENCE, DOOR, ANVIL, TABLE, STAND, LAYER, TRAIL, LEVER, BUTTON, PLATE, PUSHER, PUSHER_HEAD }
+
+## Glowdust circuits (Phase 18), state bits:
+##   trail:   bits 0-3 = power 0-15; arms reach to circuit blocks beside it
+##   lever, button: bit 0 = on, bits 1-3 = facing (away from what it is
+##            fixed to: 0-3 a wall, 4 = on the floor)
+##   plate:   bit 0 = pressed
+##   pusher:  bits 0-2 = facing (0-3 as above, 4 up, 5 down), bit 3 = pushed out
+##   pusher head: bits 0-2 = facing
+## Six facings in that order.
+const DIRS6 := [Vector3i(0, 0, -1), Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0)]
+## 1 for blocks a Glowdust Trail reaches out to (filled in by Circuits).
+static var link_tbl := PackedByteArray()
 
 const DIRS := [Vector3i(0, 0, -1), Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0)]
 const DOOR_T := 0.1875
@@ -38,6 +50,12 @@ static func parse(name: String) -> int:
 		"table": return Shape.TABLE
 		"stand": return Shape.STAND
 		"layer": return Shape.LAYER
+		"trail": return Shape.TRAIL
+		"lever": return Shape.LEVER
+		"button": return Shape.BUTTON
+		"plate": return Shape.PLATE
+		"pusher": return Shape.PUSHER
+		"pusher_head": return Shape.PUSHER_HEAD
 	return Shape.NONE
 
 
@@ -98,8 +116,88 @@ static func boxes(shape: int, state: int, conn: int = 0) -> Array:
 			out.append(AABB(Vector3(0.4375, 0.125, 0.4375), Vector3(0.125, 0.75, 0.125)))
 			out.append(AABB(Vector3(0.1875, 0.125, 0.1875), Vector3(0.1875, 0.25, 0.1875)))
 			out.append(AABB(Vector3(0.625, 0.125, 0.625), Vector3(0.1875, 0.25, 0.1875)))
+		Shape.TRAIL:
+			const T := 0.0625
+			out.append(AABB(Vector3(0.3125, 0, 0.3125), Vector3(0.375, T, 0.375)))
+			var arms := conn if conn != 0 else 15
+			if arms & 1:
+				out.append(AABB(Vector3(0.375, 0, 0), Vector3(0.25, T, 0.3125)))
+			if arms & 2:
+				out.append(AABB(Vector3(0.6875, 0, 0.375), Vector3(0.3125, T, 0.25)))
+			if arms & 4:
+				out.append(AABB(Vector3(0.375, 0, 0.6875), Vector3(0.25, T, 0.3125)))
+			if arms & 8:
+				out.append(AABB(Vector3(0, 0, 0.375), Vector3(0.3125, T, 0.25)))
+		Shape.LEVER:
+			var f := (state >> 1) & 7
+			var on := (state & 1) != 0
+			out.append(orient(AABB(Vector3(0.3125, 0, 0.25), Vector3(0.375, 0.125, 0.5)), f))
+			out.append(orient(AABB(Vector3(0.4375, 0.125, 0.55 if on else 0.325), Vector3(0.125, 0.5, 0.125)), f))
+			out.append(orient(AABB(Vector3(0.40625, 0.5, 0.52 if on else 0.355), Vector3(0.1875, 0.1875, 0.1875)), f))
+		Shape.BUTTON:
+			var f := (state >> 1) & 7
+			out.append(orient(AABB(Vector3(0.3125, 0, 0.375), Vector3(0.375, 0.0625 if state & 1 else 0.125, 0.25)), f))
+		Shape.PLATE:
+			out.append(AABB(Vector3(0.0625, 0, 0.0625), Vector3(0.875, 0.03125 if state & 1 else 0.0625, 0.875)))
+		Shape.PUSHER:
+			var f := state & 7
+			out.append(orient(AABB(Vector3(0, 0, 0), Vector3(1, 0.75, 1)), f))
+			if state & 8 == 0:
+				out.append(orient(AABB(Vector3(0, 0.75, 0), Vector3(1, 0.25, 1)), f))
+		Shape.PUSHER_HEAD:
+			var f := state & 7
+			out.append(orient(AABB(Vector3(0, 0.75, 0), Vector3(1, 0.25, 1)), f))
+			out.append(orient(AABB(Vector3(0.375, 0, 0.375), Vector3(0.25, 0.75, 0.25)), f))
 	_cache[key] = out
 	return out
+
+
+## Turns a box made "pointing up" (+Y) to point along DIRS6[f].
+static func orient(b: AABB, f: int) -> AABB:
+	var a := _orient_pt(b.position, f)
+	var c := _orient_pt(b.position + b.size, f)
+	var mn := Vector3(minf(a.x, c.x), minf(a.y, c.y), minf(a.z, c.z))
+	var mx := Vector3(maxf(a.x, c.x), maxf(a.y, c.y), maxf(a.z, c.z))
+	return AABB(mn, mx - mn)
+
+
+static func _orient_pt(p: Vector3, f: int) -> Vector3:
+	match f:
+		0: return Vector3(p.x, p.z, 1.0 - p.y)
+		1: return Vector3(p.y, p.z, p.x)
+		2: return Vector3(p.x, p.z, p.y)
+		3: return Vector3(1.0 - p.y, p.z, p.x)
+		5: return Vector3(p.x, 1.0 - p.y, p.z)
+	return p
+
+
+## Which of the six facings a look direction points along most.
+static func facing6_of(look: Vector3) -> int:
+	var ax := absf(look.x)
+	var ay := absf(look.y)
+	var az := absf(look.z)
+	if ay > ax and ay > az:
+		return 4 if look.y > 0 else 5
+	return facing_of(look)
+
+
+## Trail arms: bit per facing (0-3) toward linked blocks beside it, or a
+## trail one step up or down. `id_at(dx, dy, dz)` reads a neighbour.
+static func trail_conn(id_at: Callable) -> int:
+	var c := 0
+	for f in 4:
+		var d: Vector3i = DIRS[f]
+		if _links(id_at.call(d.x, 0, d.z)) or _is_trail(id_at.call(d.x, -1, d.z)) or _is_trail(id_at.call(d.x, 1, d.z)):
+			c |= 1 << f
+	return c
+
+
+static func _links(id: int) -> bool:
+	return id > 0 and id < link_tbl.size() and link_tbl[id] == 1
+
+
+static func _is_trail(id: int) -> bool:
+	return id > 0 and id < shape_tbl.size() and shape_tbl[id] == Shape.TRAIL
 
 
 ## Fences connect to fences and to full solid cubes beside them.
@@ -165,6 +263,13 @@ static func place_state(shape: int, look: Vector3, normal: Vector3i, hit_y_frac:
 			return facing_of(look) | (4 if upper else 0)
 		Shape.DOOR:
 			return facing_of(look)
+		Shape.LEVER, Shape.BUTTON:
+			# Facing points away from the block it is fixed to.
+			if normal.y != 0:
+				return 4 << 1
+			return DIRS.find(normal) << 1
+		Shape.PUSHER:
+			return facing6_of(look)
 	return 0
 
 
