@@ -857,3 +857,33 @@ delay while the line keeps working. Screenshots in docs/screenshots/phase21_*.
 
 **Not done**: a Relay or Inverter that was about to switch when you saved
 switches only when something near it next changes.
+
+## Phase 22 report (ruins and treasure hunts) - 2026-12-09, version 1.10.0
+
+**Done and tested**
+* Shipwrecks: about one in 20 deep-sea chunks has a flooded wreck on the
+  floor (oak or spruce hull, broken planks, snapped mast, one or two
+  chests). Wreck chests hold ship supplies and always a Treasure Map.
+* Treasure Maps: from shipwrecks, sometimes ruins, Scholars (8 emeralds),
+  or crafted from a Map, an Emerald and a Compass. Right-click: the nearest
+  buried treasure gets a "Treasure" waypoint and a message says how far and
+  which way.
+* Buried treasure: at most one per 8x8-chunk area, two blocks under the
+  ground or sea floor, never in a village. Always 6-12 emeralds, plus
+  diamonds, gold, iron and sometimes rare gear.
+* Ruins: now also in hot lands and a little more common; most hide a chest.
+* Each generated chest fills from its own list (dungeon, shipwreck, ruin,
+  treasure) the first time it is opened.
+* Fix: joiners no longer flood their log with biome errors while columns
+  arrive (the biome list is set up on first use).
+
+**Checks**: all 1167 automated checks pass (33 new: loot lists, wreck
+shape and chests, wrecks really in deep sea for seed 4242, buried treasure
+places, map reading, ruin chests). New `--dw-phase22` play-through: read a
+Treasure Map with the real Use key, opened the map, dug down with a shovel
+to the buried chest (9 stacks, 20 emeralds), and found a shipwreck chest
+with a Treasure Map. All 14 older play-throughs pass. The two-copy network
+test passes with a new step: the joiner reads a Treasure Map and gets the
+same spot as the host. Screenshots in docs/screenshots/phase22_*.
+
+**Not done**: no new sea temples or underwater ruins yet.
