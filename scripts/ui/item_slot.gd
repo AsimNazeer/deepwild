@@ -52,23 +52,23 @@ func set_stack(s: ItemStack) -> void:
 	_icon.texture = ItemRegistry.get_icon(s.key)
 	_count.text = str(s.count) if s.count > 1 else ""
 	var it := ItemRegistry.get_item(s.key)
-	tooltip_text = it.display_name if it != null else s.key
+	tooltip_text = Lang.t(it.display_name) if it != null else s.key
 	if it != null and it.is_food():
-		tooltip_text += "\nFood: +%d" % it.food
+		tooltip_text += "\n" + Lang.f("Food: +%d", [it.food])
 	elif it != null and it.is_armor():
-		tooltip_text += "\nArmour: %d" % it.armor_points
+		tooltip_text += "\n" + Lang.f("Armour: %d", [it.armor_points])
 		if it.armor_toughness > 0.0:
-			tooltip_text += "\nToughness: +%d%%" % roundi(it.armor_toughness * 100.0)
+			tooltip_text += "\n" + Lang.f("Toughness: +%d%%", [roundi(it.armor_toughness * 100.0)])
 	elif it != null and it.attack_damage > 0:
-		tooltip_text += "\nDamage: %d" % it.attack_damage
+		tooltip_text += "\n" + Lang.f("Damage: %d", [it.attack_damage])
 	var ench := Enchanting.enchants_of(s)
 	if not ench.is_empty():
 		tooltip_text += "\n" + Enchanting.describe(ench)
 	if Brewing.is_potion(s.key):
 		var pd: Array = Brewing.POTIONS[s.key]
-		tooltip_text += "\nInstant: heals 4 hearts" if float(pd[1]) == 0.0 else "\n%s (%d:%02d)" % [Brewing.EFFECT_NAMES.get(pd[0], pd[0]), int(pd[1]) / 60, int(pd[1]) % 60]
+		tooltip_text += "\n" + (Lang.t("Instant: heals 4 hearts") if float(pd[1]) == 0.0 else "%s (%d:%02d)" % [Lang.t(Brewing.EFFECT_NAMES.get(pd[0], pd[0])), int(pd[1]) / 60, int(pd[1]) % 60])
 	if s.meta.has("dmg") and it != null and it.durability > 0:
-		tooltip_text += "\nDurability: %d / %d" % [it.durability - int(s.meta["dmg"]), it.durability]
+		tooltip_text += "\n" + Lang.f("Durability: %d / %d", [it.durability - int(s.meta["dmg"]), it.durability])
 	queue_redraw()
 
 

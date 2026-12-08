@@ -30,6 +30,10 @@ var settings := {
 	"fps_limit": 0,
 	## Menu language: en, ur or es (see Lang).
 	"language": "en",
+	## Accessibility (see Access): screen and text scale 1.0-1.5, and the
+	## colour-blind filter (off, protanopia, deuteranopia, tritanopia).
+	"text_size": 1.0,
+	"colour_filter": "off",
 	## Rebound keys: action -> [codes] (see InputSetup.apply_custom).
 	"keys": {},
 }
@@ -65,10 +69,17 @@ func _ready() -> void:
 	load_settings()
 	Graphics.apply_fps_limit()
 	InputSetup.apply_custom(settings.get("keys", {}))
+	if not Lang.CHOICE_ENABLED:
+		settings["language"] = "en"
 	Lang.apply(String(settings.get("language", "en")))
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--dw-lang="):
 			Lang.apply(a.substr(10))
+		elif a.begins_with("--dw-text="):
+			settings["text_size"] = float(a.substr(10))
+		elif a.begins_with("--dw-filter="):
+			settings["colour_filter"] = a.substr(12)
+	Access.apply(self)
 	audio = Sfx.new()
 	audio.name = "Audio"
 	add_child(audio)

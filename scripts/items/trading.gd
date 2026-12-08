@@ -51,4 +51,4 @@ static func trade(inv: Inventory, t: Array) -> int:
 static func describe(t: Array) -> String:
 	var a := ItemRegistry.get_item(String(t[0]))
 	var b := ItemRegistry.get_item(String(t[2]))
-	return "%d %s  ➜  %d %s" % [t[1], a.display_name if a != null else t[0], t[3], b.display_name if b != null else t[2]]
+	return "%d %s  ➜  %d %s" % [t[1], Lang.t(a.display_name) if a != null else t[0], t[3], Lang.t(b.display_name) if b != null else t[2]]

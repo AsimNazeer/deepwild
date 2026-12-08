@@ -488,7 +488,7 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 		var dest := Rifts.try_light(world, target.block, target.normal)
 		if dest != "":
 			use_selected_tool(1)
-			notice.emit("A rift to %s opens!" % WorldGen.display_name(dest))
+			notice.emit(Lang.f("A rift to %s opens!", [WorldGen.display_name(dest)]))
 		else:
 			notice.emit("Use the striker inside a closed frame of Obsidian, Glow Lamps or Dark Bricks")
 		_update_selection_box()
@@ -561,7 +561,7 @@ func reel_in() -> String:
 	if got != "":
 		if inventory.add_item(got, 1) > 0 and drops_root != null:
 			DroppedItem.spawn(drops_root, world, body.position + Vector3(0, 0.5, 0), ItemStack.new(got, 1))
-		notice.emit("Caught %s!" % ItemRegistry.get_item(got).display_name)
+		notice.emit(Lang.f("Caught %s!", [ItemRegistry.get_item(got).display_name]))
 		Sfx.play("splash", eye_position(), -6.0)
 	if not is_creative():
 		use_selected_tool(1)
@@ -663,7 +663,7 @@ func drink_potion() -> bool:
 	if s == null or not Brewing.drink(s.key, vitals):
 		return false
 	Sfx.play("eat", eye_position(), -2.0, 0.8)
-	notice.emit("Drank %s" % ItemRegistry.get_item(s.key).display_name)
+	notice.emit(Lang.f("Drank %s", [ItemRegistry.get_item(s.key).display_name]))
 	if not is_creative():
 		_swap_selected("glass_bottle")
 	return true
@@ -707,7 +707,7 @@ func _eat(dt: float, food: ItemDef, slot: int = -1) -> void:
 		eat_progress = 0.0
 		if vitals.eat(food.food):
 			inventory.remove_from_slot(slot, 1)
-			notice.emit("Ate %s" % food.display_name)
+			notice.emit(Lang.f("Ate %s", [food.display_name]))
 
 
 ## Adds wear to the selected tool; breaks it when worn out.
@@ -725,7 +725,7 @@ func use_selected_tool(amount: int = 1) -> void:
 	var dmg := int(s.meta.get("dmg", 0)) + amount
 	if dmg >= it.durability:
 		inventory.set_slot(inventory.selected, null)
-		notice.emit("Your %s broke" % it.display_name)
+		notice.emit(Lang.f("Your %s broke", [it.display_name]))
 	else:
 		s.meta["dmg"] = dmg
 		inventory.changed.emit()
@@ -743,7 +743,7 @@ func _on_armor_hit(amount: int) -> void:
 		var dmg := int(s.meta.get("dmg", 0)) + wear
 		if it != null and dmg >= it.durability:
 			inventory.set_armor(i, null)
-			notice.emit("Your %s broke" % it.display_name)
+			notice.emit(Lang.f("Your %s broke", [it.display_name]))
 		else:
 			s.meta["dmg"] = dmg
 	inventory.changed.emit()
@@ -819,7 +819,7 @@ func break_block(p: Vector3i) -> bool:
 	if not is_creative() and not MiningRules.can_harvest(def, tool):
 		var need := MiningRules.requirement_text(def)
 		if need != "":
-			notice.emit(need + " - nothing dropped")
+			notice.emit(Lang.f("%s - nothing dropped", [need]))
 	if not is_creative():
 		for e in Farming.harvest(id, _rng) + Farming.wild_drops(def.key, _rng):
 			_spawn_drop(p, e[0], e[1])

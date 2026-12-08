@@ -301,6 +301,108 @@ func _run_phase13() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 14 (languages and accessibility): -- --dw-demo=<dir> --dw-phase14
+func _run_phase14() -> void:
+	WorldStorage.delete_world("P14_World")
+	var folder := WorldStorage.create_world("P14 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 14)")
+	var g := _game()
+	var p: Player = g.player
+	var hud = g.hud
+	var gs: Node = get_tree().root.get_node("GameState")
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	await _wait(3.0)
+	# --- Urdu: names on the hotbar, messages, the crafting list.
+	Lang.apply("ur")
+	for i in 5:
+		p.inventory.set_slot(i, ItemStack.new(["diamond_pickaxe", "apple", "oak_planks", "iron_sword", "potion_healing"][i], 3 if i == 1 or i == 2 else 1))
+	p.inventory.selected = 3
+	await _wait(0.3)
+	p.inventory.selected = 0
+	await _wait(0.4)
+	_check(hud._name_label.text == "ہیرے کی کدال", "Urdu item name over the hotbar (%s)" % hud._name_label.text)
+	p.vitals.hunger = 10
+	p.inventory.selected = 1
+	for i in 30:
+		p._eat(0.1, ItemRegistry.get_item("apple"), 1)
+	await _wait(0.3)
+	_check(hud._toast.text == "سیب کھایا", "Urdu message when eating (%s)" % hud._toast.text)
+	await _shot("p14_hud_ur")
+	p.inventory.set_slot(6, ItemStack.new("oak_log", 4))
+	hud.inventory_screen.open(InventoryScreen.Station.CRAFT)
+	await _wait(0.6)
+	var urdu_recipe := false
+	for b in hud.inventory_screen._recipe_list.get_children():
+		if b is Button and b.text.contains("تختے"):
+			urdu_recipe = true
+	_check(urdu_recipe, "crafting list shows Urdu names")
+	await _shot("p14_inventory_ur")
+	hud.inventory_screen.close()
+	await _wait(0.3)
+	# --- Spanish.
+	Lang.apply("es")
+	p.inventory.selected = 3
+	await _wait(0.4)
+	_check(hud._name_label.text == "Espada de hierro", "Spanish item name (%s)" % hud._name_label.text)
+	hud.toast(Lang.f("Entered %s", [WorldGen.display_name("emberdeep")]))
+	await _wait(0.3)
+	_check(hud._toast.text == "Has entrado en Brasahonda", "Spanish place message (%s)" % hud._toast.text)
+	await _shot("p14_hud_es")
+	# --- Bigger text: the HUD still fits on the screen.
+	Lang.apply("en")
+	Access.apply_text_size(gs, 1.5)
+	await _wait(0.8)
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var fits := true
+	for s in hud._hot_slots:
+		var r: Rect2 = s.get_global_rect()
+		if r.position.x < 0 or r.end.x > vp.x + 1 or r.end.y > vp.y + 1:
+			fits = false
+	_check(fits and vp.x < 900.0, "hotbar fits at 150%% text size (screen %s)" % str(vp))
+	await _shot("p14_text_150")
+	hud.inventory_screen.open(InventoryScreen.Station.CRAFT)
+	await _wait(0.6)
+	await _shot("p14_inventory_150")
+	hud.inventory_screen.close()
+	Access.apply_text_size(gs, 1.0)
+	await _wait(0.5)
+	# --- Colour-blind filter: same view with and without it.
+	p.frozen = true
+	p.pitch = -0.2
+	await _wait(1.0)
+	var plain := get_viewport().get_texture().get_image()
+	await _shot("p14_filter_off")
+	Access.apply_filter(gs, "deuteranopia")
+	await _wait(0.5)
+	await RenderingServer.frame_post_draw
+	var filt := get_viewport().get_texture().get_image()
+	await _shot("p14_filter_deuteranopia")
+	var diff := 0
+	for i in 400:
+		var x := (i * 37) % plain.get_width()
+		var y := (i * 53) % plain.get_height()
+		if plain.get_pixel(x, y).is_equal_approx(filt.get_pixel(x, y)) == false:
+			diff += 1
+	_check(diff > 100, "the filter changes the picture (%d of 400 spots)" % diff)
+	Access.apply_filter(gs, "protanopia")
+	await _wait(0.4)
+	await _shot("p14_filter_protanopia")
+	Access.apply_filter(gs, "off")
+	# --- Death screen in Urdu.
+	Lang.apply("ur")
+	p.vitals.damage(1000, "lava")
+	await _wait(0.6)
+	_check(hud._death_msg.text == "آپ نے لاوے میں تیرنے کی کوشش کی", "Urdu death message (%s)" % hud._death_msg.text)
+	await _shot("p14_death_ur")
+	Lang.apply("en")
+	g.save_game()
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 func inv_give(p: Player, key: String) -> void:
 	p.inventory.set_slot(0, ItemStack.new(key, 1))
 	p.inventory.selected = 0
@@ -1234,6 +1336,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase14" in OS.get_cmdline_user_args():
+		await _run_phase14()
 		return
 	if "--dw-phase13" in OS.get_cmdline_user_args():
 		await _run_phase13()

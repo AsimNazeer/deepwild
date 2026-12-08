@@ -105,7 +105,7 @@ static func describe(ench: Dictionary) -> String:
 	var parts := []
 	for k in ench:
 		if ENCHANTS.has(k):
-			parts.append("%s %s" % [ENCHANTS[k]["name"], ROMAN[clampi(int(ench[k]), 0, 5)]])
+			parts.append("%s %s" % [Lang.t(ENCHANTS[k]["name"]), ROMAN[clampi(int(ench[k]), 0, 5)]])
 	return ", ".join(parts)
 
 

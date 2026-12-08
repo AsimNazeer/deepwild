@@ -52,7 +52,9 @@ func _ready() -> void:
 	_build_graphics(_page("Graphics"))
 	_build_sound(_page("Sound"))
 	_build_controls(_page("Controls"))
-	_build_language(_page("Language"))
+	if Lang.CHOICE_ENABLED:
+		_build_language(_page("Language"))
+	_build_access(_page("Accessibility"))
 	var back := Button.new()
 	back.text = "Done"
 	UiStyle.button(back)
@@ -191,12 +193,61 @@ func _build_language(box: VBoxContainer) -> void:
 		UiStyle.button(b)
 		b.pressed.connect(choose_language.bind(String(l[0])))
 		box.add_child(b)
-	box.add_child(UiStyle.label("Item and creature names stay in English for now.", 14, UiStyle.TEXT_DIM))
+	box.add_child(UiStyle.label("Item, creature and place names change too.", 14, UiStyle.TEXT_DIM))
+
+
+# ------------------------------------------------------------------ accessibility
+
+var _text_opt: OptionButton
+var _filter_opt: OptionButton
+
+
+func _build_access(box: VBoxContainer) -> void:
+	var h := _row(box, "Text and screen size")
+	_text_opt = OptionButton.new()
+	for t in Access.TEXT_SIZES:
+		_text_opt.add_item("%s (%d%%)" % [Lang.t(t[1]), roundi(float(t[0]) * 100.0)])
+	var k := float(_s().get("text_size", 1.0))
+	for i in Access.TEXT_SIZES.size():
+		if absf(float(Access.TEXT_SIZES[i][0]) - k) < 0.01:
+			_text_opt.selected = i
+	_text_opt.item_selected.connect(func(i: int): set_text_size(float(Access.TEXT_SIZES[i][0])))
+	h.add_child(_text_opt)
+	box.add_child(UiStyle.label("Makes every word, button and the game screen bigger.", 14, UiStyle.TEXT_DIM))
+	var fh := _row(box, "Colour-blind help")
+	_filter_opt = OptionButton.new()
+	for f in Access.FILTERS:
+		_filter_opt.add_item(f[1])
+	_filter_opt.selected = Access.filter_mode(String(_s().get("colour_filter", "off")))
+	_filter_opt.item_selected.connect(func(i: int): set_colour_filter(String(Access.FILTERS[i][0])))
+	fh.add_child(_filter_opt)
+	box.add_child(UiStyle.label("Shifts colours you find hard to tell apart (like red and green) into ones you can see.", 14, UiStyle.TEXT_DIM))
+	var sw := HBoxContainer.new()
+	sw.add_theme_constant_override("separation", 6)
+	for c in [Color(0.85, 0.15, 0.15), Color(0.2, 0.7, 0.2), Color(0.95, 0.6, 0.1), Color(0.2, 0.4, 0.9), Color(0.6, 0.3, 0.8)]:
+		var r := ColorRect.new()
+		r.color = c
+		r.custom_minimum_size = Vector2(48, 24)
+		sw.add_child(r)
+	box.add_child(sw)
+
+
+func set_text_size(k: float) -> void:
+	Access.apply_text_size(_gs(), k)
+	_changed()
+
+
+func set_colour_filter(key: String) -> void:
+	Access.apply_filter(_gs(), key)
+	_changed()
 
 
 func choose_language(code: String) -> void:
 	_s().language = code
 	Lang.apply(code)
+	if not _tabs.has_node("Language"):
+		_changed()
+		return
 	var i := 0
 	var page := _tabs.get_node("Language").get_child(0)
 	for c in page.get_children():

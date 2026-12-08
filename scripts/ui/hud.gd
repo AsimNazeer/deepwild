@@ -50,7 +50,7 @@ func bind(p: Player, w: VoxelWorld, g: Node) -> void:
 	_build()
 	player.hotbar_changed.connect(_refresh_hotbar)
 	player.mode_changed.connect(func(_m): _refresh_mode())
-	player.item_picked.connect(func(k, c): _flash_name("+%d %s" % [c, ItemRegistry.get_item(k).display_name]))
+	player.item_picked.connect(func(k, c): _flash_name("+%d %s" % [c, Lang.t(ItemRegistry.get_item(k).display_name)]))
 	player.hurt.connect(func(_a, _c): _hurt_overlay.color.a = 0.35)
 	player.died.connect(_on_player_died)
 	player.respawned.connect(_on_player_respawned)
@@ -256,7 +256,7 @@ func _on_player_died(message: String) -> void:
 	if inventory_screen.visible:
 		inventory_screen.close()
 	_pause.visible = false
-	_death_msg.text = message
+	_death_msg.text = Lang.t(message)
 	_open_overlay(_death)
 
 
@@ -310,7 +310,7 @@ func _build_pause() -> void:
 	v.add_child(trow)
 	for dname in WorldGen.DIMENSIONS:
 		var tb := Button.new()
-		tb.text = WorldGen.display_name(dname)
+		tb.text = Lang.t(WorldGen.display_name(dname))
 		tb.add_theme_font_size_override("font_size", 13)
 		UiStyle.button(tb)
 		tb.pressed.connect(_travel.bind(dname))
@@ -449,7 +449,7 @@ func _on_station_opened(kind: String, pos: Vector3i) -> void:
 
 
 func toast(text: String) -> void:
-	_toast.text = text
+	_toast.text = Lang.t(text)
 	_toast_timer = 2.5
 
 
@@ -466,11 +466,11 @@ func _refresh_hotbar() -> void:
 		_last_selected = player.inventory.selected
 		var s := player.inventory.get_selected()
 		if s != null:
-			_flash_name(ItemRegistry.get_item(s.key).display_name)
+			_flash_name(Lang.t(ItemRegistry.get_item(s.key).display_name))
 
 
 func _refresh_mode() -> void:
-	_mode_label.text = "%s mode%s" % [player.game_mode.capitalize(), "  ·  double-tap Space to fly" if player.is_creative() else ""]
+	_mode_label.text = Lang.f("%s mode", [player.game_mode.capitalize()]) + ("  ·  " + Lang.t("double-tap Space to fly") if player.is_creative() else "")
 
 
 func is_overlay_open() -> bool:
@@ -719,7 +719,7 @@ func _update_effects() -> void:
 	var lines := []
 	for e in player.vitals.effects:
 		var t := int(ceil(float(player.vitals.effects[e])))
-		lines.append("%s  %d:%02d" % [Brewing.EFFECT_NAMES.get(e, e), t / 60, t % 60])
+		lines.append("%s  %d:%02d" % [Lang.t(Brewing.EFFECT_NAMES.get(e, e)), t / 60, t % 60])
 	_effects_label.text = "\n".join(lines)
 
 

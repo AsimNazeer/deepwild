@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -3546,12 +3546,113 @@ func test_language() -> void:
 	var saved: Dictionary = gs.settings.duplicate(true)
 	var scr := SettingsScreen.new()
 	root.add_child(scr)
+	check(scr._tabs.has_node("Language") == Lang.CHOICE_ENABLED, "Language page shown only when the choice is switched on")
+	check(Lang.CHOICE_ENABLED or Lang.current() == "en", "the game starts in English")
 	scr.choose_language("es")
 	check(gs.settings.get("language") == "es" and Lang.current() == "es", "choosing Spanish in settings saves it")
 	scr.choose_language("en")
 	scr.free()
 	gs.settings = saved
 	gs.save_settings()
+
+
+func test_translations() -> void:
+	ItemRegistry.init()
+	MobRegistry.init()
+	var names := []
+	for k in ItemRegistry.order:
+		names.append(ItemRegistry.get_item(k).display_name)
+	for k in MobRegistry.keys():
+		names.append(MobRegistry.get_def(k).display_name)
+	for d in WorldGen.DIMENSIONS:
+		names.append(WorldGen.display_name(d))
+	for e in Brewing.EFFECT_NAMES.values():
+		names.append(e)
+	for e in Enchanting.ENCHANTS.values():
+		names.append(e["name"])
+		names.append(e["text"])
+	for cause in ["fall", "lava", "fire", "drown", "void", "explosion", "arrow", "ember", "frost", "boss", "mob", "starve", "?"]:
+		names.append(Vitals.death_message(cause))
+	for t in MiningRules.TIER_TEXT.values():
+		names.append(t)
+	for code in ["ur", "es"]:
+		var missing := []
+		for n in names:
+			if not Lang.has(code, n):
+				missing.append(n)
+		check(missing.is_empty(), "%s: every item, creature, place, effect and death message is translated %s" % [code, str(missing.slice(0, 6))])
+		# A translation must keep the same %s / %d slots, or the game would
+		# show a broken message.
+		var bad := []
+		for f in ["res://data/lang/%s.json" % code, "res://data/lang/%s_names.json" % code]:
+			var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(f))
+			for k in d:
+				if _slots(String(k)) != _slots(String(d[k])):
+					bad.append(k)
+		check(bad.is_empty(), "%s: translations keep the same value slots %s" % [code, str(bad.slice(0, 4))])
+	Lang.apply("ur")
+	check(Lang.t("Iron Pickaxe") == "لوہے کی کدال" and Lang.t("Rotwalker") != "Rotwalker", "Urdu item and creature names")
+	check(Lang.f("Ate %s", ["Apple"]) == "سیب کھایا", "Urdu message with a name put in (%s)" % Lang.f("Ate %s", ["Apple"]))
+	var iron := BlockRegistry.get_by_key("iron_ore")
+	check(MiningRules.requirement_text(iron).contains("کدال"), "Urdu tool needs message names the tool")
+	var slot := ItemSlot.new()
+	root.add_child(slot)
+	slot.set_stack(ItemStack.new("diamond_sword", 1))
+	check(slot.tooltip_text.begins_with("ہیرے کی تلوار") and slot.tooltip_text.contains("نقصان"), "item tooltips are translated")
+	Lang.apply("es")
+	check(Lang.t("Oak Stairs") == "Escaleras de roble" and Lang.f("Entered %s", ["Emberdeep"]) == "Has entrado en Brasahonda", "Spanish names and messages")
+	slot.set_stack(ItemStack.new("cooked_mossback", 2))
+	check(slot.tooltip_text.begins_with("Carne cocinada"), "Spanish tooltip")
+	Lang.apply("en")
+	slot.set_stack(ItemStack.new("diamond_sword", 1))
+	check(slot.tooltip_text.begins_with("Diamond Sword") and Lang.f("Ate %s", ["Apple"]) == "Ate Apple", "English stays as it was")
+	slot.free()
+
+
+func _slots(t: String) -> Array:
+	var out := []
+	var i := t.find("%")
+	while i >= 0 and i + 1 < t.length():
+		out.append(t[i + 1])
+		i = t.find("%", i + 2)
+	out.sort()
+	return out
+
+
+func test_accessibility() -> void:
+	var gs: Node = root.get_node_or_null("GameState")
+	var saved: Dictionary = gs.settings.duplicate(true)
+	var scr := SettingsScreen.new()
+	root.add_child(scr)
+	scr.set_text_size(1.3)
+	check(is_equal_approx(root.content_scale_factor, 1.3) and is_equal_approx(float(gs.settings.text_size), 1.3), "bigger text scales the screen and is saved")
+	scr.set_text_size(9.0)
+	check(is_equal_approx(root.content_scale_factor, 1.5), "text size is capped at 150%")
+	scr.set_colour_filter("deuteranopia")
+	var layer: CanvasLayer = gs.get_node_or_null(Access.LAYER_NAME)
+	check(layer != null and int((layer.get_node("Rect").material as ShaderMaterial).get_shader_parameter("mode")) == 2, "colour-blind filter is put over the screen")
+	check(layer.get_node("Rect").mouse_filter == Control.MOUSE_FILTER_IGNORE, "the filter does not block clicks")
+	# Red and green look almost the same to a green-weak viewer; after the
+	# filter they are told apart much more easily.
+	var red := Color(0.8, 0.2, 0.15)
+	var green := Color(0.3, 0.6, 0.15)
+	for mode in [1, 2]:
+		var before := _cdist(Access.simulate(red, mode), Access.simulate(green, mode))
+		var after := _cdist(Access.simulate(Access.daltonize(red, mode), mode), Access.simulate(Access.daltonize(green, mode), mode))
+		check(after > before * 1.2, "filter %d separates red and green (%.2f -> %.2f)" % [mode, before, after])
+	var grey := Color(0.5, 0.5, 0.5)
+	check(_cdist(Access.daltonize(grey, 2), grey) < 0.02, "greys are left alone")
+	scr.set_colour_filter("off")
+	check(gs.get_node_or_null(Access.LAYER_NAME) == null, "turning the filter off removes it")
+	scr.set_text_size(1.0)
+	check(is_equal_approx(root.content_scale_factor, 1.0), "normal text size")
+	scr.free()
+	gs.settings = saved
+	gs.save_settings()
+
+
+func _cdist(a: Color, b: Color) -> float:
+	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
 
 
 func test_performance_bits() -> void:

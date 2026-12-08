@@ -363,7 +363,7 @@ func choose_offer(i: int) -> bool:
 	var lapis: ItemStack = work[1]
 	if not player.is_creative():
 		if lapis == null or lapis.key != "lapis" or lapis.count < cost:
-			player.notice.emit("You need %d Lapis for that" % cost)
+			player.notice.emit(Lang.f("You need %d Lapis for that", [cost]))
 			return false
 		lapis.count -= cost
 		if lapis.count <= 0:
@@ -371,7 +371,7 @@ func choose_offer(i: int) -> bool:
 	Enchanting.apply(work[0], offers[i]["ench"])
 	player.enchant_seed = randi() % 1000000 + 1
 	Sfx.play("enchant", player.eye_position(), -4.0)
-	player.notice.emit("Enchanted: " + Enchanting.describe(offers[i]["ench"]))
+	player.notice.emit(Lang.f("Enchanted: %s", [Enchanting.describe(offers[i]["ench"])]))
 	inv.changed.emit()
 	return true
 
@@ -679,7 +679,7 @@ func _fill_palette() -> void:
 	var q := _search.text.strip_edges().to_lower()
 	for key in ItemRegistry.order:
 		var it := ItemRegistry.get_item(key)
-		if q != "" and not it.display_name.to_lower().contains(q) and not key.contains(q):
+		if q != "" and not it.display_name.to_lower().contains(q) and not key.contains(q) and not Lang.t(it.display_name).to_lower().contains(q):
 			continue
 		var s := ItemSlot.new()
 		s.index = -1
@@ -731,7 +731,7 @@ func _fill_recipes() -> void:
 		seen[r.output] = true
 		var b := Button.new()
 		var it := ItemRegistry.get_item(r.output)
-		b.text = "  %s%s" % [it.display_name, (" x%d" % r.count) if r.count > 1 else ""]
+		b.text = "  %s%s" % [Lang.t(it.display_name), (" x%d" % r.count) if r.count > 1 else ""]
 		b.icon = ItemRegistry.get_icon(r.output)
 		b.expand_icon = false
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -769,7 +769,7 @@ func _on_recipe_input(event: InputEvent, r: Recipes.Recipe) -> void:
 			if made * r.count >= 64:
 				break
 		if made > 0:
-			player.notice.emit("Crafted %d %s" % [made * r.count, ItemRegistry.get_item(r.output).display_name])
+			player.notice.emit(Lang.f("Crafted %d %s", [made * r.count, ItemRegistry.get_item(r.output).display_name]))
 		accept_event()
 
 

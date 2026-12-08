@@ -157,7 +157,7 @@ func start_hosting(port: int = NetSession.DEFAULT_PORT, dedicated: bool = false)
 	_multiplayer_limits()
 	if dedicated:
 		_hide_dedicated_player()
-	hud.toast("Hosting: others can join on port %d" % port)
+	hud.toast(Lang.f("Hosting: others can join on port %d", [port]))
 	return OK
 
 
@@ -332,7 +332,7 @@ func travel_to(dim: String) -> void:
 		_begin_spawn_search()
 	world.focus_position = player.body.position
 	_update_daylight()
-	hud.toast("Entered %s" % WorldGen.display_name(dim))
+	hud.toast(Lang.f("Entered %s", [WorldGen.display_name(dim)]))
 	Sfx.play("rift")
 	if GameState.audio != null:
 		GameState.audio.reset_music(40.0)
@@ -380,7 +380,7 @@ func client_travel(dim: String, at: Vector3) -> void:
 	_begin_spawn_search()
 	world.focus_position = player.body.position
 	_update_daylight()
-	hud.toast("Entered %s with the group" % WorldGen.display_name(dim))
+	hud.toast(Lang.f("Entered %s with the group", [WorldGen.display_name(dim)]))
 	Sfx.play("rift")
 
 
@@ -748,7 +748,7 @@ func save_and_quit() -> void:
 
 func set_game_mode(mode: String) -> void:
 	player.set_game_mode(mode)
-	hud.toast("Game mode: %s" % mode.capitalize())
+	hud.toast(Lang.f("Game mode: %s", [mode.capitalize()]))
 
 
 func _notification(what: int) -> void:

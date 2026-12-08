@@ -393,7 +393,7 @@ func _raid_progress() -> void:
 	if best == null:
 		return
 	if best.has_signal("notice"):
-		best.notice.emit("The village is safe! The Wayfolk give you %d emeralds" % RAID_REWARD)
+		best.notice.emit(Lang.f("The village is safe! The Wayfolk give you %d emeralds", [RAID_REWARD]))
 	if drops_root != null:
 		DroppedItem.spawn(drops_root, world, best.body.position + Vector3(0, 0.5, 0), ItemStack.new("emerald", RAID_REWARD))
 

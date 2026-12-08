@@ -24,7 +24,8 @@ static func can_harvest(def: BlockDef, tool: ItemDef) -> bool:
 	return tool.tool_tier >= def.min_tier
 
 
-const TIER_NAMES := {1: "any", 2: "a stone, copper or better", 3: "an iron or better", 4: "a diamond or better", 5: "an emerald"}
+## One message per tier so each language can order the words its own way.
+const TIER_TEXT := {1: "%s needs any %s", 2: "%s needs a stone, copper or better %s", 3: "%s needs an iron or better %s", 4: "%s needs a diamond or better %s", 5: "%s needs an emerald %s"}
 
 
 ## What a player needs to get this block, e.g. "Iron Ore needs a stone,
@@ -33,8 +34,8 @@ static func requirement_text(def: BlockDef) -> String:
 	if not enforce_tool_tiers or def.min_tier == 0 or def.tool == "":
 		return ""
 	if def.key.ends_with("gold_ore"):
-		return "%s needs an iron, gold or better %s" % [def.display_name, def.tool]
-	return "%s needs %s %s" % [def.display_name, TIER_NAMES.get(def.min_tier, "a better"), def.tool]
+		return Lang.f("%s needs an iron, gold or better %s", [def.display_name, def.tool])
+	return Lang.f(TIER_TEXT.get(def.min_tier, "%s needs a better %s"), [def.display_name, def.tool])
 
 
 ## Seconds needed to break `def` with `tool` (null = bare hand).
