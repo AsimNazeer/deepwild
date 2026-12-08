@@ -698,7 +698,7 @@ func _run_phase22() -> void:
 		if w.get_block(tx, y, tz) == chest_id:
 			cy = y
 			break
-	_check(cy > 0 and Loot.has_loot(w.get_raw(tx, cy, tz)), "a treasure chest is buried under the waypoint (y %d)" % cy)
+	_check(cy > 0 and Loot.has_loot(w.get_raw(tx, cy, tz)), "a treasure chest is buried under the waypoint (y %d, kind %d)" % [cy, OverworldGen.loot_kind(w.get_raw(tx, cy, tz))])
 	await _shot("p22_dig_site")
 	p.spawn_at(Vector3(tx + 0.5, w.surface_y(tx, tz) + 1.01, tz + 0.5))
 	p.inventory.selected = 1
@@ -715,6 +715,8 @@ func _run_phase22() -> void:
 	Input.action_release("attack")
 	await _wait(0.3)
 	_check(p.target != null and p.target.id == chest_id, "digging down with the shovel reaches the chest")
+	var craw := w.get_raw(tx, cy, tz)
+	_check(OverworldGen.loot_kind(craw) == OverworldGen.LOOT_TREASURE, "it is still a treasure chest before opening (raw %d, kind %d)" % [craw, OverworldGen.loot_kind(craw)])
 	await _tap("use")
 	await _wait(0.8)
 	var c: Chest = g.chests.get_chest(Vector3i(tx, cy, tz))
@@ -725,7 +727,7 @@ func _run_phase22() -> void:
 			stacks += 1
 			if st.key == "emerald":
 				emeralds += st.count
-	_check(stacks >= 5, "the treasure chest opens full of riches (%d stacks, %d emeralds)" % [stacks, emeralds])
+	_check(stacks >= 5 and emeralds >= 6, "the treasure chest opens full of riches (%d stacks, %d emeralds)" % [stacks, emeralds])
 	_check(hud.inventory_screen.visible, "Use on the chest opens it")
 	await _shot("p22_treasure_chest")
 	hud.inventory_screen.close()
