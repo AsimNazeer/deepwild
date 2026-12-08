@@ -26,6 +26,7 @@ const PROFESSIONS := [
 		["emerald", 1, "glass_bottle", 6],
 		["emerald", 3, "potion_healing", 1],
 		["emerald", 4, "potion_night_sight", 1],
+		["emerald", 8, "treasure_map", 1],
 	]},
 ]
 

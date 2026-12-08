@@ -538,10 +538,16 @@ func _place_structures(blocks: PackedInt32Array, cx: int, cz: int, hts: PackedIn
 	if not v.is_empty():
 		_village_chunk(blocks, cx, cz, hts, v, rng)
 		return
+	# Phase 22: buried treasure (found with a Treasure Map) and shipwrecks.
+	if settings.structures and is_treasure_chunk(cx, cz):
+		_put_block(blocks, 8, h - 2, 8, I["chest"] | loot_raw(LOOT_TREASURE))
+	if b.category == "water" and h < SEA - 5 and rng.randf() < SHIPWRECK_CHANCE:
+		_shipwreck(blocks, h, rng)
+		return
 	var flat := absi(hts[5 * 18 + 5] - hts[13 * 18 + 13]) <= 2 and absi(hts[5 * 18 + 13] - hts[13 * 18 + 5]) <= 2
 	if b.has_feature("desert_wells") and h > SEA and flat and rng.randf() < 0.03:
 		_desert_well(blocks, 8, h, 8)
-	elif b.category in ["temperate", "cold"] and h > SEA and flat and rng.randf() < 0.015:
+	elif b.category in ["temperate", "cold", "hot"] and h > SEA and flat and rng.randf() < RUIN_CHANCE:
 		_ruin(blocks, 8, h, 8, rng)
 	if rng.randf() < 0.07:
 		_mineshaft(blocks, rng.randi_range(18, 42), rng)
@@ -555,6 +561,120 @@ func _place_structures(blocks: PackedInt32Array, cx: int, cz: int, hts: PackedIn
 const DUNGEON_CHANCE := 0.04
 ## Chest raw state bit: "loot not handed out yet" (see Loot / ChestManager).
 const LOOT_BIT := 1 << 16
+## Phase 22: which loot table (state bits 1-2): dungeon, shipwreck, ruin, treasure.
+const LOOT_KIND_SHIFT := 17
+const LOOT_DUNGEON := 0
+const LOOT_SHIPWRECK := 1
+const LOOT_RUIN := 2
+const LOOT_TREASURE := 3
+const SHIPWRECK_CHANCE := 0.05
+const RUIN_CHANCE := 0.02
+## Buried treasure: at most one per 8x8-chunk cell.
+const TREASURE_CELL := 8
+
+
+static func loot_raw(kind: int) -> int:
+	return LOOT_BIT | (kind << LOOT_KIND_SHIFT)
+
+
+static func loot_kind(raw: int) -> int:
+	return (raw >> LOOT_KIND_SHIFT) & 3
+
+
+## The chunk holding a cell's buried treasure, or Vector2i.MAX for none.
+func treasure_in_cell(tx: int, tz: int) -> Vector2i:
+	var r := _rng(tx, tz, 91)
+	if r.randf() > 0.6:
+		return Vector2i.MAX
+	var c := Vector2i(tx * TREASURE_CELL + r.randi_range(1, TREASURE_CELL - 2), tz * TREASURE_CELL + r.randi_range(1, TREASURE_CELL - 2))
+	if not village_for_chunk(c.x, c.y).is_empty():
+		return Vector2i.MAX
+	return c
+
+
+func is_treasure_chunk(cx: int, cz: int) -> bool:
+	return treasure_in_cell(floori(float(cx) / TREASURE_CELL), floori(float(cz) / TREASURE_CELL)) == Vector2i(cx, cz)
+
+
+## Block position of the nearest buried treasure chest, or Vector3i.MAX.
+func nearest_treasure(wx: int, wz: int, max_cells: int = 6) -> Vector3i:
+	if not settings.structures:
+		return Vector3i.MAX
+	var tx := floori(float(wx >> 4) / TREASURE_CELL)
+	var tz := floori(float(wz >> 4) / TREASURE_CELL)
+	var best := Vector3i.MAX
+	var best_d := INF
+	for r in max_cells + 1:
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r:
+					continue
+				var c := treasure_in_cell(tx + dx, tz + dz)
+				if c == Vector2i.MAX:
+					continue
+				var x := c.x * 16 + 8
+				var z := c.y * 16 + 8
+				var d := Vector2(x - wx, z - wz).length()
+				if d < best_d:
+					best_d = d
+					best = Vector3i(x, surface_height(x, z) - 2, z)
+		# Anything in a later ring is at least r cells away.
+		if best != Vector3i.MAX and best_d < r * TREASURE_CELL * 16:
+			break
+	return best
+
+
+## A wrecked wooden ship on the sea floor, flooded, with a chest or two
+## (one always holds a Treasure Map).
+func _shipwreck(blocks: PackedInt32Array, h: int, rng: RandomNumberGenerator) -> void:
+	var along_x := rng.randf() < 0.5
+	var plank: int = I["oak_planks"] if rng.randf() < 0.6 else I["spruce_planks"]
+	var log: int = I["oak_log"] if plank == I["oak_planks"] else I["spruce_log"]
+	var base := h + 1
+	var tilt := rng.randi_range(0, 1)  # the stern sits a little lower in the mud
+	# Sea plants where the hull lies are swept away first.
+	for u in range(0, 15):
+		for v in range(-3, 4):
+			for y in range(base - 1, SEA):
+				var x := u + 1 if along_x else 8 + v
+				var z := 8 + v if along_x else u + 1
+				if x < 0 or x > 15 or z < 0 or z > 15:
+					continue
+				var i := x | (z << 4) | (y << 8)
+				if blocks[i] == I["brinegrass"] or blocks[i] == I["tidewrack"] or blocks[i] == I["glowpolyp"]:
+					blocks[i] = I["water"]
+	for u in range(1, 14):
+		var half := 2 if (u > 2 and u < 12) else 1
+		var y0 := base - (tilt if u < 5 else 0)
+		for v in range(-half, half + 1):
+			var side := absi(v) == half
+			var cells := [y0] if not side else [y0, y0 + 1, y0 + 2]
+			for y in cells:
+				if rng.randf() < 0.18:
+					continue  # broken planks
+				_ship_put(blocks, along_x, u, v, y, plank)
+			if not side:
+				# Flooded inside.
+				for y in range(y0 + 1, y0 + 3):
+					_ship_put(blocks, along_x, u, v, y, I["water"])
+				if (u < 4 or u > 10) and rng.randf() < 0.75:
+					_ship_put(blocks, along_x, u, v, y0 + 3, plank)  # bits of deck fore and aft
+	# Mast (often snapped off).
+	var mast_h := rng.randi_range(2, 7)
+	for y in range(base, base + mast_h):
+		if y < SEA:
+			_ship_put(blocks, along_x, 7, 0, y, log)
+	# Chests: one at the stern with the map, sometimes one at the bow.
+	_ship_put(blocks, along_x, 3, 0, base + 1 - tilt, I["chest"] | loot_raw(LOOT_SHIPWRECK))
+	if rng.randf() < 0.5:
+		_ship_put(blocks, along_x, 11, 0, base + 1, I["chest"] | loot_raw(LOOT_SHIPWRECK))
+
+
+func _ship_put(blocks: PackedInt32Array, along_x: bool, u: int, v: int, y: int, id: int) -> void:
+	if along_x:
+		_put_block(blocks, u + 1, y, 8 + v, id)
+	else:
+		_put_block(blocks, 8 + v, y, u + 1, id)
 
 
 ## A dark mossy room with one or two loot chests (filled when first opened).
@@ -622,6 +742,9 @@ func _ruin(blocks: PackedInt32Array, cx: int, h: int, cz: int, rng: RandomNumber
 				for y in range(h + 1, h + 4):
 					_put_block(blocks, cx + dx, y, cz + dz, I["air"])
 	_put_block(blocks, cx, h + 1, cz, I["glowstone_lamp"])
+	# Phase 22: often a forgotten chest in a corner.
+	if rng.randf() < 0.6:
+		_put_block(blocks, cx + 2, h + 1, cz - 2, I["chest"] | loot_raw(LOOT_RUIN))
 
 
 func _mineshaft(blocks: PackedInt32Array, y: int, rng: RandomNumberGenerator) -> void:

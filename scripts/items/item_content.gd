@@ -65,6 +65,8 @@ const MATERIALS := [
 	# Phase 20: the sea.
 	["drift_gel", "Drift Gel", "gel", "c8b8f8"],
 	["murk_scale", "Murk Scale", "scale", "3a6a64"],
+	# Phase 22: treasure hunts.
+	["treasure_map", "Treasure Map", "map", "d8b070"],
 ]
 
 ## Food: key, name, hunger points (20 = full bar), icon shape, colour.
@@ -210,7 +212,7 @@ static func register_all() -> void:
 		ItemRegistry.register(gear)
 	ItemRegistry.get_item("umbral_beacon").max_stack = 1
 	ItemRegistry.get_item("builder_wand").max_stack = 1
-	for k in ["compass", "map", "boat", "saddle"]:
+	for k in ["compass", "map", "boat", "saddle", "treasure_map"]:
 		ItemRegistry.get_item(k).max_stack = 1
 	for bw in BOWS:
 		var bow := ItemDef.new()

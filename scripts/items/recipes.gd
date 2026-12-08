@@ -103,6 +103,8 @@ static func init() -> void:
 	shaped("tide_helm", 1, ["SSS", "SGS"], {"S": "murk_scale", "G": "glass"})
 	shaped("swimfins", 1, ["S S", "D D"], {"S": "murk_scale", "D": "drift_gel"})
 	shaped("driftlamp", 1, [" D ", "DGD", " D "], {"D": "drift_gel", "G": "glass"})
+	# Phase 22: a Treasure Map can also be drawn from a Map and an Emerald.
+	shapeless_recipe("treasure_map", 1, ["map", "emerald", "compass"])
 	# Phase 21: more circuit parts.
 	shaped("glowdust_relay", 1, ["GSG", "TTT"], {"G": "glowdust", "S": "stick", "T": "stone"})
 	shaped("glowdust_inverter", 1, ["SGS", "TTT"], {"G": "glowdust", "S": "stick", "T": "stone"})

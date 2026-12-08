@@ -263,7 +263,7 @@ How to play together: one player opens a world and presses **Open to others** in
 | Sea gear and blocks | Done | Tide Helm (5 Murk Scales around Glass): air lasts three times as long, clear underwater view. Swimfins (2 Murk Scales over 2 Drift Gel): swim 1.6x as fast. Driftlamp (4 Drift Gel around Glass): full light, works under water. Roasted Tidewrack (smelt Tidewrack): small snack |
 | Sea creatures spawning | Done | Their own limit of 10 around the players, apart from land animals; they despawn when far away like monsters |
 | Multiplayer | Done | The host runs the sea creatures; joiners see them swim and tilt. Sea plant edits work both ways (breaking one leaves water for everyone); tested with two game copies |
-| Shipwrecks, sunken treasure | Not done | Planned for Phase 22 (ruins and treasure hunts) |
+| Shipwrecks, sunken treasure | Done (Phase 22) | See the Phase 22 table |
 
 ## Phase 21: more Glowdust circuit parts (done 2026-12-09, version 1.9.0)
 | Feature | Status | Notes |
@@ -274,6 +274,16 @@ How to play together: one player opens a world and presses **Open to others** in
 | Clinging Pusher | Done | A Pusher and a Drift Gel (shapeless). Pushes like a Pusher and pulls the block in front back when the power goes (not chests, furnaces and other unmovable blocks) |
 | Multiplayer | Done | The host runs the new parts too; joiners see the results and can change a Relay's delay |
 | Saving | Partly | Parts keep their state in the world; a Relay or Inverter that was about to switch when you saved switches when something near it next changes |
+
+## Phase 22: ruins and treasure hunts (done 2026-12-09, version 1.10.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Shipwrecks | Done | About one in 20 deep-sea chunks (sea floor at least 5 below the surface): a flooded oak or spruce hull lying on the floor, with broken planks, bits of deck, a snapped mast and one or two chests. Chests hold ship supplies (food, iron, gold, emeralds, paper, Drift Gel...) and always a Treasure Map |
+| Treasure Map | Done | Found in shipwrecks (sometimes in ruins), bought from Scholars for 8 emeralds, or made from a Map, an Emerald and a Compass. Right-click it: the nearest buried treasure gets a "Treasure" waypoint (on the map, minimap and compass signs) and a message says how far and which way. The map is kept |
+| Buried treasure | Done | At most one per 8x8-chunk area (about 6 in 10 areas), two blocks under the ground or the sea floor, never inside a village. A chest of riches: always 6-12 emeralds, plus more emeralds, diamonds, gold, iron, lapis, sometimes a Tide Helm, Swimfins, a Saddle, an Emerald Sword or a Diamond Pickaxe |
+| Ruins | Done | The old mossy ruins now also appear in hot lands and are a little more common; 6 in 10 hide a chest of old gear (gold, lapis, Glowdust, a bow and arrows, a saddle, sometimes a Treasure Map or a diamond) |
+| Loot by place | Done | Each generated chest remembers what kind it is (dungeon, shipwreck, ruin, treasure) and fills from its own list the first time it is opened, the same for everyone |
+| Multiplayer | Done | Joiners can read Treasure Maps too (they know the world seed); chests are filled by the host |
 
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).

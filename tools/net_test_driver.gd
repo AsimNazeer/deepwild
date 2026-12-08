@@ -480,6 +480,12 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	_check(await _until(func(): return ((w3.get_raw(rl.x, rl.y, rl.z) >> 18) & 3) == 1, 40.0), "the joiner's right-click set the Relay's delay on the host (%d refused)" % net.edits_rejected)
 	_check(w3.get_block(rl.x, rl.y, rl.z) == Circuits.RELAY_ON and w3.get_block(rl.x + 1, rl.y, rl.z) == Circuits.LAMP_ON, "and the Relay keeps working")
 	_note("p5_checked", {})
+	# 14. Phase 22: the joiner reads a Treasure Map; the host agrees on the spot.
+	var pn6 := await _read_note("p6_map", 120.0)
+	_check(not pn6.is_empty() and int(pn6.get("ok", 0)) == 1, "the joiner's Treasure Map found treasure")
+	if not pn6.is_empty() and int(pn6.get("ok", 0)) == 1:
+		var want: Vector3i = g.village_finder().nearest_treasure(int(pn6.from[0]), int(pn6.from[1]))
+		_check(want == Vector3i(int(pn6.at[0]), int(pn6.at[1]), int(pn6.at[2])), "the host's world has the treasure at the same spot (%s)" % str(want))
 
 
 func _client_part2(home: Vector3) -> void:
@@ -712,6 +718,14 @@ func _client_part2(home: Vector3) -> void:
 	_check(await _until(func(): return gw.get_block(rl.x + 1, rl.y, rl.z) == BlockRegistry.id_of("signal_lamp_on"), 20.0), "and the lamp it lights")
 	_check(p.use_switch(rl), "joiner right-clicks the Relay")
 	await _read_note("p5_checked", 60.0)
+	# 14. A Treasure Map works for joiners.
+	var tmap := p.read_treasure_map()
+	var has_wp := false
+	for w2 in p.waypoints:
+		if w2["name"] == "Treasure":
+			has_wp = true
+	_check(tmap != Vector3i.MAX and has_wp, "joiner reads a Treasure Map: a Treasure waypoint appears")
+	_note("p6_map", {"ok": 1 if tmap != Vector3i.MAX else 0, "at": [tmap.x, tmap.y, tmap.z], "from": [floori(p.body.position.x), floori(p.body.position.z)]})
 
 
 ## Open, level grass near `at` (x..x+3 same height, nothing above), so a

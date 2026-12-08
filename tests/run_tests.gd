@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -5201,3 +5201,197 @@ func test_clinging_pusher() -> void:
 	c.settle()
 	check(w.get_block(4, y, 4) == BlockRegistry.id_of("chest") and w.get_block(3, y, 4) == 0, "a chest stays where it is")
 	_free_arena(a)
+
+
+# ------------------------------------------------------------ Phase 22: ruins and treasure hunts
+
+func test_treasure_items() -> void:
+	check(ItemRegistry.exists("treasure_map") and ItemRegistry.get_item("treasure_map").max_stack == 1, "a Treasure Map exists (one per slot)")
+	Recipes.init()
+	var outs := {}
+	for r in Recipes.recipes:
+		outs[r.output] = true
+	check(outs.has("treasure_map"), "a Treasure Map can be made (Map, Emerald, Compass)")
+	var sells := false
+	for pr in Trading.PROFESSIONS:
+		for t in pr["trades"]:
+			if t[2] == "treasure_map":
+				sells = true
+	check(sells, "Scholars sell Treasure Maps")
+	for kind in [OverworldGen.LOOT_DUNGEON, OverworldGen.LOOT_SHIPWRECK, OverworldGen.LOOT_RUIN, OverworldGen.LOOT_TREASURE]:
+		var ok := true
+		for e in Loot.table_for(kind):
+			if not ItemRegistry.exists(e[0]):
+				ok = false
+				print("      missing loot item ", e[0])
+		check(ok, "every item in loot table %d exists" % kind)
+	check(OverworldGen.loot_kind(BlockRegistry.id_of("chest") | OverworldGen.loot_raw(OverworldGen.LOOT_TREASURE)) == OverworldGen.LOOT_TREASURE and Loot.has_loot(OverworldGen.loot_raw(2)), "a chest's loot kind is kept in its state bits")
+	# Shipwreck chests always hold a map; treasure chests are rich.
+	var maps := 0
+	var em_treasure := 0
+	var em_dungeon := 0
+	for i in 20:
+		var c := Chest.new()
+		Loot.fill(c, 1000 + i, OverworldGen.LOOT_SHIPWRECK)
+		for st in c.slots:
+			if st != null and st.key == "treasure_map":
+				maps += 1
+		var t := Chest.new()
+		Loot.fill(t, 2000 + i, OverworldGen.LOOT_TREASURE)
+		var d := Chest.new()
+		Loot.fill(d, 2000 + i, OverworldGen.LOOT_DUNGEON)
+		for st in t.slots:
+			if st != null and st.key == "emerald":
+				em_treasure += st.count
+		for st in d.slots:
+			if st != null and st.key == "emerald":
+				em_dungeon += st.count
+	check(maps >= 20, "every shipwreck chest has a Treasure Map (%d of 20)" % maps)
+	check(em_treasure > em_dungeon * 3, "buried treasure holds far more emeralds than dungeons (%d vs %d)" % [em_treasure, em_dungeon])
+	# Opening a shipwreck chest in the world fills it from its own table.
+	var bw := RawMapWorld.new()
+	var pos := Vector3i(3, 40, 3)
+	var chest_id := BlockRegistry.id_of("chest")
+	bw.blocks[pos] = chest_id | OverworldGen.loot_raw(OverworldGen.LOOT_SHIPWRECK)
+	var cm := ChestManager.new()
+	cm.setup(bw, null)
+	var got := cm.get_chest(pos)
+	var maps_in := 0
+	for st in got.slots:
+		if st != null and st.key == "treasure_map":
+			maps_in += st.count
+	check(maps_in == 1 and bw.blocks[pos] == chest_id, "a shipwreck chest opens with its map, and the loot mark goes")
+
+
+func _count_ids(blocks: PackedInt32Array) -> Dictionary:
+	var out := {}
+	for v in blocks:
+		var k := BlockRegistry.get_def(v & 0xFFFF).key
+		out[k] = int(out.get(k, 0)) + 1
+	return out
+
+
+func test_shipwreck_build() -> void:
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var chest_id := BlockRegistry.id_of("chest")
+	var with_two := 0
+	for seed_i in 12:
+		var blocks := PackedInt32Array()
+		blocks.resize(16 * 16 * VC.WORLD_HEIGHT)
+		for i in blocks.size():
+			var y := i >> 8
+			blocks[i] = BlockRegistry.id_of("sand") if y <= 40 else (BlockRegistry.WATER if y <= 63 else 0)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 500 + seed_i
+		g._shipwreck(blocks, 40, rng)
+		var chests := 0
+		var kinds_ok := true
+		for v in blocks:
+			if (v & 0xFFFF) == chest_id:
+				chests += 1
+				if OverworldGen.loot_kind(v) != OverworldGen.LOOT_SHIPWRECK or not Loot.has_loot(v):
+					kinds_ok = false
+		var c := _count_ids(blocks)
+		var planks := int(c.get("oak_planks", 0)) + int(c.get("spruce_planks", 0))
+		if seed_i == 0:
+			check(planks > 40 and chests >= 1 and kinds_ok, "a shipwreck: a plank hull (%d planks) with a shipwreck chest" % planks)
+			check(int(c.get("air", 0)) == 16 * 16 * (VC.WORLD_HEIGHT - 64), "it stays flooded (no air pockets under water)")
+		if chests == 2:
+			with_two += 1
+		if chests < 1 or not kinds_ok:
+			check(false, "shipwreck %d has a chest" % seed_i)
+	check(with_two >= 2, "some wrecks have a second chest (%d of 12)" % with_two)
+
+
+func test_shipwrecks_in_world() -> void:
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var chest_id := BlockRegistry.id_of("chest")
+	var tried := 0
+	var wrecks := 0
+	for cz in range(-40, 41):
+		for cx in range(-40, 41):
+			if tried >= 6:
+				break
+			var wx := cx * 16 + 8
+			var wz := cz * 16 + 8
+			var b := BiomeRegistry.get_biome(g.biome_at(wx, wz))
+			if b == null or b.category != "water" or g.surface_height(wx, wz) >= OverworldGen.SEA - 5:
+				continue
+			if g._rng(cx, cz, 5).randf() >= OverworldGen.SHIPWRECK_CHANCE or not g.village_for_chunk(cx, cz).is_empty():
+				continue
+			tried += 1
+			var blocks: PackedInt32Array = g.generate_column(cx, cz)[0]
+			for v in blocks:
+				if (v & 0xFFFF) == chest_id and OverworldGen.loot_kind(v) == OverworldGen.LOOT_SHIPWRECK:
+					wrecks += 1
+					break
+	print("      shipwreck chunks checked: %d, with a wreck chest: %d" % [tried, wrecks])
+	check(tried >= 3 and wrecks >= tried - 1, "deep sea chunks picked for wrecks really have them (%d of %d)" % [wrecks, tried])
+
+
+func test_buried_treasure() -> void:
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var at := g.nearest_treasure(0, 0)
+	check(at != Vector3i.MAX, "there is buried treasure near spawn (%s)" % str(at))
+	if at == Vector3i.MAX:
+		return
+	check(Vector2(at.x, at.z).length() < 8 * 16 * 3, "within a few hundred blocks (%.0f)" % Vector2(at.x, at.z).length())
+	var cx := at.x >> 4
+	var cz := at.z >> 4
+	check(g.is_treasure_chunk(cx, cz), "the map's chunk is a treasure chunk")
+	var blocks: PackedInt32Array = g.generate_column(cx, cz)[0]
+	var raw: int = blocks[(at.x & 15) | ((at.z & 15) << 4) | (at.y << 8)]
+	check((raw & 0xFFFF) == BlockRegistry.id_of("chest") and OverworldGen.loot_kind(raw) == OverworldGen.LOOT_TREASURE, "a treasure chest is buried there (raw %d at y %d)" % [raw, at.y])
+	var above := BlockRegistry.get_def(blocks[(at.x & 15) | ((at.z & 15) << 4) | ((at.y + 1) << 8)] & 0xFFFF)
+	check(above.solid or BlockRegistry.is_watery(above.id), "it is buried, not lying in the open (%s above)" % above.key)
+	# Nearest really is the nearest of the cells around.
+	var far := g.nearest_treasure(at.x + 2000, at.z)
+	check(far != at, "a different place finds a different treasure")
+	check(g.nearest_treasure(at.x + 3, at.z - 2) == at, "standing next to it finds the same one")
+	# Same seed, same places.
+	check(OverworldGen.new(4242, GenSettings.new()).nearest_treasure(0, 0) == at, "treasure places come from the seed")
+	var gs := GenSettings.new()
+	gs.structures = false
+	check(OverworldGen.new(4242, gs).nearest_treasure(0, 0) == Vector3i.MAX, "no treasure when structures are off")
+
+
+func test_treasure_map_use() -> void:
+	var a := _mob_arena(9220)
+	var p: Player = a[1]
+	var msgs := []
+	p.notice.connect(func(t): msgs.append(t))
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var at := p.read_treasure_map(g)
+	var wp := {}
+	for w2 in p.waypoints:
+		if w2["name"] == "Treasure":
+			wp = w2
+	check(at != Vector3i.MAX and not wp.is_empty(), "reading a Treasure Map adds a Treasure waypoint")
+	if not wp.is_empty():
+		check(absf(float(wp["pos"][0]) - (at.x + 0.5)) < 0.2 and absf(float(wp["pos"][2]) - (at.z + 0.5)) < 0.2, "at the buried chest")
+	check(msgs.size() > 0 and String(msgs[-1]).contains("blocks"), "and says how far and which way (%s)" % (msgs[-1] if msgs.size() > 0 else ""))
+	check(Player.compass_word(Vector2(0, -10)) == "north" and Player.compass_word(Vector2(10, 10)) == "south-east", "directions read right")
+	p.read_treasure_map(g)
+	var n := 0
+	for w2 in p.waypoints:
+		if w2["name"] == "Treasure":
+			n += 1
+	check(n == 1, "reading it again does not add a second waypoint")
+	_free_arena(a)
+
+
+func test_ruin_chests() -> void:
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var chest_id := BlockRegistry.id_of("chest")
+	var with_chest := 0
+	for seed_i in 20:
+		var blocks := PackedInt32Array()
+		blocks.resize(16 * 16 * VC.WORLD_HEIGHT)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 900 + seed_i
+		g._ruin(blocks, 8, 70, 8, rng)
+		for v in blocks:
+			if (v & 0xFFFF) == chest_id and OverworldGen.loot_kind(v) == OverworldGen.LOOT_RUIN:
+				with_chest += 1
+				break
+	check(with_chest >= 6 and with_chest <= 18, "most ruins hide an old chest (%d of 20)" % with_chest)

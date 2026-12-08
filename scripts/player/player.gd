@@ -514,6 +514,9 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 		if _selected_item_key() == "boat" and place_boat():
 			_update_selection_box()
 			return
+		if _selected_item_key() == "treasure_map" and (target == null or not _is_station(target.id)):
+			read_treasure_map()
+			return
 	if inp.get("attack_pressed", false) and _attack_cd <= 0.0:
 		var m := mob_in_sight()
 		if m != null:
@@ -1488,6 +1491,41 @@ func underwater_sight() -> float:
 	if vitals.has_effect("night_sight"):
 		d += 16.0
 	return d
+
+
+## Phase 22: reading a Treasure Map marks the nearest buried treasure with a
+## "Treasure" waypoint (shown on the map, minimap and compass bar).
+## Returns the chest position or Vector3i.MAX.
+func read_treasure_map(finder: OverworldGen = null) -> Vector3i:
+	if finder == null:
+		var g := get_tree().current_scene if is_inside_tree() else null
+		if g != null and g.has_method("village_finder"):
+			finder = g.village_finder()
+	if finder == null:
+		notice.emit(Lang.f("The map shows nothing here"))
+		return Vector3i.MAX
+	var at := finder.nearest_treasure(floori(body.position.x), floori(body.position.z))
+	if at == Vector3i.MAX:
+		notice.emit(Lang.f("The map shows no treasure nearby"))
+		return at
+	add_waypoint("Treasure", Vector3(at) + Vector3(0.5, 2.0, 0.5), "overworld")
+	var to := Vector2(at.x + 0.5 - body.position.x, at.z + 0.5 - body.position.z)
+	notice.emit(Lang.f("X marks the spot: %d blocks %s. Dig down at the Treasure waypoint", [roundi(to.length()), compass_word(to)]))
+	Sfx.play("pickup", body.position, -4.0, 0.8)
+	return at
+
+
+## "north", "south-east"... for a flat direction (north is -Z).
+static func compass_word(v: Vector2) -> String:
+	if v.length() < 0.5:
+		return "right here"
+	var a := fposmod(rad_to_deg(atan2(v.x, -v.y)), 360.0)
+	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+	return names[int(round(a / 45.0)) % 8]
+
+
+func _is_station(id: int) -> bool:
+	return BlockRegistry.get_def(id).key in ["workbench", "furnace", "lit_furnace", "chest", "anvil", "enchanting_table", "brewing_stand", "bed"]
 
 
 func _is_remote_ride() -> bool:

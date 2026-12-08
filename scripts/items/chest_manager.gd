@@ -26,7 +26,7 @@ func get_chest(pos: Vector3i) -> Chest:
 		if world != null and world.has_method("get_raw"):
 			var raw: int = world.get_raw(pos.x, pos.y, pos.z)
 			if Loot.has_loot(raw) and (raw & 0xFFFF) == _chest_id:
-				Loot.fill(c, Loot.seed_for(int(world.get("world_seed")), pos))
+				Loot.fill(c, Loot.seed_for(int(world.get("world_seed")), pos), OverworldGen.loot_kind(raw))
 				world.set_raw(pos.x, pos.y, pos.z, _chest_id)
 	return chests[pos]
 

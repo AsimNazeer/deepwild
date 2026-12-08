@@ -646,6 +646,141 @@ func _run_phase16() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 22 (ruins and treasure): -- --dw-demo=<dir> --dw-phase22
+func _run_phase22() -> void:
+	WorldStorage.delete_world("P22_World")
+	var folder := WorldStorage.create_world("P22 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 22)")
+	var g := _game()
+	var p: Player = g.player
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	g.mobs.enabled = false
+	var hud = g.hud
+	# --- Read a Treasure Map with the real Use key (looking at the sky).
+	p.inventory.set_slot(0, ItemStack.new("treasure_map", 1))
+	p.inventory.set_slot(1, ItemStack.new("diamond_shovel", 1))
+	p.inventory.set_slot(2, ItemStack.new("map", 1))
+	p.inventory.selected = 0
+	p.pitch = 1.2
+	await _wait(0.4)
+	await _tap("use")
+	await _wait(0.5)
+	var wp := {}
+	for w2 in p.waypoints:
+		if w2["name"] == "Treasure":
+			wp = w2
+	_check(not wp.is_empty(), "Use with a Treasure Map marks a Treasure waypoint")
+	if wp.is_empty():
+		_log("RESULT: FAIL (%d failures)" % _fail)
+		get_tree().quit(1)
+		return
+	var tx := floori(float(wp["pos"][0]))
+	var tz := floori(float(wp["pos"][2]))
+	_check(hud.open_map(), "M opens the map")
+	await _wait(1.0)
+	await _shot("p22_map_treasure")
+	hud.map_screen.close()
+	await _wait(0.3)
+	# --- Walk there (teleport beside it), dig down with the shovel.
+	g.teleport_to_xz(tx + 3, tz)
+	var t := 0.0
+	while t < 60.0 and g.is_teleporting():
+		await _wait(0.5)
+		t += 0.5
+	await _wait(2.0)
+	var w: VoxelWorld = g.world
+	var chest_id := BlockRegistry.id_of("chest")
+	var cy := -1
+	for y in range(w.surface_y(tx, tz) + 1, 4, -1):
+		if w.get_block(tx, y, tz) == chest_id:
+			cy = y
+			break
+	_check(cy > 0 and Loot.has_loot(w.get_raw(tx, cy, tz)), "a treasure chest is buried under the waypoint (y %d)" % cy)
+	await _shot("p22_dig_site")
+	p.spawn_at(Vector3(tx + 0.5, w.surface_y(tx, tz) + 1.01, tz + 0.5))
+	p.inventory.selected = 1
+	p.pitch = -1.55
+	await _wait(0.4)
+	t = 0.0
+	Input.action_press("attack")
+	while t < 20.0 and cy > 0:
+		var tg = p.target
+		if tg != null and tg.id == chest_id:
+			break
+		await _wait(0.1)
+		t += 0.1
+	Input.action_release("attack")
+	await _wait(0.3)
+	_check(p.target != null and p.target.id == chest_id, "digging down with the shovel reaches the chest")
+	await _tap("use")
+	await _wait(0.8)
+	var c: Chest = g.chests.get_chest(Vector3i(tx, cy, tz))
+	var stacks := 0
+	var emeralds := 0
+	for st in c.slots:
+		if st != null:
+			stacks += 1
+			if st.key == "emerald":
+				emeralds += st.count
+	_check(stacks >= 5, "the treasure chest opens full of riches (%d stacks, %d emeralds)" % [stacks, emeralds])
+	_check(hud.inventory_screen.visible, "Use on the chest opens it")
+	await _shot("p22_treasure_chest")
+	hud.inventory_screen.close()
+	await _wait(0.4)
+	# --- A shipwreck on the sea floor.
+	var gen: OverworldGen = g.village_finder()
+	var wreck := Vector2i.MAX
+	for r in range(0, 30):
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if wreck != Vector2i.MAX or maxi(absi(dx), absi(dz)) != r:
+					continue
+				var wx := dx * 16 + 8
+				var wz := dz * 16 + 8
+				var b := BiomeRegistry.get_biome(gen.biome_at(wx, wz))
+				if b == null or b.category != "water" or gen.surface_height(wx, wz) >= OverworldGen.SEA - 5:
+					continue
+				if gen._rng(dx, dz, 5).randf() < OverworldGen.SHIPWRECK_CHANCE and gen.village_for_chunk(dx, dz).is_empty():
+					wreck = Vector2i(dx, dz)
+	_check(wreck != Vector2i.MAX, "a shipwreck lies somewhere off the coast (chunk %s)" % str(wreck))
+	if wreck != Vector2i.MAX:
+		var wx := wreck.x * 16 + 8
+		var wz := wreck.y * 16 + 8
+		g.teleport_to_xz(wx, wz + 6)
+		t = 0.0
+		while t < 60.0 and g.is_teleporting():
+			await _wait(0.5)
+			t += 0.5
+		await _wait(2.0)
+		var wchest := Vector3i.MAX
+		for dz in range(-8, 8):
+			for dx in range(-8, 8):
+				for y in range(20, OverworldGen.SEA):
+					var raw := w.get_raw(wreck.x * 16 + 8 + dx, y, wreck.y * 16 + 8 + dz)
+					if raw > 0 and (raw & 0xFFFF) == chest_id and OverworldGen.loot_kind(raw) == OverworldGen.LOOT_SHIPWRECK:
+						wchest = Vector3i(wreck.x * 16 + 8 + dx, y, wreck.y * 16 + 8 + dz)
+		_check(wchest != Vector3i.MAX, "the wreck's chest is there on the sea floor")
+		if wchest != Vector3i.MAX:
+			p.spawn_at(Vector3(wchest.x + 0.5, wchest.y + 3.0, wchest.z + 6.5))
+			p.inventory.set_armor(0, ItemStack.new("tide_helm", 1))
+			p._on_inventory_changed()
+			_look_at_cell(p, wchest, 0.5)
+			await _wait(1.5)
+			await _shot("p22_shipwreck")
+			var wc: Chest = g.chests.get_chest(wchest)
+			var has_map := false
+			for st in wc.slots:
+				if st != null and st.key == "treasure_map":
+					has_map = true
+			_check(has_map, "the shipwreck chest holds a Treasure Map")
+	g.save_game()
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 ## Phase 21 (more circuit parts): -- --dw-demo=<dir> --dw-phase21
 func _run_phase21() -> void:
 	WorldStorage.delete_world("P21_World")
@@ -2189,6 +2324,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase22" in OS.get_cmdline_user_args():
+		await _run_phase22()
 		return
 	if "--dw-phase21" in OS.get_cmdline_user_args():
 		await _run_phase21()
