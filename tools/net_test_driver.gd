@@ -467,14 +467,17 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	_check(is_instance_valid(fish) and not fish.vitals.dead and fish.body.in_water, "the Silverfin lives on in the pool")
 	# 13. Phase 21: a Relay line beside the joiner; the joiner changes its delay.
 	var cp6: Vector3 = net.peers[cid].pos
-	var rs := _flat_spot(w3, cp6 + Vector3(-4, 0, 0))
-	var rl := Vector3i(floori(rs.x), floori(rs.y), floori(rs.z))
+	# Right beside the joiner (within reach), on stone, so the host accepts the click.
+	var rl := Vector3i(floori(cp6.x) - 3, floori(cp6.y + 0.05), floori(cp6.z))
+	for dx in range(-1, 2):
+		w3.set_block(rl.x + dx, rl.y - 1, rl.z, BlockRegistry.id_of("stone"))
+		w3.set_block(rl.x + dx, rl.y + 1, rl.z, BlockRegistry.AIR)
 	w3.set_block(rl.x - 1, rl.y, rl.z, Circuits.GLOW_BLOCK)
 	w3.set_raw(rl.x, rl.y, rl.z, Circuits.RELAY | (1 << 16))
 	w3.set_block(rl.x + 1, rl.y, rl.z, Circuits.LAMP)
 	_check(await _until(func(): return w3.get_block(rl.x + 1, rl.y, rl.z) == Circuits.LAMP_ON, 20.0), "host: a Relay passes power on to a lamp")
 	_note("p5_relay", {"relay": [rl.x, rl.y, rl.z]})
-	_check(await _until(func(): return ((w3.get_raw(rl.x, rl.y, rl.z) >> 18) & 3) == 1, 40.0), "the joiner's right-click set the Relay's delay on the host")
+	_check(await _until(func(): return ((w3.get_raw(rl.x, rl.y, rl.z) >> 18) & 3) == 1, 40.0), "the joiner's right-click set the Relay's delay on the host (%d refused)" % net.edits_rejected)
 	_check(w3.get_block(rl.x, rl.y, rl.z) == Circuits.RELAY_ON and w3.get_block(rl.x + 1, rl.y, rl.z) == Circuits.LAMP_ON, "and the Relay keeps working")
 	_note("p5_checked", {})
 
