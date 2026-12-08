@@ -22,6 +22,13 @@ var _hit_t := 0.0
 var _model: Node3D
 ## True while floating (tests).
 var afloat := false
+## Multiplayer (Phase 19): id shared with joiners. On a joiner the boat is
+## a copy (`remote`) that only shows where the host says it is.
+var net_id := 0
+var remote := false
+var _target_pos := Vector3.ZERO
+var _target_yaw := 0.0
+static var _next_net_id := 1
 
 
 func setup(p_world: VoxelWorld, pos: Vector3, p_yaw: float) -> void:
@@ -30,6 +37,10 @@ func setup(p_world: VoxelWorld, pos: Vector3, p_yaw: float) -> void:
 	body.position = pos
 	yaw = p_yaw
 	add_to_group("boats")
+	net_id = _next_net_id
+	_next_net_id += 1
+	_target_pos = pos
+	_target_yaw = p_yaw
 	_build_model()
 	_sync()
 
@@ -114,8 +125,22 @@ func step(dt: float, wish: Vector3) -> void:
 
 
 func _process(dt: float) -> void:
+	if remote:
+		var k := clampf(dt * 12.0, 0.0, 1.0)
+		body.position = body.position.lerp(_target_pos, k) if body.position.distance_to(_target_pos) < 6.0 else _target_pos
+		yaw = lerp_angle(yaw, _target_yaw, k)
+		_sync()
+		return
+	if rider != null and not is_instance_valid(rider):
+		rider = null
 	if rider == null:
 		step(minf(dt, 0.05), Vector3.ZERO)
+
+
+## Joiner: where the host says the boat is.
+func push(pos: Vector3, p_yaw: float) -> void:
+	_target_pos = pos
+	_target_yaw = p_yaw
 
 
 ## The rider's seat in world space.

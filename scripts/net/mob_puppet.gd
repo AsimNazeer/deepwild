@@ -25,6 +25,13 @@ var _speed := 0.0
 var in_love := false
 var profession := -1
 var _heart_t := 0.0
+## The joiner riding it (Phase 19), if any.
+var rider: Node3D = null
+
+
+## Where its rider sits.
+func seat_position() -> Vector3:
+	return position + Vector3(0, def.height * 0.82, 0)
 
 
 func setup(id: int, p_def: MobRegistry.MobDef, world) -> void:

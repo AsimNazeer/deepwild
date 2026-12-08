@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -2211,7 +2211,8 @@ func test_torch_and_fx() -> void:
 	Fx.amount_scale = 0.0
 	check(Fx.block_break(holder, null, Vector3i.ZERO, g) == null, "particles off makes no crumbs")
 	Fx.amount_scale = 1.0
-	holder.queue_free()
+	holder.remove_from_group("player")
+	holder.free()
 
 
 func test_graphics_presets() -> void:
@@ -4704,4 +4705,42 @@ func test_circuit_placing() -> void:
 	check(bx.size() == 1 and is_equal_approx(bx[0].position.x, 0.0) and is_equal_approx(bx[0].size.x, 0.75), "a pushed-out east Pusher is the back 3/4 of its cell")
 	var hd: Array = BlockShapes.boxes(BlockShapes.Shape.PUSHER_HEAD, 1, 0)
 	check(is_equal_approx(hd[0].position.x, 0.75), "its head plate is on the east side")
+	_free_arena(a)
+
+
+## Phase 19: the shared right-click rules used for joiners on the host.
+func test_companions_shared() -> void:
+	MobRegistry.init()
+	var a := _mob_arena(9190)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.01, 8.5))
+	p.player_name = "Asim"
+	var holder := RemotePlayer.new()
+	holder.player_name = "Bilal"
+	w.get_parent().add_child(holder)
+	holder.add_to_group("player")
+	var g: Mob = sp.spawn("galloper", Vector3(8.5, sy + 1.01, 5.5))
+	var r := Companions.use(holder, g, "", false)
+	check(r.done and not r.mount and r.notice != "", "a wild Galloper: an empty hand only gets a hint")
+	r = Companions.use(holder, g, "apple", true)
+	check(r.done and not r.consume and g.is_tamed(), "a creative apple always tames, and is not used up")
+	check(g.tamer == "Bilal", "the joiner's name is kept as the owner")
+	r = Companions.use(p, g, "saddle", false)
+	check(r.done and not g.saddled and r.notice.contains("belongs to"), "someone else cannot saddle another player's Galloper")
+	r = Companions.use(holder, g, "saddle", false)
+	check(r.done and r.consume and g.saddled, "the owner saddles it, and the saddle is used up")
+	r = Companions.use(holder, g, "", false)
+	check(r.done and r.mount, "then the owner gets on")
+	var d: Mob = sp.spawn("duskpaw", Vector3(10.5, sy + 1.01, 8.5))
+	r = Companions.use(p, d, "bone", true)
+	check(r.done and d.is_owned_by(p), "a Duskpaw tamed by the player belongs to the player")
+	r = Companions.use(p, d, "", false)
+	check(r.done and d.sitting, "empty hand: it sits")
+	r = Companions.use(holder, d, "", false)
+	check(r.done and d.sitting and r.notice.contains("belongs to"), "a joiner cannot order someone else's pet around")
+	holder.remove_from_group("player")
+	holder.free()
 	_free_arena(a)

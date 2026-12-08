@@ -61,6 +61,10 @@ func reset() -> void:
 	puppets.clear()
 	_box = {}
 	_hooked.clear()
+	for b in boats.values():
+		if is_instance_valid(b):
+			b.queue_free()
+	boats.clear()
 	epoch = 0
 
 
@@ -75,6 +79,11 @@ func _process(dt: float) -> void:
 	if _mob_t >= MOB_INTERVAL:
 		_mob_t = 0.0
 		_send_mobs()
+	_drive_rides(dt)
+	_boat_t += dt
+	if _boat_t >= MOB_INTERVAL:
+		_boat_t = 0.0
+		_send_boats()
 	_box_t += dt
 	if _box_t >= BOX_INTERVAL:
 		_box_t = 0.0
@@ -228,6 +237,7 @@ func c_hit(ep: int, id: int, amount: int) -> void:
 		var dmg := 1000 if info.creative else clampi(amount, 1, MAX_HIT)
 		if m.hurt(dmg, info.pos, "player"):
 			hits_applied += 1
+			Mob.note_attack(net.remotes.get(multiplayer.get_remote_sender_id()), m)
 		return
 
 
@@ -579,3 +589,271 @@ func s_travel(ep: int, dim: String, at: Vector3) -> void:
 	_hooked.clear()
 	if _game_ok():
 		net.game.client_travel(dim, at)
+
+
+# ================================================================== Phase 19: joiners' pets, mounts and boats
+
+## Joiner copies of the host's boats: net_id -> Boat (remote).
+var boats := {}
+var _boat_t := 0.0
+var _ride_send_t := 0.0
+var rides_driven := 0
+const RIDE_TIMEOUT_MS := 600
+const BOAT_REACH := 8.0
+
+
+func _proxy(peer: int) -> Node3D:
+	var r = net.remotes.get(peer)
+	return r if r != null and is_instance_valid(r) else null
+
+
+func _mob_by_id(id: int) -> Mob:
+	for m: Mob in net.game.mobs.mobs():
+		if m.net_id == id:
+			return m
+	return null
+
+
+func _boat_by_id(id: int) -> Boat:
+	for b in net.game.boats.get_children():
+		if b is Boat and b.net_id == id and not b.is_queued_for_deletion():
+			return b
+	return null
+
+
+## Joiner: right-click on a pet or mount; the host answers with s_companion.
+func client_companion(id: int, held: String) -> void:
+	c_companion.rpc_id(1, epoch, id, held)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_companion(ep: int, id: int, held: String) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	var m := _mob_by_id(id)
+	var proxy := _proxy(peer)
+	if m == null or proxy == null or Vector3(info.pos).distance_to(m.body.position) > HIT_REACH + 2.0:
+		return
+	var res := Companions.use(proxy, m, held, bool(info.creative))
+	if res.mount:
+		if m.rider != null and is_instance_valid(m.rider):
+			res.mount = false
+		else:
+			m.rider = proxy
+			info.riding = m
+			info.ride_wish = Vector3.ZERO
+			info.ride_jump = false
+	s_companion.rpc_id(peer, epoch, id, held, res)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_companion(ep: int, id: int, held: String, res: Dictionary) -> void:
+	if ep != epoch or not _game_ok():
+		return
+	var pl = net.game.player
+	var pup = puppets.get(id)
+	pl.apply_companion_result(res, held, pup if pup != null and is_instance_valid(pup) else null)
+
+
+## Joiner: steering while riding (sent at most 20 times a second).
+func client_ride(wish: Vector3, jump: bool, dt: float) -> void:
+	_ride_send_t -= dt
+	if _ride_send_t > 0.0 and not jump:
+		return
+	_ride_send_t = 0.05
+	c_ride.rpc_id(1, epoch, wish, jump)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 2)
+func c_ride(ep: int, wish: Vector3, jump: bool) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	info.ride_wish = wish.limit_length(1.0)
+	info.ride_jump = jump or bool(info.get("ride_jump", false))
+	info.ride_t = Time.get_ticks_msec()
+
+
+func client_dismount() -> void:
+	c_dismount.rpc_id(1, epoch)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_dismount(ep: int) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	_end_ride(info)
+
+
+func _end_ride(info: Dictionary) -> void:
+	var e = info.get("riding")
+	if e != null and is_instance_valid(e):
+		e.rider = null
+	info.erase("riding")
+
+
+## Host: moves every boat or mount a joiner rides, with their steering.
+func _drive_rides(dt: float) -> void:
+	dt = minf(dt, 0.05)
+	var now := Time.get_ticks_msec()
+	for id in net._welcomed():
+		var info: Dictionary = net.peers[id]
+		var e = info.get("riding")
+		if e == null:
+			continue
+		var proxy := _proxy(id)
+		if not is_instance_valid(e) or proxy == null or e.rider != proxy or ("vitals" in e and e.vitals.dead):
+			if is_instance_valid(e) and e.rider == proxy:
+				e.rider = null
+			info.erase("riding")
+			s_unmount.rpc_id(id, epoch)
+			continue
+		var wish: Vector3 = info.get("ride_wish", Vector3.ZERO)
+		if now - int(info.get("ride_t", 0)) > RIDE_TIMEOUT_MS:
+			wish = Vector3.ZERO
+		var jump := bool(info.get("ride_jump", false))
+		info.ride_jump = false
+		if e.has_method("ride_step"):
+			e.ride_step(dt, wish, jump)
+		else:
+			e.step(dt, wish)
+		rides_driven += 1
+
+
+## Host: the joiner has to get off (the mount died, the boat broke).
+@rpc("authority", "call_remote", "reliable")
+func s_unmount(ep: int) -> void:
+	if ep != epoch or not _game_ok():
+		return
+	var pl = net.game.player
+	if pl.riding != null:
+		pl.dismount()
+
+
+## Is this joiner sitting on something the host moves? (Move checks allow
+## the speed then.)
+func riding_of(info: Dictionary) -> Node3D:
+	var e = info.get("riding")
+	return e if e != null and is_instance_valid(e) else null
+
+
+# ---- boats
+
+func _send_boats() -> void:
+	var g = net.game
+	if g.boats == null:
+		return
+	var list: Array = g.boats.get_children().filter(func(b): return b is Boat and not b.is_queued_for_deletion())
+	for id in net._welcomed():
+		var at: Vector3 = net.peers[id].pos
+		var ids := PackedInt32Array()
+		var vals := PackedFloat32Array()
+		for b: Boat in list:
+			if b.body.position.distance_to(at) > NEAR:
+				continue
+			ids.append(b.net_id)
+			vals.append_array([b.body.position.x, b.body.position.y, b.body.position.z, b.yaw])
+		s_boats.rpc_id(id, epoch, ids, vals)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 2)
+func s_boats(ep: int, ids: PackedInt32Array, vals: PackedFloat32Array) -> void:
+	if ep != epoch or not _game_ok():
+		return
+	var g = net.game
+	var seen := {}
+	for i in ids.size():
+		var id := ids[i]
+		seen[id] = true
+		var pos := Vector3(vals[i * 4], vals[i * 4 + 1], vals[i * 4 + 2])
+		var b = boats.get(id)
+		if b == null or not is_instance_valid(b):
+			b = Boat.new()
+			b.remote = true
+			g.boats.add_child(b)
+			b.setup(g.world, pos, vals[i * 4 + 3])
+			b.net_id = id
+			boats[id] = b
+		b.push(pos, vals[i * 4 + 3])
+	for id in boats.keys():
+		if not seen.has(id):
+			var b = boats[id]
+			boats.erase(id)
+			if is_instance_valid(b):
+				if g.player.riding == b:
+					g.player.riding = null
+				b.queue_free()
+
+
+func client_place_boat(at: Vector3, p_yaw: float) -> void:
+	c_place_boat.rpc_id(1, epoch, at, p_yaw)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_place_boat(ep: int, at: Vector3, p_yaw: float) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	if Vector3(info.pos).distance_to(at) > BOAT_REACH:
+		return
+	net.game.spawn_boat(at, p_yaw)
+
+
+func client_boat_hit(id: int) -> void:
+	c_boat_hit.rpc_id(1, epoch, id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_boat_hit(ep: int, id: int) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	var b := _boat_by_id(id)
+	if b == null or Vector3(info.pos).distance_to(b.body.position) > BOAT_REACH:
+		return
+	if not (b.hit() or info.creative):
+		return
+	# Broken: whoever sat in it gets out; the boat drops as an item.
+	if b.rider != null and is_instance_valid(b.rider):
+		if b.rider.has_method("dismount"):
+			b.rider.dismount()
+		for pid in net._welcomed():
+			if riding_of(net.peers[pid]) == b:
+				net.peers[pid].erase("riding")
+				s_unmount.rpc_id(pid, epoch)
+	if not info.creative:
+		DroppedItem.spawn(net.game.drops, net.game.world, b.body.position + Vector3(0, 0.5, 0), ItemStack.new("boat", 1), Vector3(0, 3, 0))
+	b.remove_from_group("boats")
+	b.queue_free()
+
+
+func client_mount_boat(id: int) -> void:
+	c_mount_boat.rpc_id(1, epoch, id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_mount_boat(ep: int, id: int) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	var b := _boat_by_id(id)
+	var proxy := _proxy(peer)
+	if b == null or proxy == null or (b.rider != null and is_instance_valid(b.rider)) or Vector3(info.pos).distance_to(b.body.position) > BOAT_REACH:
+		return
+	b.rider = proxy
+	info.riding = b
+	info.ride_wish = Vector3.ZERO
+	s_mounted_boat.rpc_id(peer, epoch, id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_mounted_boat(ep: int, id: int) -> void:
+	if ep != epoch or not _game_ok():
+		return
+	var b = boats.get(id)
+	if b != null and is_instance_valid(b) and net.game.player.riding == null:
+		net.game.player.mount(b)

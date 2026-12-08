@@ -540,6 +540,13 @@ func check_move(info: Dictionary, pos: Vector3, flags: int) -> bool:
 		info.move_t = now
 		return true
 	var dt := maxf((now - int(info.get("move_t", now))) / 1000.0, 0.05)
+	# Riding the host's boat or mount (Phase 19): the joiner sits where it is.
+	var ride: Node3D = sync.riding_of(info) if sync != null else null
+	if ride != null and pos.distance_to(ride.seat_position()) < 4.0:
+		info.pos = pos
+		info.last_ok = pos
+		info.move_t = now
+		return true
 	var d: Vector3 = pos - info.last_ok
 	var horiz := Vector2(d.x, d.z).length()
 	var max_h := (SPEED_CREATIVE if info.creative else SPEED_SURVIVAL) * dt + 1.5

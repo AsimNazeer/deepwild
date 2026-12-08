@@ -771,3 +771,28 @@ found a bug left from Phase 16: arrows stuck in the ground kept running
 after rift travel and filled the log with errors; they now vanish with
 their world. Play-throughs now run side by side to save time.
 Screenshots in docs/screenshots/phase18_*.
+
+## Phase 19 report (multiplayer catch-up) - 2026-12-08, version 1.7.0
+
+**Done and tested**
+* Pets for joiners: a joiner's right-click on a Duskpaw or Galloper is
+  checked by the host with the same rules as single player (tame, heal,
+  sit / follow, saddle). Ownership is by player name, so other players
+  get "This Duskpaw belongs to ..." instead of control.
+* Riding for joiners: a joiner steers a saddled Galloper; the host moves
+  the creature so everyone sees the ride. Sneak gets off, and a joiner
+  who stops sending is put down after 0.6 s.
+* Boats for joiners: put down, sit in, row, get out, break (the boat item
+  drops). Everyone sees every boat move.
+
+**Checks**: all 1038 automated checks pass (new: the shared right-click
+rules, including a second player who can't saddle or order around
+someone else's creatures). The two-copy network test (99 checks, no
+failures) now has the joiner tame a Duskpaw with bones, win a Galloper
+with apples, saddle it, ride it (it moved 8.4 blocks on the host), get
+off, put a boat down, sit in it, row, get out and break it. All 12
+older play-throughs (18 down to 4) pass.
+
+**Not done**: two riders on one Galloper or boat. The network test does
+not walk a joiner around to check that their pet follows them (the same
+code as single player, which is tested there).

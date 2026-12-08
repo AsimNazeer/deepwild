@@ -484,7 +484,10 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 		var bt := boat_in_sight()
 		if bt != null and bt != riding:
 			_attack_cd = 0.25
-			if bt.hit() or is_creative():
+			if bt.remote:
+				bt.hit()
+				_net_sync().client_boat_hit(bt.net_id)
+			elif bt.hit() or is_creative():
 				break_boat(bt)
 			mine_progress = 0.0
 			_update_selection_box()
@@ -492,7 +495,10 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 	if inp.get("use_pressed", false) and riding == null and not inp.get("sneak", false):
 		var bt2 := boat_in_sight()
 		if bt2 != null and bt2.rider == null:
-			mount(bt2)
+			if bt2.remote:
+				_net_sync().client_mount_boat(bt2.net_id)
+			else:
+				mount(bt2)
 			_update_selection_box()
 			return
 		var cm := mob_in_sight()
@@ -1402,12 +1408,16 @@ func place_boat() -> bool:
 	if g == null or not g.has_method("spawn_boat"):
 		return false
 	var gs := get_tree().root.get_node_or_null("GameState")
-	if gs != null and gs.net.is_client():
-		notice.emit("Boats work in single player and for the host for now")
-		return true
 	var at := Boat.place_point(world, eye_position(), look_direction(), REACH_CREATIVE if is_creative() else REACH_SURVIVAL)
 	if at == Vector3.INF:
 		return false
+	if gs != null and gs.net.is_client():
+		# The host makes the boat; everyone then sees it.
+		gs.net.sync.client_place_boat(at, yaw)
+		Sfx.block("place", BlockRegistry.id_of("oak_planks"), at)
+		if not is_creative():
+			inventory.remove_from_slot(inventory.selected, 1)
+		return true
 	g.spawn_boat(at, yaw)
 	Sfx.block("place", BlockRegistry.id_of("oak_planks"), at)
 	if not is_creative():
@@ -1425,6 +1435,16 @@ func break_boat(b: Boat) -> void:
 	b.queue_free()
 
 
+## Joined to a host and riding its boat or mount (a puppet here).
+func _is_remote_ride() -> bool:
+	return riding != null and is_instance_valid(riding) and (riding is MobPuppet or (riding is Boat and riding.remote))
+
+
+func _net_sync() -> Node:
+	var gs := get_tree().root.get_node_or_null("GameState")
+	return gs.net.sync if gs != null and gs.net != null else null
+
+
 func mount(b: Node3D) -> void:
 	riding = b
 	b.rider = self
@@ -1438,6 +1458,8 @@ func mount(b: Node3D) -> void:
 func dismount() -> void:
 	if riding == null:
 		return
+	if _is_remote_ride():
+		_net_sync().client_dismount()
 	var b := riding
 	riding = null
 	if is_instance_valid(b):
@@ -1471,13 +1493,16 @@ func _ride(dt: float, inp: Dictionary) -> void:
 	var mv: Vector2 = inp.get("move", Vector2.ZERO)
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
-	if riding is Mob and riding.vitals.dead:
+	if (riding is Mob or riding is MobPuppet) and riding.vitals.dead:
 		dismount()
 		return
-	var wish := forward * mv.y + right * mv.x * (0.7 if riding is Mob else 0.4)
+	var wish := forward * mv.y + right * mv.x * (0.7 if (riding is Mob or riding is MobPuppet) else 0.4)
 	if wish.length_squared() > 1.0:
 		wish = wish.normalized()
-	if riding.has_method("ride_step"):
+	if _is_remote_ride():
+		# Joined to a host: it moves the boat or mount; we send the steering.
+		_net_sync().client_ride(wish, bool(inp.get("jump", false)), dt)
+	elif riding.has_method("ride_step"):
 		riding.ride_step(dt, wish, bool(inp.get("jump", false)))
 	else:
 		riding.step(dt, wish)
@@ -1497,53 +1522,30 @@ func companion_use(m: Node3D) -> bool:
 		return false
 	var held := held_key()
 	if m is MobPuppet:
-		if held == m.def.tame_item or held == "saddle" or held == "":
-			notice.emit("Pets and mounts work in single player and for the host for now")
-			return true
-		return false
-	var mob: Mob = m
-	if mob.vitals.dead or mob.is_baby():
-		return false
-	if not mob.is_tamed():
-		if held != mob.def.tame_item:
-			if held == "" and mob.def.rideable:
-				notice.emit(Lang.f("Win the %s over with an %s first", [mob.def.display_name, ItemRegistry.get_item(mob.def.tame_item).display_name]))
-				return true
+		# Joined to a host: the host decides (see NetSync.c_companion).
+		if m.vitals.dead:
 			return false
-		if not is_creative():
+		var gs := get_tree().root.get_node_or_null("GameState")
+		if gs == null or gs.net == null:
+			return false
+		gs.net.sync.client_companion(m.net_id, held)
+		return true
+	var res := Companions.use(self, m as Mob, held, is_creative())
+	apply_companion_result(res, held, m)
+	return res.done
+
+
+## Uses up the item, shows the message and gets on (also for a joiner,
+## with the host's answer).
+func apply_companion_result(res: Dictionary, held: String, m: Node3D) -> void:
+	if res.get("consume", false) and not is_creative():
+		var s := inventory.get_selected()
+		if s != null and s.key == held:
 			inventory.remove_from_slot(inventory.selected, 1)
-		if mob.try_tame(self, 0.0 if is_creative() else -1.0):
-			notice.emit(Lang.f("The %s is now yours!", [mob.def.display_name]))
-		else:
-			notice.emit(Lang.f("The %s is not sure about you yet", [mob.def.display_name]))
-		return true
-	if held in mob.def.heal_foods and mob.heal_with(held):
-		if not is_creative():
-			inventory.remove_from_slot(inventory.selected, 1)
-		return true
-	if not mob.is_owned_by(self):
-		notice.emit(Lang.f("This %s belongs to %s", [mob.def.display_name, mob.tamer]))
-		return true
-	if mob.def.rideable:
-		if not mob.saddled:
-			if held == "saddle":
-				mob.saddled = true
-				mob.refresh_gear()
-				Sfx.play("click", mob.body.position, -2.0, 0.7)
-				if not is_creative():
-					inventory.remove_from_slot(inventory.selected, 1)
-				return true
-			notice.emit(Lang.f("Put a Saddle on the %s to ride it", [mob.def.display_name]))
-			return true
-		if mob.rider == null:
-			mount(mob)
-			return true
-		return false
-	if mob.def.pet:
-		mob.toggle_sit()
-		notice.emit(Lang.f("%s: sitting" if mob.sitting else "%s: following you", [mob.def.display_name]))
-		return true
-	return false
+	if String(res.get("notice", "")) != "":
+		notice.emit(String(res.notice))
+	if res.get("mount", false) and m != null and is_instance_valid(m) and riding == null:
+		mount(m)
 
 
 # ------------------------------------------------------------------ bows (Phase 16)

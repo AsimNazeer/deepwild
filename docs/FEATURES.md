@@ -210,7 +210,7 @@ How to play together: one player opens a world and presses **Open to others** in
 | Compass | Done | Held in your hand, a dial beside the hotbar points to your bed (or the world spawn) and shows the distance. It spins in other places without a bed |
 | Waypoints | Done | Up to 50, saved with you, per place. Floating signs with name and distance in view (within 2 km). Also /waypoint add/remove/list |
 | Boats | Done | Wooden Boat = 5 planks (U shape). Right-click water to put it down, right-click it to sit in, forward/back where you look (8 blocks/s on water, slow on land), Sneak to get out onto the bank, two hits break it back into the item. Saved with the world |
-| Boats in multiplayer | Not done | Only in single player and for the host; joiners are told so |
+| Boats in multiplayer | Done (Phase 19) | The host keeps every boat; joiners see them glide, and can put one down, sit in it, row it and break it; tested with two game copies |
 | Creative: go to villages | Done (Asim asked) | Creative mode: the map's "Go to nearest village" button or /village teleports you to the nearest village (not the one you are in); you land on the ground once it loads |
 | Melting | Done | Snow cover and ice melt outside snowy biomes and next to lights (block light 11+, about 3 blocks from a torch), slowly, around each player |
 
@@ -231,7 +231,7 @@ How to play together: one player opens a world and presses **Open to others** in
 | Galloper (mount) | Done | A tall sand-coloured strider with dark back stripes, found on grassland in small herds. Apples win it over (about one in three), Sungrain makes tamed or wild pairs breed, Apples / Sungrain / Bread heal it |
 | Saddle and riding | Done | Saddle = 5 wool + 2 Iron Ingots (`WWW / WIW / I I`). Right-click a tamed Galloper with it, then right-click to ride: forward/back where you look, about 9 blocks/s, Jump leaps about 1.6 blocks, Sneak gets off. A Galloper that dies drops its saddle |
 | Saving | Done | Owner, sitting and saddle are saved with the creature. Pets know their owner by player name; in single player you look after every tamed creature in the world |
-| Multiplayer | Partly | Joiners see collars, saddles and sitting pets; taming, saddling and riding are for single player and the host for now (joiners get a notice) |
+| Multiplayer | Done (Phase 19) | Joiners tame, heal, saddle and ride too (the host checks each right-click); pets and Gallopers know their owner by player name, so other players can't order them around; tested with two game copies |
 
 ## Phase 18: Glowdust circuits (done 2026-12-08, version 1.6.0)
 | Feature | Status | Notes |
@@ -243,6 +243,14 @@ How to play together: one player opens a world and presses **Open to others** in
 | Pusher | Done | Planks, Cobblestone, an Iron Ingot and Glowdust. Faces where you look when placed (also up or down). When powered it pushes up to 12 blocks one step (and players or creatures standing in the way); when the power goes the head pulls back. Chests, furnaces, beds, doors, rifts and unbreakable blocks can't be pushed |
 | Multiplayer | Done | The host runs the circuits; joiners' levers, buttons and plates work through it, and everyone sees the changes |
 | Power through blocks, delays, inverters, sticky pushers | Not done | Power only passes through trails and to blocks right next to a source |
+
+## Phase 19: multiplayer catch-up (done 2026-12-08, version 1.7.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Pets for joiners | Done | A joiner's right-click on a Duskpaw or Galloper goes to the host, which uses the same rules as single player: tame (bones / apples), heal, sit / follow, saddle. Someone else's pet says who it belongs to. A joiner's pet uses the same follow and defend code as the host's, but the network test checks taming and ownership only, not a pet following a joiner around |
+| Riding for joiners | Done | A joiner on a Galloper steers it; the host moves the creature, so everyone sees the joiner ride. Sneak gets off; if the joiner stops sending (lag, leaving) they are put down after 0.6 s |
+| Boats for joiners | Done | Joiners put boats down, sit in them, row, get out and break them (two hits, the boat item drops). Everyone sees every boat move |
+| Two riders on one Galloper or boat | Not done | One rider each |
 
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).

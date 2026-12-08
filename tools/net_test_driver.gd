@@ -425,6 +425,30 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	_note("p2_plate", {"lamp": [lamp2.x, lamp2.y, lamp2.z]})
 	_check(await _until(func(): return w2.get_block(lamp2.x, lamp2.y, lamp2.z) == Circuits.LAMP_ON, 30.0), "joiner standing on a plate lit the host's lamp")
 	await _read_note("p2_circuit_seen", 40.0)
+	# 11. Phase 19: the joiner tames a pet, rides a Galloper and uses a boat.
+	var cp4: Vector3 = net.peers[cid].pos
+	var pet: Mob = g.mobs.spawn("duskpaw", cp4 + Vector3(1.5, 0.3, 0))
+	var gal: Mob = g.mobs.spawn("galloper", cp4 + Vector3(-1.5, 0.3, 0))
+	var jname := String(net.peers[cid].name)
+	var proxy: Node3D = net.remotes.get(cid)
+	_note("p3_pets", {"pet": pet.net_id, "gal": gal.net_id})
+	_check(await _until(func(): return pet.tamer == jname, 60.0), "joiner tamed a Duskpaw (owner %s)" % pet.tamer)
+	_check(await _until(func(): return gal.saddled and gal.rider == proxy, 90.0), "joiner saddled a Galloper and got on")
+	var gstart := gal.body.position
+	await _read_note("p3_gal_off", 120.0)
+	var gmoved := Vector2(gal.body.position.x - gstart.x, gal.body.position.z - gstart.z).length()
+	_check(gmoved > 3.0, "the joiner's steering moved the Galloper on the host (%.1f blocks)" % gmoved)
+	_check(await _until(func(): return gal.rider == null, 30.0), "the joiner got off")
+	_note("p3_gal_checked", {})
+	await _read_note("p3_boat_rowing", 120.0)
+	var boat: Boat = g.boats.get_children()[0] if g.boats.get_children().size() > 0 else null
+	_check(boat != null, "the joiner's boat is on the host")
+	if boat != null:
+		_check(boat.rider == proxy, "the joiner sits in it")
+		_check(sync.rides_driven > 0 and boat.body.position.distance_to(Vector3(net.peers[cid].pos)) < 4.0, "the host moves it with the joiner's steering (%d steps)" % sync.rides_driven)
+	_note("p3_boat_seen", {})
+	await _read_note("p3_done", 120.0)
+	_check(boat == null or not is_instance_valid(boat) or boat.is_queued_for_deletion(), "the joiner broke the boat")
 
 
 func _client_part2(home: Vector3) -> void:
@@ -567,6 +591,79 @@ func _client_part2(home: Vector3) -> void:
 	var lamp2 := Vector3i(int(pn.lamp[0]), int(pn.lamp[1]), int(pn.lamp[2]))
 	_check(await _until(func(): return g.world.get_block(lamp2.x, lamp2.y, lamp2.z) == BlockRegistry.id_of("signal_lamp_on"), 30.0), "joiner sees the plate's lamp light while standing on it")
 	_note("p2_circuit_seen", {})
+	# 11. Pets, a mount and a boat.
+	var pn3 := await _read_note("p3_pets", 120.0)
+	var pet_id := int(pn3.pet)
+	var gal_id := int(pn3.gal)
+	_check(await _until(func(): return sync.puppets.has(pet_id) and sync.puppets.has(gal_id), 20.0), "joiner sees the wild Duskpaw and Galloper")
+	p.inventory.set_slot(0, ItemStack.new("bone", 40))
+	p.inventory.set_slot(1, ItemStack.new("apple", 40))
+	p.inventory.set_slot(2, ItemStack.new("saddle", 1))
+	p.inventory.set_slot(3, ItemStack.new("boat", 1))
+	p.inventory.set_slot(4, null)
+	var ptries := 0
+	p.inventory.selected = 0
+	while ptries < 40 and not sync.puppets[pet_id].model.role_visible("collar"):
+		p.companion_use(sync.puppets[pet_id])
+		ptries += 1
+		await _wait(0.4)
+	_check(sync.puppets[pet_id].model.role_visible("collar"), "joiner tamed the Duskpaw with bones (%d tries); its collar shows" % ptries)
+	_check(p.inventory.count_of("bone") == 40 - ptries, "each try used a bone (%d left)" % p.inventory.count_of("bone"))
+	p.inventory.selected = 1
+	ptries = 0
+	while ptries < 40 and not sync.puppets[gal_id].model.role_visible("collar") and p.inventory.count_of("apple") > 0:
+		var apples_before := p.inventory.count_of("apple")
+		p.companion_use(sync.puppets[gal_id])
+		ptries += 1
+		await _wait(0.4)
+		if p.inventory.count_of("apple") == apples_before:
+			break  # tamed (no apple used) or out of reach
+	p.inventory.selected = 2
+	p.companion_use(sync.puppets[gal_id])
+	await _wait(0.6)
+	_check(sync.puppets[gal_id].model.role_visible("saddle"), "joiner put the saddle on the Galloper")
+	p.inventory.selected = 4
+	p.companion_use(sync.puppets[gal_id])
+	_check(await _until(func(): return p.riding == sync.puppets.get(gal_id), 10.0), "joiner rides the Galloper")
+	p.yaw = PI * 0.5
+	Input.action_press("move_forward")
+	await _wait(2.5)
+	Input.action_release("move_forward")
+	await _wait(0.5)
+	_check(p.body.position.distance_to(sync.puppets[gal_id].seat_position()) < 1.0, "joiner stays in the saddle")
+	Input.action_press("sneak")
+	await _wait(0.3)
+	Input.action_release("sneak")
+	await _wait(0.5)
+	_check(p.riding == null, "Sneak gets the joiner off")
+	_note("p3_gal_off", {})
+	await _read_note("p3_gal_checked", 120.0)
+	# The boat: put it on the ground, sit in it, row a little, break it.
+	p.inventory.selected = 3
+	p.pitch = -1.2
+	await _wait(0.3)
+	_check(p.place_boat() and p.inventory.count_of("boat") == 0, "joiner put a boat down")
+	_check(await _until(func(): return not sync.boats.is_empty(), 10.0), "joiner sees their boat")
+	var bt: Boat = sync.boats.values()[0] if not sync.boats.is_empty() else null
+	if bt != null:
+		sync.client_mount_boat(bt.net_id)
+		_check(await _until(func(): return p.riding == bt, 10.0), "joiner sits in the boat")
+		Input.action_press("move_forward")
+		await _wait(3.0)
+		Input.action_release("move_forward")
+		_note("p3_boat_rowing", {})
+		await _read_note("p3_boat_seen", 120.0)
+		Input.action_press("sneak")
+		await _wait(0.3)
+		Input.action_release("sneak")
+		await _wait(0.5)
+		_check(p.riding == null, "and gets out")
+		var boat_id := bt.net_id
+		sync.client_boat_hit(boat_id)
+		await _wait(0.3)
+		sync.client_boat_hit(boat_id)
+		_check(await _until(func(): return not sync.boats.has(boat_id), 10.0), "two hits break the boat")
+	_note("p3_done", {})
 
 
 ## Open, level grass near `at` (x..x+3 same height, nothing above), so a

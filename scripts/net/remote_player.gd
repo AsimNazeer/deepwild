@@ -31,6 +31,11 @@ var vitals: Vitals
 var inventory: RemoteInventory
 var dead := false
 var creative := false
+## Pets of this joiner defend them / join their fights (Phase 19).
+var last_attacker: Node3D = null
+var last_attacker_ms := 0
+var last_attacked: Node3D = null
+var last_attacked_ms := 0
 
 
 class RemoteVitals:
