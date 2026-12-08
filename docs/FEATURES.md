@@ -233,6 +233,17 @@ How to play together: one player opens a world and presses **Open to others** in
 | Saving | Done | Owner, sitting and saddle are saved with the creature. Pets know their owner by player name; in single player you look after every tamed creature in the world |
 | Multiplayer | Partly | Joiners see collars, saddles and sitting pets; taming, saddling and riding are for single player and the host for now (joiners get a notice) |
 
+## Phase 18: Glowdust circuits (done 2026-12-08, version 1.6.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Glowdust Trail | Done | Right-click the top of a block with Glowdust to lay it. Carries power up to 15 blocks (one less each block), climbs or drops one block, glows red while powered, links up to the circuit parts beside it. Breaking it gives the Glowdust back |
+| Power sources | Done | Lever (Stick over Cobblestone; on a floor or wall, right-click to flip), Stone Button (1 Stone; on for 1 second), Stone Pressure Plate (2 Stone; on while a player or creature stands on it), Glowdust Block (9 Glowdust, always on; turns back into 9) |
+| Signal Lamp | Done | 4 Glowdust around Glass. Lights up (full light) while powered |
+| Powered doors | Done | Any door next to power opens, and closes when the power goes. You can still open it by hand |
+| Pusher | Done | Planks, Cobblestone, an Iron Ingot and Glowdust. Faces where you look when placed (also up or down). When powered it pushes up to 12 blocks one step (and players or creatures standing in the way); when the power goes the head pulls back. Chests, furnaces, beds, doors, rifts and unbreakable blocks can't be pushed |
+| Multiplayer | Done | The host runs the circuits; joiners' levers, buttons and plates work through it, and everyone sees the changes |
+| Power through blocks, delays, inverters, sticky pushers | Not done | Power only passes through trails and to blocks right next to a source |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

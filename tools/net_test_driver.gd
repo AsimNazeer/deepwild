@@ -401,6 +401,21 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	var home: Vector3 = g.player.body.position
 	_note("p2_back_home", {"pos": [home.x, home.y, home.z]})
 	await _read_note("p2_client_home", 120.0)
+	# 10. Phase 18: the joiner flips a lever and steps on a plate; the host's
+	# circuits light the lamps and the joiner sees them lit.
+	await _wait(2.0)
+	var cp2: Vector3 = net.peers[cid].pos
+	var spot := _flat_spot(w, cp2 + Vector3(4, 0, 0))
+	var lv := Vector3i(floori(spot.x), floori(spot.y), floori(spot.z))
+	w.set_raw(lv.x, lv.y, lv.z, Circuits.LEVER | ((4 << 1) << 16))
+	w.set_block(lv.x + 1, lv.y, lv.z, Circuits.LAMP)
+	var pl := lv + Vector3i(0, 0, 2)
+	w.set_block(pl.x, pl.y, pl.z, Circuits.PLATE)
+	w.set_block(pl.x + 1, pl.y, pl.z, Circuits.LAMP)
+	_note("p2_circuit", {"lever": [lv.x, lv.y, lv.z], "plate": [pl.x, pl.y, pl.z]})
+	_check(await _until(func(): return w.get_block(lv.x + 1, lv.y, lv.z) == Circuits.LAMP_ON, 30.0), "joiner's lever lit the host's lamp")
+	_check(await _until(func(): return w.get_block(pl.x + 1, pl.y, pl.z) == Circuits.LAMP_ON, 30.0), "joiner standing on a plate lit the host's lamp")
+	await _read_note("p2_circuit_seen", 40.0)
 
 
 func _client_part2(home: Vector3) -> void:
@@ -529,6 +544,18 @@ func _client_part2(home: Vector3) -> void:
 	_check(await _until(func(): return g.dimension == "overworld", 90.0), "joiner's rift took the group home")
 	_check(await _wait_ready(300.0), "overworld terrain arrived again")
 	_note("p2_client_home", {})
+	# 10. Circuits: flip the host's lever, stand on its plate.
+	var cn2 := await _read_note("p2_circuit", 120.0)
+	var lv := Vector3i(int(cn2.lever[0]), int(cn2.lever[1]), int(cn2.lever[2]))
+	var pl := Vector3i(int(cn2.plate[0]), int(cn2.plate[1]), int(cn2.plate[2]))
+	_check(await _until(func(): return g.world.get_block(lv.x, lv.y, lv.z) == BlockRegistry.id_of("lever"), 30.0), "joiner sees the host's lever")
+	p.spawn_at(Vector3(lv.x + 0.5, lv.y + 0.01, lv.z - 1.5))
+	await _wait(0.5)
+	p.use_switch(lv)
+	_check(await _until(func(): return g.world.get_block(lv.x + 1, lv.y, lv.z) == BlockRegistry.id_of("signal_lamp_on"), 30.0), "joiner sees the lamp light after flipping the lever")
+	p.spawn_at(Vector3(pl.x + 0.5, pl.y + 0.01, pl.z + 0.5))
+	_check(await _until(func(): return g.world.get_block(pl.x + 1, pl.y, pl.z) == BlockRegistry.id_of("signal_lamp_on"), 30.0), "joiner sees the plate's lamp light while standing on it")
+	_note("p2_circuit_seen", {})
 
 
 ## Open, level grass near `at` (x..x+3 same height, nothing above), so a
