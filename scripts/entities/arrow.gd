@@ -122,6 +122,10 @@ func _orient() -> void:
 
 
 func _process(dt: float) -> void:
+	# The world it flew in is gone (dimension travel): the arrow goes too.
+	if world == null or not is_instance_valid(world):
+		queue_free()
+		return
 	step(minf(dt, 0.05))
 
 

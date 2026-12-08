@@ -740,3 +740,30 @@ the pet followed, sat, came back and joined a fight, the Galloper was
 saddled and ridden at 9 blocks/s, and the save kept both. All older
 play-throughs (16, 15, 14, 13, 11, 10, 9, 8, 5, 4) and the two-copy
 network test pass. Screenshots in docs/screenshots/phase17_*.
+
+## Phase 18 report (Glowdust circuits) - 2026-12-08, version 1.6.0
+
+**Done and tested**
+* Glowdust Trail: right-click the top of a block with Glowdust to lay it.
+  It carries power up to 15 blocks, climbs or drops one block, and glows
+  while powered.
+* Power: Lever (right-click to flip, floor or wall), Stone Button (on for
+  a second), Stone Pressure Plate (on while a player or creature stands
+  on it), Glowdust Block (always on; 9 Glowdust, and back).
+* What power does: Signal Lamps light up, doors open (and close again;
+  you can still open them by hand), Pushers shove up to 12 blocks one
+  step, and anyone standing in the way, then pull their head back.
+  Chests, furnaces, beds, doors, rifts and unbreakable blocks can't be
+  pushed.
+* Multiplayer: the host runs the circuits; a joiner's lever, button or
+  plate works and everyone sees the result.
+
+**Checks**: all 1029 automated checks pass (new: recipes, power falling
+off over 15 blocks, climbing, cutting a trail, lamps, doors, pushing,
+pulling back, too-long rows, unmovable chests, lifting a player, breaking
+a pushed-out Pusher, plates with a player and an animal, button timing,
+levers, placing). `--dw-phase18` play-through with the real mouse button:
+laid Glowdust, flipped a lever (lamp lit, door opened, Pusher pushed),
+flipped it back, walked over a plate and pressed a button at night. The
+network test now has the joiner flip a lever and stand on a plate.
+Screenshots in docs/screenshots/phase18_*.
