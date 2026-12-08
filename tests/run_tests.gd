@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -5015,3 +5015,189 @@ func _swim_speed(p: Player) -> float:
 	for i in 40:
 		p.simulate(0.05, {"move": Vector2(0, 1)})
 	return absf(p.body.position.x - x0) / 2.0
+
+
+# ------------------------------------------------------------ Phase 21: more circuit parts
+
+func _tick_circuits(c: Circuits, seconds: float) -> void:
+	var t := 0.0
+	while t < seconds - 0.0001:
+		c.update(0.05)
+		c.settle()
+		t += 0.05
+
+
+func test_relay_parts() -> void:
+	Circuits.init_ids()
+	for k in ["glowdust_relay", "glowdust_relay_on", "glowdust_inverter", "glowdust_inverter_on", "clinging_pusher"]:
+		check(BlockRegistry.get_by_key(k) != null, "%s exists" % k)
+	check(Circuits.is_diode(Circuits.RELAY) and Circuits.is_diode(Circuits.INVERTER_ON) and Circuits.is_pusher(Circuits.CLING), "the new parts are circuit parts")
+	check(Circuits.is_conductor(BlockRegistry.id_of("stone")) and not Circuits.is_conductor(BlockRegistry.id_of("glass")) and not Circuits.is_conductor(Circuits.LAMP), "stone carries power, glass and lamps do not")
+	Recipes.init()
+	var outs := {}
+	for r in Recipes.recipes:
+		outs[r.output] = true
+	for k in ["glowdust_relay", "glowdust_inverter", "clinging_pusher"]:
+		check(outs.has(k), "%s can be crafted" % k)
+	# The relay's nub points where its output goes.
+	var east: Array = BlockShapes.boxes(BlockShapes.Shape.RELAY, 1)
+	var north: Array = BlockShapes.boxes(BlockShapes.Shape.RELAY, 0)
+	check((east[1] as AABB).position.x > 0.7 and (north[1] as AABB).position.z < 0.3, "the relay's nub shows its output side")
+	var slow: Array = BlockShapes.boxes(BlockShapes.Shape.RELAY, 3 << 2)
+	check((slow[2] as AABB).position.z > (north[2] as AABB).position.z + 0.3, "its pin moves back with more delay")
+	check(BlockShapes.place_state(BlockShapes.Shape.RELAY, Vector3(1, -0.3, 0.1), Vector3i.UP, 0.5) == 1, "placed facing where you look")
+
+
+func test_relay() -> void:
+	var a := _circuit_arena(9210)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var c: Circuits = w.circuits
+	var y := w.surface_y(8, 8) + 1
+	# Lever at x=-1, trail x=0..13 (power 15 down to 2), relay at x=14 facing east,
+	# 15 more trail behind it, a lamp at the end.
+	w.set_raw(-1, y, 4, Circuits.LEVER | ((4 << 1) << 16))
+	for x in range(0, 14):
+		w.set_block(x, y, 4, Circuits.TRAIL)
+	w.set_raw(14, y, 4, Circuits.RELAY | (1 << 16))
+	for x in range(15, 30):
+		w.set_block(x, y, 4, Circuits.TRAIL)
+	w.set_block(30, y, 4, Circuits.LAMP)
+	_tick_circuits(c, 0.3)
+	check(w.get_block(30, y, 4) == Circuits.LAMP and w.get_block(14, y, 4) == Circuits.RELAY, "everything dark at first")
+	w.set_raw(-1, y, 4, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	c.settle()
+	check(w.get_block(14, y, 4) == Circuits.RELAY, "the relay waits its delay before switching on")
+	_tick_circuits(c, 0.15)
+	check(w.get_block(14, y, 4) == Circuits.RELAY_ON, "then it switches on (0.1 s)")
+	check(Circuits.trail_power(w.get_raw(15, y, 4)) == 15 and w.get_block(30, y, 4) == Circuits.LAMP_ON, "and sends full power on: the lamp 30 blocks away lights")
+	w.set_raw(-1, y, 4, Circuits.LEVER | ((4 << 1) << 16))
+	_tick_circuits(c, 0.2)
+	check(w.get_block(14, y, 4) == Circuits.RELAY and w.get_block(30, y, 4) == Circuits.LAMP, "lever off: the relay and lamp go off")
+	# One way only: power in front does not run backwards.
+	var y2 := y
+	w.set_raw(2, y2, 10, Circuits.RELAY | (1 << 16))
+	w.set_block(1, y2, 10, Circuits.LAMP)
+	w.set_block(3, y2, 10, Circuits.GLOW_BLOCK)
+	_tick_circuits(c, 0.3)
+	check(w.get_block(2, y2, 10) == Circuits.RELAY and w.get_block(1, y2, 10) == Circuits.LAMP, "power does not go backwards through a relay")
+	# Right-click adds delay: 4 steps = 0.4 s.
+	for i in 3:
+		p.use_switch(Vector3i(14, y, 4))
+	check(((w.get_raw(14, y, 4) >> 18) & 3) == 3, "three right-clicks set the longest delay")
+	w.set_raw(-1, y, 4, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	_tick_circuits(c, 0.3)
+	check(w.get_block(14, y, 4) == Circuits.RELAY, "with 0.4 s delay it is still off after 0.3 s")
+	_tick_circuits(c, 0.15)
+	check(w.get_block(14, y, 4) == Circuits.RELAY_ON, "and on after 0.45 s")
+	p.use_switch(Vector3i(14, y, 4))
+	check(((w.get_raw(14, y, 4) >> 18) & 3) == 0 and w.get_block(14, y, 4) == Circuits.RELAY_ON, "a fourth click wraps back to the shortest delay")
+	_free_arena(a)
+
+
+func test_inverter() -> void:
+	var a := _circuit_arena(9211)
+	var w: VoxelWorld = a[0]
+	var c: Circuits = w.circuits
+	var y := w.surface_y(8, 8) + 1
+	w.set_raw(0, y, 4, Circuits.LEVER | ((4 << 1) << 16))
+	w.set_raw(1, y, 4, Circuits.INVERTER | (1 << 16))
+	w.set_block(2, y, 4, Circuits.LAMP)
+	_tick_circuits(c, 0.2)
+	check(w.get_block(1, y, 4) == Circuits.INVERTER_ON and w.get_block(2, y, 4) == Circuits.LAMP_ON, "no input: the inverter is on and lights the lamp")
+	w.set_raw(0, y, 4, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	_tick_circuits(c, 0.2)
+	check(w.get_block(1, y, 4) == Circuits.INVERTER and w.get_block(2, y, 4) == Circuits.LAMP, "lever on: the inverter turns off, lamp out")
+	# A clock: an inverter feeding itself through a trail loop blinks.
+	var y2 := y
+	w.set_raw(10, y2, 10, Circuits.INVERTER | (1 << 16))
+	for p in [Vector3i(11, y2, 10), Vector3i(11, y2, 11), Vector3i(10, y2, 11), Vector3i(9, y2, 11), Vector3i(9, y2, 10)]:
+		w.set_block(p.x, p.y, p.z, Circuits.TRAIL)
+	var changes := 0
+	var last := w.get_block(10, y2, 10)
+	for i in 40:
+		_tick_circuits(c, 0.05)
+		var now := w.get_block(10, y2, 10)
+		if now != last:
+			changes += 1
+			last = now
+	check(changes >= 4, "an inverter wired back into itself blinks (%d changes in 2 s)" % changes)
+	_free_arena(a)
+
+
+func test_power_through_blocks() -> void:
+	var a := _circuit_arena(9212)
+	var w: VoxelWorld = a[0]
+	var c: Circuits = w.circuits
+	var y := w.surface_y(8, 8) + 1
+	var stone := BlockRegistry.id_of("stone")
+	# 1. A lever on top of a stone block lights a lamp on the stone's side.
+	w.set_block(2, y, 2, stone)
+	w.set_raw(2, y + 1, 2, Circuits.LEVER | ((4 << 1) << 16))
+	w.set_block(3, y, 2, Circuits.LAMP)
+	c.settle()
+	check(w.get_block(3, y, 2) == Circuits.LAMP, "lamp beside the stone starts dark")
+	w.set_raw(2, y + 1, 2, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	c.settle()
+	check(w.get_block(3, y, 2) == Circuits.LAMP_ON, "a lever on a stone block powers the lamp beside the block")
+	# 2. A trail running into a stone block powers what is behind it.
+	w.set_block(6, y, 6, Circuits.GLOW_BLOCK)
+	w.set_block(7, y, 6, Circuits.TRAIL)
+	w.set_block(8, y, 6, Circuits.TRAIL)
+	w.set_block(9, y, 6, stone)
+	w.set_block(10, y, 6, Circuits.LAMP)
+	c.settle()
+	check(w.get_block(10, y, 6) == Circuits.LAMP_ON, "a trail ending at a stone block powers the lamp behind it")
+	# ...but a trail running past it does not.
+	w.set_block(6, y, 12, Circuits.GLOW_BLOCK)
+	for x in range(7, 12):
+		w.set_block(x, y, 12, Circuits.TRAIL)
+	w.set_block(9, y, 13, stone)
+	w.set_block(9, y, 14, Circuits.LAMP)
+	c.settle()
+	check(w.get_block(9, y, 14) == Circuits.LAMP, "a trail running past a block does not power through it")
+	# 3. A relay pointing into a block powers it strongly: the trail beyond gets full power.
+	w.set_block(0, y, 20, Circuits.GLOW_BLOCK)
+	w.set_raw(1, y, 20, Circuits.RELAY | (1 << 16))
+	w.set_block(2, y, 20, stone)
+	for x in range(3, 6):
+		w.set_block(x, y, 20, Circuits.TRAIL)
+	_tick_circuits(c, 0.2)
+	check(Circuits.trail_power(w.get_raw(3, y, 20)) == 15, "a relay powers a block, and the block powers the trail after it (15)")
+	# Glass does not carry power.
+	w.set_block(2, y, 24, BlockRegistry.id_of("glass"))
+	w.set_raw(2, y + 1, 24, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	w.set_block(3, y, 24, Circuits.LAMP)
+	c.settle()
+	check(w.get_block(3, y, 24) == Circuits.LAMP, "glass does not carry power")
+	_free_arena(a)
+
+
+func test_clinging_pusher() -> void:
+	var a := _circuit_arena(9213)
+	var w: VoxelWorld = a[0]
+	var c: Circuits = w.circuits
+	var y := w.surface_y(8, 8) + 1
+	var planks := BlockRegistry.id_of("oak_planks")
+	# Clinging Pusher facing east (DIRS6 1) at x=2, planks at x=3, lever at x=1.
+	w.set_raw(2, y, 4, Circuits.CLING | (1 << 16))
+	w.set_block(3, y, 4, planks)
+	w.set_raw(1, y, 4, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	w.set_raw(1, y, 4, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	c.settle()
+	check(w.get_block(3, y, 4) == Circuits.HEAD and w.get_block(4, y, 4) == planks, "a Clinging Pusher pushes like a Pusher")
+	w.set_raw(1, y, 4, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	check(w.get_block(3, y, 4) == planks and w.get_block(4, y, 4) == 0 and w.get_block(2, y, 4) == Circuits.CLING, "and pulls the block back when the power goes")
+	check(c.pulls == 1, "one pull counted")
+	# It will not pull a chest.
+	w.set_block(3, y, 4, 0)
+	w.set_block(4, y, 4, BlockRegistry.id_of("chest"))
+	w.set_raw(1, y, 4, Circuits.LEVER | (((4 << 1) | 1) << 16))
+	c.settle()
+	check(w.get_block(3, y, 4) == Circuits.HEAD, "pushed out against nothing")
+	w.set_raw(1, y, 4, Circuits.LEVER | ((4 << 1) << 16))
+	c.settle()
+	check(w.get_block(4, y, 4) == BlockRegistry.id_of("chest") and w.get_block(3, y, 4) == 0, "a chest stays where it is")
+	_free_arena(a)

@@ -103,6 +103,10 @@ static func init() -> void:
 	shaped("tide_helm", 1, ["SSS", "SGS"], {"S": "murk_scale", "G": "glass"})
 	shaped("swimfins", 1, ["S S", "D D"], {"S": "murk_scale", "D": "drift_gel"})
 	shaped("driftlamp", 1, [" D ", "DGD", " D "], {"D": "drift_gel", "G": "glass"})
+	# Phase 21: more circuit parts.
+	shaped("glowdust_relay", 1, ["GSG", "TTT"], {"G": "glowdust", "S": "stick", "T": "stone"})
+	shaped("glowdust_inverter", 1, ["SGS", "TTT"], {"G": "glowdust", "S": "stick", "T": "stone"})
+	shapeless_recipe("clinging_pusher", 1, ["pusher", "drift_gel"])
 	# Phase 18: Glowdust circuits.
 	shaped("lever", 1, ["S", "C"], {"S": "stick", "C": "#cobble"})
 	shaped("stone_button", 1, ["T"], {"T": "stone"})

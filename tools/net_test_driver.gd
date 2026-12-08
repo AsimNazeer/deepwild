@@ -465,6 +465,18 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	_check(await _until(func(): return w3.get_block(plant.x, plant.y, plant.z) == BlockRegistry.WATER, 60.0), "the joiner broke the Brinegrass and the host has water there")
 	await _read_note("p4_done", 60.0)
 	_check(is_instance_valid(fish) and not fish.vitals.dead and fish.body.in_water, "the Silverfin lives on in the pool")
+	# 13. Phase 21: a Relay line beside the joiner; the joiner changes its delay.
+	var cp6: Vector3 = net.peers[cid].pos
+	var rs := _flat_spot(w3, cp6 + Vector3(-4, 0, 0))
+	var rl := Vector3i(floori(rs.x), floori(rs.y), floori(rs.z))
+	w3.set_block(rl.x - 1, rl.y, rl.z, Circuits.GLOW_BLOCK)
+	w3.set_raw(rl.x, rl.y, rl.z, Circuits.RELAY | (1 << 16))
+	w3.set_block(rl.x + 1, rl.y, rl.z, Circuits.LAMP)
+	_check(await _until(func(): return w3.get_block(rl.x + 1, rl.y, rl.z) == Circuits.LAMP_ON, 20.0), "host: a Relay passes power on to a lamp")
+	_note("p5_relay", {"relay": [rl.x, rl.y, rl.z]})
+	_check(await _until(func(): return ((w3.get_raw(rl.x, rl.y, rl.z) >> 18) & 3) == 1, 40.0), "the joiner's right-click set the Relay's delay on the host")
+	_check(w3.get_block(rl.x, rl.y, rl.z) == Circuits.RELAY_ON and w3.get_block(rl.x + 1, rl.y, rl.z) == Circuits.LAMP_ON, "and the Relay keeps working")
+	_note("p5_checked", {})
 
 
 func _client_part2(home: Vector3) -> void:
@@ -690,6 +702,13 @@ func _client_part2(home: Vector3) -> void:
 	p.inventory.selected = 4
 	_check(p.break_block(plant) and gw.get_block(plant.x, plant.y, plant.z) == BlockRegistry.WATER, "joiner breaks the Brinegrass: water is left")
 	_note("p4_done", {})
+	# 13. Relays: the joiner sees one switched on and changes its delay.
+	var pn5 := await _read_note("p5_relay", 120.0)
+	var rl := Vector3i(int(pn5.relay[0]), int(pn5.relay[1]), int(pn5.relay[2]))
+	_check(await _until(func(): return gw.get_block(rl.x, rl.y, rl.z) == BlockRegistry.id_of("glowdust_relay_on"), 20.0), "joiner sees the Relay switched on")
+	_check(await _until(func(): return gw.get_block(rl.x + 1, rl.y, rl.z) == BlockRegistry.id_of("signal_lamp_on"), 20.0), "and the lamp it lights")
+	_check(p.use_switch(rl), "joiner right-clicks the Relay")
+	await _read_note("p5_checked", 60.0)
 
 
 ## Open, level grass near `at` (x..x+3 same height, nothing above), so a

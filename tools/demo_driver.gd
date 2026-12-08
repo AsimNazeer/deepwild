@@ -646,6 +646,139 @@ func _run_phase16() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 21 (more circuit parts): -- --dw-demo=<dir> --dw-phase21
+func _run_phase21() -> void:
+	WorldStorage.delete_world("P21_World")
+	var folder := WorldStorage.create_world("P21 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 21)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	g.mobs.enabled = false
+	await _wait(3.0)
+	var bp := p.body.position
+	var x0 := floori(bp.x)
+	var z0 := floori(bp.z)
+	var gy := floori(bp.y) - 1
+	var stone := BlockRegistry.id_of("stone")
+	for z in range(z0 - 16, z0 + 6):
+		for x in range(x0 - 10, x0 + 11):
+			w.set_block(x, gy, z, stone)
+			for yy in range(gy + 1, gy + 10):
+				w.set_block(x, yy, z, 0)
+	await _wait(2.0)
+	var y := gy + 1
+	# --- Place a Relay with the real Use key, looking east.
+	var rp := Vector3i(x0 + 2, y, z0 - 4)
+	p.spawn_at(Vector3(x0 - 1.5, y + 0.01, rp.z + 0.5))
+	p.inventory.set_slot(0, ItemStack.new("glowdust_relay", 2))
+	p.inventory.set_slot(1, ItemStack.new("glowdust_inverter", 2))
+	p.inventory.selected = 0
+	await _wait(0.3)
+	_look_at_cell(p, Vector3i(rp.x, y - 1, rp.z), 0.99)
+	await _wait(0.3)
+	await _tap("use")
+	await _wait(0.4)
+	var rraw := w.get_raw(rp.x, rp.y, rp.z)
+	_check((rraw & 0xFFFF) == Circuits.RELAY and ((rraw >> 16) & 3) == 1, "Use places a Glowdust Relay facing where you look (east)")
+	# Right-click it twice: delay 0.3 s.
+	p.inventory.selected = 4
+	_look_at_cell(p, rp, 0.1)
+	await _wait(0.2)
+	await _tap("use")
+	await _wait(0.3)
+	await _tap("use")
+	await _wait(0.3)
+	_check(((w.get_raw(rp.x, rp.y, rp.z) >> 18) & 3) == 2, "right-clicking the Relay adds delay (now 0.3 s)")
+	# Lever - trail - relay - trail - lamp.
+	var lever := Vector3i(rp.x - 4, y, rp.z)
+	w.set_raw(lever.x, lever.y, lever.z, Circuits.LEVER | ((4 << 1) << 16))
+	for x in range(lever.x + 1, rp.x):
+		w.set_block(x, y, rp.z, Circuits.TRAIL)
+	for x in range(rp.x + 1, rp.x + 4):
+		w.set_block(x, y, rp.z, Circuits.TRAIL)
+	var lamp := Vector3i(rp.x + 4, y, rp.z)
+	w.set_block(lamp.x, lamp.y, lamp.z, Circuits.LAMP)
+	# Power through a block: stone with a lamp on its far side, fed by the relay line.
+	await _wait(0.5)
+	p.spawn_at(Vector3(lever.x + 0.5, y + 0.01, lever.z + 2.5))
+	await _wait(0.3)
+	_look_at_cell(p, lever, 0.15)
+	await _wait(0.2)
+	await _tap("use")
+	var t := 0.0
+	while t < 3.0 and w.get_block(lamp.x, lamp.y, lamp.z) != Circuits.LAMP_ON:
+		await _wait(0.05)
+		t += 0.05
+	_check(w.get_block(rp.x, rp.y, rp.z) == Circuits.RELAY_ON and w.get_block(lamp.x, lamp.y, lamp.z) == Circuits.LAMP_ON, "lever on: the Relay switches on after its delay and lights the lamp")
+	p.spawn_at(Vector3(rp.x + 0.5, y + 0.01, rp.z + 3.5))
+	p.yaw = 0.0
+	p.pitch = -0.5
+	await _wait(0.8)
+	await _shot("p21_relay_line")
+	# --- An Inverter clock: blinks a lamp on its own.
+	var ip := Vector3i(x0 - 4, y, z0 - 10)
+	p.inventory.selected = 1
+	p.spawn_at(Vector3(ip.x + 0.5, y + 0.01, ip.z + 3.5))
+	await _wait(0.3)
+	p.yaw = -PI / 2.0
+	_look_at_cell(p, Vector3i(ip.x, y - 1, ip.z), 0.99)
+	var look_before := p.look_direction()
+	await _wait(0.2)
+	await _tap("use")
+	await _wait(0.4)
+	_check(Circuits.is_diode(w.get_block(ip.x, ip.y, ip.z)), "Use places a Glowdust Inverter (looking %s)" % str(look_before.snapped(Vector3(0.1, 0.1, 0.1))))
+	var f := (w.get_raw(ip.x, ip.y, ip.z) >> 16) & 3
+	var d: Vector3i = BlockShapes.DIRS[f]
+	var side := Vector3i(-d.z, 0, d.x)
+	# Loop: front -> side -> back round to the inverter's back.
+	var loop := [ip + d, ip + d + side, ip + side, ip - d + side, ip - d]
+	for q in loop:
+		w.set_block(q.x, q.y, q.z, Circuits.TRAIL)
+	var lamp2 := ip + d * 2
+	w.set_block(lamp2.x, lamp2.y, lamp2.z, Circuits.LAMP)
+	var changes := 0
+	var last := w.get_block(lamp2.x, lamp2.y, lamp2.z)
+	t = 0.0
+	while t < 3.0:
+		await _wait(0.05)
+		t += 0.05
+		var now := w.get_block(lamp2.x, lamp2.y, lamp2.z)
+		if now != last:
+			changes += 1
+			last = now
+	_check(changes >= 4, "an Inverter wired back into itself blinks a lamp (%d changes in 3 s)" % changes)
+	await _shot("p21_inverter_clock")
+	# --- Clinging Pusher: pushes a block out and pulls it back.
+	var cp := Vector3i(x0 + 4, y, z0 - 12)
+	w.set_raw(cp.x, cp.y, cp.z, Circuits.CLING | (1 << 16))
+	var planks := BlockRegistry.id_of("oak_planks")
+	w.set_block(cp.x + 1, y, cp.z, planks)
+	var lv2 := Vector3i(cp.x - 1, y, cp.z)
+	w.set_raw(lv2.x, lv2.y, lv2.z, Circuits.LEVER | ((4 << 1) << 16))
+	await _wait(0.5)
+	p.spawn_at(Vector3(lv2.x + 0.5, y + 0.01, lv2.z + 2.5))
+	await _wait(0.3)
+	_look_at_cell(p, lv2, 0.15)
+	await _wait(0.2)
+	await _tap("use")
+	await _wait(0.8)
+	_check(w.get_block(cp.x + 2, y, cp.z) == planks and w.get_block(cp.x + 1, y, cp.z) == Circuits.HEAD, "the Clinging Pusher pushes the planks out")
+	await _shot("p21_clinging_out")
+	_look_at_cell(p, lv2, 0.15)
+	await _wait(0.2)
+	await _tap("use")
+	await _wait(0.8)
+	_check(w.get_block(cp.x + 1, y, cp.z) == planks and w.get_block(cp.x + 2, y, cp.z) == 0, "and pulls them back when the lever goes off")
+	g.save_game()
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 ## Phase 20 (the sea): -- --dw-demo=<dir> --dw-phase20
 func _run_phase20() -> void:
 	WorldStorage.delete_world("P20_World")
@@ -2056,6 +2189,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase21" in OS.get_cmdline_user_args():
+		await _run_phase21()
 		return
 	if "--dw-phase20" in OS.get_cmdline_user_args():
 		await _run_phase20()

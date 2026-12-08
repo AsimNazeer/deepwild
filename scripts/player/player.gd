@@ -537,7 +537,7 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 			use_bed(target.block)
 			_update_selection_box()
 			return
-		if tkey == "lever" or tkey == "stone_button":
+		if tkey in ["lever", "stone_button", "glowdust_relay", "glowdust_relay_on"]:
 			use_switch(target.block)
 			_update_selection_box()
 			return
@@ -991,10 +991,10 @@ func _place_shape(id: int, sdef: BlockDef) -> bool:
 	if sdef.solid and body.intersects_block(p) and sdef.shape != BlockShapes.Shape.DOOR:
 		return false
 	# Circuit parts sit on a solid block (levers and buttons on walls too).
-	if sdef.shape in [BlockShapes.Shape.PLATE, BlockShapes.Shape.LEVER, BlockShapes.Shape.BUTTON]:
+	if sdef.shape in [BlockShapes.Shape.PLATE, BlockShapes.Shape.LEVER, BlockShapes.Shape.BUTTON, BlockShapes.Shape.RELAY, BlockShapes.Shape.INVERTER]:
 		if target.normal.y < 0 or not world.is_solid(target.block.x, target.block.y, target.block.z):
 			return false
-		if sdef.shape == BlockShapes.Shape.PLATE and target.normal != Vector3i.UP:
+		if sdef.shape in [BlockShapes.Shape.PLATE, BlockShapes.Shape.RELAY, BlockShapes.Shape.INVERTER] and target.normal != Vector3i.UP:
 			return false
 	var state := BlockShapes.place_state(sdef.shape, look_direction(), target.normal, frac)
 	if sdef.shape == BlockShapes.Shape.DOOR:
@@ -1029,6 +1029,13 @@ func use_switch(p: Vector3i) -> bool:
 	if key == "lever":
 		world.set_raw(p.x, p.y, p.z, id | ((st ^ 1) << 16))
 		Sfx.play("click", Vector3(p) + Vector3(0.5, 0.5, 0.5), -2.0, 1.2 if (st & 1) == 0 else 0.9)
+		return true
+	if key == "glowdust_relay" or key == "glowdust_relay_on":
+		# Phase 21: each right-click adds a step of delay (0.1 to 0.4 s).
+		var dl := ((st >> 2) + 1) & 3
+		world.set_raw(p.x, p.y, p.z, id | (((st & 3) | (dl << 2)) << 16))
+		Sfx.play("click", Vector3(p) + Vector3(0.5, 0.2, 0.5), -4.0, 1.0 + dl * 0.1)
+		notice.emit(Lang.f("Relay delay: %s s", ["%.1f" % ((dl + 1) * Circuits.STEP)]))
 		return true
 	if key == "stone_button":
 		if st & 1:

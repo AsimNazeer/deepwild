@@ -242,7 +242,7 @@ How to play together: one player opens a world and presses **Open to others** in
 | Powered doors | Done | Any door next to power opens, and closes when the power goes. You can still open it by hand |
 | Pusher | Done | Planks, Cobblestone, an Iron Ingot and Glowdust. Faces where you look when placed (also up or down). When powered it pushes up to 12 blocks one step (and players or creatures standing in the way); when the power goes the head pulls back. Chests, furnaces, beds, doors, rifts and unbreakable blocks can't be pushed |
 | Multiplayer | Done | The host runs the circuits; joiners' levers, buttons and plates work through it, and everyone sees the changes |
-| Power through blocks, delays, inverters, sticky pushers | Not done | Power only passes through trails and to blocks right next to a source |
+| Power through blocks, delays, inverters, sticky pushers | Done (Phase 21) | See the Phase 21 table |
 
 ## Phase 19: multiplayer catch-up (done 2026-12-08, version 1.7.0)
 | Feature | Status | Notes |
@@ -264,6 +264,16 @@ How to play together: one player opens a world and presses **Open to others** in
 | Sea creatures spawning | Done | Their own limit of 10 around the players, apart from land animals; they despawn when far away like monsters |
 | Multiplayer | Done | The host runs the sea creatures; joiners see them swim and tilt. Sea plant edits work both ways (breaking one leaves water for everyone); tested with two game copies |
 | Shipwrecks, sunken treasure | Not done | Planned for Phase 22 (ruins and treasure hunts) |
+
+## Phase 21: more Glowdust circuit parts (done 2026-12-09, version 1.9.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Glowdust Relay | Done | Glowdust, Stick, Glowdust over 3 Stone. Sits on a block, facing where you look. Takes power from behind only and sends full power (15) out of its front after a delay: 0.1 s, right-click for 0.2, 0.3, 0.4 s (the pin on top moves back). Works one way, so it also stops power running backwards, and it renews a weak signal for another 15 blocks |
+| Glowdust Inverter | Done | Stick, Glowdust, Stick over 3 Stone. On (sending full power forward) while nothing powers it from behind, off while something does; switches in 0.1 s. Wired back into itself it makes a blinking clock |
+| Power through blocks | Done | Solid full blocks (stone, planks, bricks...) carry power to the lamps, doors, Pushers and Relays touching them: a Lever, Button or Plate on the block, a Relay or Inverter pointing into it, a live trail lying on it, or a trail that ends against it. Blocks powered by a source or a Relay also power trails beside them at full strength. Glass, leaves and circuit parts do not carry power |
+| Clinging Pusher | Done | A Pusher and a Drift Gel (shapeless). Pushes like a Pusher and pulls the block in front back when the power goes (not chests, furnaces and other unmovable blocks) |
+| Multiplayer | Done | The host runs the new parts too; joiners see the results and can change a Relay's delay |
+| Saving | Partly | Parts keep their state in the world; a Relay or Inverter that was about to switch when you saved switches when something near it next changes |
 
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).

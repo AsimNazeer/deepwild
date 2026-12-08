@@ -1034,6 +1034,41 @@
    "base": "#b8a8f0",
    "second": "#f4eeff",
    "var": 0.06
+  },
+  "relay": {
+   "pattern": "speckle",
+   "base": "#8e8e92",
+   "second": "#8a2a22",
+   "var": 0.06,
+   "density": 0.12
+  },
+  "relay_on": {
+   "pattern": "speckle",
+   "base": "#9a8a8a",
+   "second": "#ff4a30",
+   "var": 0.06,
+   "density": 0.2
+  },
+  "inverter": {
+   "pattern": "speckle",
+   "base": "#6e6e74",
+   "second": "#5a2a5a",
+   "var": 0.06,
+   "density": 0.15
+  },
+  "inverter_on": {
+   "pattern": "speckle",
+   "base": "#7e6e7e",
+   "second": "#ff5ad8",
+   "var": 0.06,
+   "density": 0.22
+  },
+  "clinging_face": {
+   "pattern": "speckle",
+   "base": "#9ab08a",
+   "second": "#c8b8f8",
+   "var": 0.08,
+   "density": 0.3
   }
  },
  "blocks": [
@@ -2827,6 +2862,64 @@
    "hardness": 0.3,
    "light": 15,
    "sound": "glass"
+  },
+  {
+   "key": "glowdust_relay",
+   "name": "Glowdust Relay",
+   "tex": "relay",
+   "render": "shape",
+   "shape": "relay",
+   "solid": false,
+   "hardness": 0.0,
+   "sound": "stone"
+  },
+  {
+   "key": "glowdust_relay_on",
+   "name": "Glowdust Relay (on)",
+   "tex": "relay_on",
+   "render": "shape",
+   "shape": "relay",
+   "solid": false,
+   "hardness": 0.0,
+   "sound": "stone",
+   "drop": "glowdust_relay",
+   "item": false,
+   "light": 4
+  },
+  {
+   "key": "glowdust_inverter",
+   "name": "Glowdust Inverter",
+   "tex": "inverter",
+   "render": "shape",
+   "shape": "inverter",
+   "solid": false,
+   "hardness": 0.0,
+   "sound": "stone"
+  },
+  {
+   "key": "glowdust_inverter_on",
+   "name": "Glowdust Inverter (on)",
+   "tex": "inverter_on",
+   "render": "shape",
+   "shape": "inverter",
+   "solid": false,
+   "hardness": 0.0,
+   "sound": "stone",
+   "drop": "glowdust_inverter",
+   "item": false,
+   "light": 4
+  },
+  {
+   "key": "clinging_pusher",
+   "name": "Clinging Pusher",
+   "tex_side": "pusher_side",
+   "tex_top": "clinging_face",
+   "tex_bottom": "pusher_side",
+   "render": "shape",
+   "shape": "pusher",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "sound": "stone"
   }
  ]
 }

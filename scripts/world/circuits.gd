@@ -30,6 +30,14 @@ static var LAMP := -1
 static var LAMP_ON := -1
 static var PUSHER := -1
 static var HEAD := -1
+## Phase 21 parts.
+static var RELAY := -1
+static var RELAY_ON := -1
+static var INVERTER := -1
+static var INVERTER_ON := -1
+static var CLING := -1
+## One delay step of a Relay or Inverter (s).
+const STEP := 0.1
 ## 1 = the block matters to circuits (changes near it are looked at).
 static var relevant := PackedByteArray()
 ## Blocks a Pusher will not move (block entities, rifts, bedrock...).
@@ -42,8 +50,11 @@ var _buttons: Dictionary = {}   # Vector3i -> seconds left
 var _plates: Dictionary = {}    # Vector3i -> true while pressed
 var _plate_t := 0.0
 var _applying := false
+## Relays / Inverters waiting to switch: Vector3i -> [seconds left, on?].
+var _timers: Dictionary = {}
 ## Counters for tests.
 var pushes := 0
+var pulls := 0
 
 
 func _init(p_world) -> void:
@@ -64,6 +75,11 @@ static func init_ids() -> void:
 	LAMP_ON = BlockRegistry.id_of("signal_lamp_on")
 	PUSHER = BlockRegistry.id_of("pusher")
 	HEAD = BlockRegistry.id_of("pusher_head")
+	RELAY = BlockRegistry.id_of("glowdust_relay")
+	RELAY_ON = BlockRegistry.id_of("glowdust_relay_on")
+	INVERTER = BlockRegistry.id_of("glowdust_inverter")
+	INVERTER_ON = BlockRegistry.id_of("glowdust_inverter_on")
+	CLING = BlockRegistry.id_of("clinging_pusher")
 	var n := BlockRegistry.count()
 	relevant.resize(n)
 	relevant.fill(0)
@@ -71,10 +87,10 @@ static func init_ids() -> void:
 	unmovable.fill(0)
 	BlockShapes.link_tbl.resize(n)
 	BlockShapes.link_tbl.fill(0)
-	for id in [TRAIL, TRAIL_ON, LEVER, BUTTON, PLATE, GLOW_BLOCK, LAMP, LAMP_ON, PUSHER, HEAD]:
+	for id in [TRAIL, TRAIL_ON, LEVER, BUTTON, PLATE, GLOW_BLOCK, LAMP, LAMP_ON, PUSHER, HEAD, RELAY, RELAY_ON, INVERTER, INVERTER_ON, CLING]:
 		if id > 0:
 			relevant[id] = 1
-	for id in [TRAIL, TRAIL_ON, LEVER, BUTTON, PLATE, GLOW_BLOCK, LAMP, LAMP_ON, PUSHER]:
+	for id in [TRAIL, TRAIL_ON, LEVER, BUTTON, PLATE, GLOW_BLOCK, LAMP, LAMP_ON, PUSHER, RELAY, RELAY_ON, INVERTER, INVERTER_ON, CLING]:
 		if id > 0:
 			BlockShapes.link_tbl[id] = 1
 	for d in BlockRegistry.defs:
@@ -92,6 +108,26 @@ static func is_trail(id: int) -> bool:
 	return id >= 0 and (id == TRAIL or id == TRAIL_ON)
 
 
+static func is_pusher(id: int) -> bool:
+	return id > 0 and (id == PUSHER or id == CLING)
+
+
+## Relays and Inverters: one-way parts with a facing (state bits 0-1).
+static func is_diode(id: int) -> bool:
+	return id > 0 and (id == RELAY or id == RELAY_ON or id == INVERTER or id == INVERTER_ON)
+
+
+static func diode_on(id: int) -> bool:
+	return id > 0 and (id == RELAY_ON or id == INVERTER_ON)
+
+
+## Solid full blocks carry power to what touches them (Phase 21): stone,
+## planks and the like, but not circuit parts or see-through blocks.
+static func is_conductor(id: int) -> bool:
+	if id <= 0 or id >= relevant.size() or relevant[id] == 1:
+		return false
+	return BlockRegistry.render_tbl[id] == BlockDef.Render.CUBE and BlockRegistry.opaque_tbl[id] == 1 and BlockRegistry.solid_tbl[id] == 1
+
 ## Called by VoxelWorld.set_raw for every change.
 func notify(p: Vector3i, old_raw: int, new_raw: int) -> void:
 	if _applying:
@@ -106,7 +142,7 @@ func notify(p: Vector3i, old_raw: int, new_raw: int) -> void:
 	if id == BUTTON and ((new_raw >> 16) & 1) != 0:
 		_buttons[p] = BUTTON_TIME
 	# A Pusher taken away takes its head with it.
-	if old == PUSHER and id != PUSHER and ((old_raw >> 16) & 8) != 0:
+	if is_pusher(old) and id != old and ((old_raw >> 16) & 8) != 0:
 		var f := (old_raw >> 16) & 7
 		var hp: Vector3i = p + BlockShapes.DIRS6[f]
 		if world.get_block(hp.x, hp.y, hp.z) == HEAD:
@@ -116,8 +152,8 @@ func notify(p: Vector3i, old_raw: int, new_raw: int) -> void:
 		var f2 := (old_raw >> 16) & 7
 		var bp: Vector3i = p - BlockShapes.DIRS6[f2]
 		var braw: int = world.get_raw(bp.x, bp.y, bp.z)
-		if braw > 0 and (braw & 0xFFFF) == PUSHER and ((braw >> 16) & 8) != 0:
-			_put_raw(bp, PUSHER | ((((braw >> 16) & 0xFF) & ~8) << 16))
+		if braw > 0 and is_pusher(braw & 0xFFFF) and ((braw >> 16) & 8) != 0:
+			_put_raw(bp, (braw & 0xFFFF) | ((((braw >> 16) & 0xFF) & ~8) << 16))
 			_queue[bp] = true
 
 
@@ -127,6 +163,7 @@ func update(dt: float) -> void:
 		if not _ids_ready:
 			return
 	_tick_buttons(dt)
+	_tick_timers(dt)
 	_plate_t -= dt
 	if _plate_t <= 0.0:
 		_plate_t = PLATE_INTERVAL
@@ -164,6 +201,27 @@ func _tick_buttons(dt: float) -> void:
 		if raw > 0 and (raw & 0xFFFF) == BUTTON and ((raw >> 16) & 1) != 0:
 			world.set_raw(p.x, p.y, p.z, BUTTON | ((((raw >> 16) & 0xFF) & ~1) << 16))
 			Sfx.play("click", Vector3(p) + Vector3(0.5, 0.5, 0.5), -6.0, 0.8)
+
+
+## Relays and Inverters switch once their delay has run out.
+func _tick_timers(dt: float) -> void:
+	if _timers.is_empty():
+		return
+	for p in _timers.keys():
+		var e: Array = _timers[p]
+		e[0] -= dt
+		if e[0] > 0.0:
+			continue
+		_timers.erase(p)
+		var raw: int = world.get_raw(p.x, p.y, p.z)
+		if raw <= 0 or not is_diode(raw & 0xFFFF):
+			continue
+		var id := raw & 0xFFFF
+		var relay := id == RELAY or id == RELAY_ON
+		var want_id := (RELAY_ON if e[1] else RELAY) if relay else (INVERTER_ON if e[1] else INVERTER)
+		if want_id != id:
+			_put_raw(p, want_id | (raw & ~0xFFFF))
+			_queue[p] = true
 
 
 ## Pressure plates: pressed while a player or creature stands on one.
@@ -233,6 +291,12 @@ func update_from(p: Vector3i) -> void:
 		var d2: Vector3i = BlockShapes.DIRS[f]
 		seeds.append(p + d2 + Vector3i(0, 1, 0))
 		seeds.append(p + d2 + Vector3i(0, -1, 0))
+	# Power can pass through a solid block next to p: its trails count too.
+	for i in range(1, 7):
+		var sb: Vector3i = seeds[i]
+		if is_conductor(world.get_block(sb.x, sb.y, sb.z)):
+			for d3 in BlockShapes.DIRS6:
+				seeds.append(sb + d3)
 	# 1. The connected trail cells.
 	var comp := {}
 	var stack: Array = []
@@ -256,7 +320,14 @@ func update_from(p: Vector3i) -> void:
 		var best := 0
 		for d in BlockShapes.DIRS6:
 			var n: Vector3i = c + d
-			best = maxi(best, source_power(world.get_raw(n.x, n.y, n.z)))
+			var nraw: int = world.get_raw(n.x, n.y, n.z)
+			best = maxi(best, source_power(nraw))
+			if best < MAX_POWER and nraw > 0:
+				var nid := nraw & 0xFFFF
+				if diode_on(nid) and feeds(n, c):
+					best = MAX_POWER
+				elif d.y >= 0 and is_conductor(nid) and strongly_powered(n):
+					best = MAX_POWER
 		power[c] = best
 		if best > 0:
 			buckets[best].append(c)
@@ -281,8 +352,88 @@ func update_from(p: Vector3i) -> void:
 	for c in comp:
 		for d in BlockShapes.DIRS6:
 			touched[c + d] = true
+	# Solid blocks pass power on: look at what touches them too.
+	for c in touched.keys():
+		if is_conductor(world.get_block(c.x, c.y, c.z)):
+			for d in BlockShapes.DIRS6:
+				touched[c + d] = true
 	for c in touched:
 		_refresh(c)
+
+
+## Does the Relay or Inverter at `n` send its output into `c`?
+func feeds(n: Vector3i, c: Vector3i) -> bool:
+	var raw: int = world.get_raw(n.x, n.y, n.z)
+	if raw <= 0 or not diode_on(raw & 0xFFFF):
+		return false
+	return n + BlockShapes.DIRS[(raw >> 16) & 3] == c
+
+
+## A solid block with a lit Lever, Button, Plate or Glowdust Block on it, or
+## a Relay / Inverter pointing into it. It powers trails beside it too.
+func strongly_powered(b: Vector3i) -> bool:
+	for d in BlockShapes.DIRS6:
+		var n: Vector3i = b + d
+		var raw: int = world.get_raw(n.x, n.y, n.z)
+		if raw <= 0:
+			continue
+		if source_power(raw) > 0 or feeds(n, b):
+			return true
+	return false
+
+
+## A solid block that a live trail lies on, or that a trail runs into.
+func weakly_powered(b: Vector3i) -> bool:
+	var up: Vector3i = b + Vector3i(0, 1, 0)
+	if trail_power(world.get_raw(up.x, up.y, up.z)) > 0:
+		return true
+	for f in 4:
+		var t: Vector3i = b + BlockShapes.DIRS[f]
+		if trail_power(world.get_raw(t.x, t.y, t.z)) > 0 and _trail_points_into(t, b):
+			return true
+	return false
+
+
+## A trail end (or a lone dot) aims at the block in front of it.
+func _trail_points_into(t: Vector3i, b: Vector3i) -> bool:
+	var ns := _trail_neighbours(t)
+	if ns.is_empty():
+		return true
+	if ns.size() != 1:
+		return false
+	var other: Vector3i = ns[0]
+	var away := Vector2i(t.x - other.x, t.z - other.z)
+	return away == Vector2i(b.x - t.x, b.z - t.z)
+
+
+func conductor_powered(b: Vector3i) -> bool:
+	return strongly_powered(b) or weakly_powered(b)
+
+
+## A Relay or Inverter's input: power right behind it (a trail, a source, a
+## powered block, or another Relay pointing at it).
+func diode_input(c: Vector3i, raw: int) -> bool:
+	var back: Vector3i = c - BlockShapes.DIRS[(raw >> 16) & 3]
+	var braw: int = world.get_raw(back.x, back.y, back.z)
+	if braw <= 0:
+		return false
+	if source_power(braw) > 0 or trail_power(braw) > 0 or feeds(back, c):
+		return true
+	return is_conductor(braw & 0xFFFF) and conductor_powered(back)
+
+
+func _refresh_diode(c: Vector3i, raw: int) -> void:
+	var id := raw & 0xFFFF
+	var relay := id == RELAY or id == RELAY_ON
+	var inp := diode_input(c, raw)
+	var want := inp if relay else not inp
+	if want == diode_on(id):
+		_timers.erase(c)
+		return
+	if _timers.has(c) and _timers[c][1] == want:
+		return
+	var delay := (((raw >> 16) >> 2) & 3) + 1 if relay else 1
+	_timers[c] = [delay * STEP - 0.0001, want]
 
 
 ## Is this cell fed power by a neighbour (a source, or a live trail)?
@@ -298,6 +449,11 @@ func is_powered(c: Vector3i) -> bool:
 			# A trail powers the block under it and the blocks beside it.
 			if d.y >= 0:
 				return true
+		var nid := raw & 0xFFFF
+		if diode_on(nid) and feeds(n, c):
+			return true
+		if is_conductor(nid) and conductor_powered(n):
+			return true
 	return false
 
 
@@ -310,8 +466,10 @@ func _refresh(c: Vector3i) -> void:
 		var want := LAMP_ON if is_powered(c) else LAMP
 		if id != want:
 			_put_raw(c, want)
-	elif id == PUSHER:
+	elif is_pusher(id):
 		_refresh_pusher(c, raw)
+	elif is_diode(id):
+		_refresh_diode(c, raw)
 	elif id < BlockShapes.shape_tbl.size() and BlockShapes.shape_tbl[id] == BlockShapes.Shape.DOOR:
 		_refresh_door(c, raw)
 
@@ -346,14 +504,27 @@ func _refresh_pusher(c: Vector3i, raw: int) -> void:
 	var f := st & 7
 	var out := (st & 8) != 0
 	var powered := is_powered(c)
+	var id := raw & 0xFFFF
 	if powered and not out:
 		if push(c, f):
-			_put_raw(c, PUSHER | ((st | 8) << 16))
+			_put_raw(c, id | ((st | 8) << 16))
 	elif not powered and out:
-		var hp: Vector3i = c + BlockShapes.DIRS6[f]
+		var d: Vector3i = BlockShapes.DIRS6[f]
+		var hp: Vector3i = c + d
 		if world.get_block(hp.x, hp.y, hp.z) == HEAD:
 			_put_raw(hp, BlockRegistry.AIR)
-		_put_raw(c, PUSHER | ((st & ~8) << 16))
+			# A Clinging Pusher pulls the block in front back with it.
+			if id == CLING:
+				var fp: Vector3i = hp + d
+				var fraw: int = world.get_raw(fp.x, fp.y, fp.z)
+				var fid := fraw & 0xFFFF if fraw > 0 else 0
+				if fid > 0 and BlockRegistry.replace_tbl[fid] == 0 and unmovable[fid] == 0 and not (is_pusher(fid) and ((fraw >> 16) & 8) != 0):
+					_put_raw(hp, fraw)
+					_put_raw(fp, BlockRegistry.AIR)
+					_queue_around(hp)
+					_queue_around(fp)
+					pulls += 1
+		_put_raw(c, id | ((st & ~8) << 16))
 		Sfx.play("place_wood", Vector3(c) + Vector3(0.5, 0.5, 0.5), -4.0, 0.7)
 
 
@@ -373,7 +544,7 @@ func push(c: Vector3i, f: int) -> bool:
 		var id := raw & 0xFFFF
 		if id == 0 or BlockRegistry.replace_tbl[id] == 1:
 			break
-		if unmovable[id] == 1 or (id == PUSHER and ((raw >> 16) & 8) != 0):
+		if unmovable[id] == 1 or (is_pusher(id) and ((raw >> 16) & 8) != 0):
 			return false
 		row.append([cell, raw])
 		if row.size() > PUSH_LIMIT:

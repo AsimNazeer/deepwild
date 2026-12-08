@@ -12,7 +12,7 @@ extends RefCounted
 ## The mesher, collision and block targeting all use these boxes, so what
 ## you see is what you bump into and what you can click.
 
-enum Shape { NONE, SLAB, STAIRS, FENCE, DOOR, ANVIL, TABLE, STAND, LAYER, TRAIL, LEVER, BUTTON, PLATE, PUSHER, PUSHER_HEAD }
+enum Shape { NONE, SLAB, STAIRS, FENCE, DOOR, ANVIL, TABLE, STAND, LAYER, TRAIL, LEVER, BUTTON, PLATE, PUSHER, PUSHER_HEAD, RELAY, INVERTER }
 
 ## Glowdust circuits (Phase 18), state bits:
 ##   trail:   bits 0-3 = power 0-15; arms reach to circuit blocks beside it
@@ -56,6 +56,8 @@ static func parse(name: String) -> int:
 		"plate": return Shape.PLATE
 		"pusher": return Shape.PUSHER
 		"pusher_head": return Shape.PUSHER_HEAD
+		"relay": return Shape.RELAY
+		"inverter": return Shape.INVERTER
 	return Shape.NONE
 
 
@@ -148,8 +150,38 @@ static func boxes(shape: int, state: int, conn: int = 0) -> Array:
 			var f := state & 7
 			out.append(orient(AABB(Vector3(0, 0.75, 0), Vector3(1, 0.25, 1)), f))
 			out.append(orient(AABB(Vector3(0.375, 0, 0.375), Vector3(0.25, 0.75, 0.25)), f))
+		Shape.RELAY:
+			# Phase 21: a flat slab; the nub shows where power goes out, the
+			# pin moves back with each step of delay (state: facing | delay << 2).
+			var f := state & 3
+			var dl := (state >> 2) & 3
+			out.append(AABB(Vector3(0, 0, 0), Vector3(1, 0.125, 1)))
+			out.append(rot_h(AABB(Vector3(0.4375, 0.125, 0.0625), Vector3(0.125, 0.125, 0.1875)), f))
+			out.append(rot_h(AABB(Vector3(0.4375, 0.125, 0.375 + dl * 0.125), Vector3(0.125, 0.25, 0.125)), f))
+		Shape.INVERTER:
+			var f := state & 3
+			out.append(AABB(Vector3(0, 0, 0), Vector3(1, 0.125, 1)))
+			out.append(rot_h(AABB(Vector3(0.4375, 0.125, 0.125), Vector3(0.125, 0.375, 0.125)), f))
+			out.append(rot_h(AABB(Vector3(0.375, 0.125, 0.75), Vector3(0.25, 0.0625, 0.125)), f))
 	_cache[key] = out
 	return out
+
+
+## Turns a box drawn facing north (-Z) to face DIRS[f] (horizontal only).
+static func rot_h(b: AABB, f: int) -> AABB:
+	var a := _rot_pt(b.position, f)
+	var c := _rot_pt(b.position + b.size, f)
+	var mn := Vector3(minf(a.x, c.x), minf(a.y, c.y), minf(a.z, c.z))
+	var mx := Vector3(maxf(a.x, c.x), maxf(a.y, c.y), maxf(a.z, c.z))
+	return AABB(mn, mx - mn)
+
+
+static func _rot_pt(p: Vector3, f: int) -> Vector3:
+	match f & 3:
+		1: return Vector3(1.0 - p.z, p.y, p.x)
+		2: return Vector3(1.0 - p.x, p.y, 1.0 - p.z)
+		3: return Vector3(p.z, p.y, 1.0 - p.x)
+	return p
 
 
 ## Turns a box made "pointing up" (+Y) to point along DIRS6[f].
@@ -270,6 +302,8 @@ static func place_state(shape: int, look: Vector3, normal: Vector3i, hit_y_frac:
 			return DIRS.find(normal) << 1
 		Shape.PUSHER:
 			return facing6_of(look)
+		Shape.RELAY, Shape.INVERTER:
+			return facing_of(look)
 	return 0
 
 
