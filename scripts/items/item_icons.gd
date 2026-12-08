@@ -223,6 +223,42 @@ static func draw(img: Image, shape: String, c: Color, c2: Color) -> bool:
 			_line(img, Vector2(6, 27), Vector2(21, 12), 2, Color("8a6a44"), Color("4a3a24"))
 			_disc(img, Vector2(23, 9), 5.0, c, dark)
 			_disc(img, Vector2(21.5, 7.5), 1.5, hi, hi)
+		"paper":
+			for y in range(6, 27):
+				for x in range(8, 25):
+					img.set_pixel(x, y, c if (y - 6) % 4 != 3 or x < 11 or x > 21 else c.darkened(0.25))
+			_rect_outline(img, Rect2i(8, 6, 17, 21), dark)
+		"compass":
+			_disc(img, Vector2(16, 16), 11.0, c, dark)
+			_disc(img, Vector2(16, 16), 8.0, Color("f4f0e4"), Color("8a8a90"))
+			_line(img, Vector2(16, 16), Vector2(16, 9), 0, Color("d83030"), Color("d83030"))
+			_line(img, Vector2(15, 16), Vector2(15, 10), 0, Color("d83030"), Color("d83030"))
+			_line(img, Vector2(16, 17), Vector2(16, 23), 0, Color("40404a"), Color("40404a"))
+			_put(img, 16, 16, Color("202020"))
+		"map":
+			for y in range(5, 28):
+				for x in range(5, 28):
+					var land := sin(x * 0.45) + cos(y * 0.38) > 0.2
+					img.set_pixel(x, y, Color("7cb860") if land else Color("6a9ad8"))
+			for y in range(5, 28):
+				for x in [5, 6, 26, 27]:
+					img.set_pixel(x, y, c)
+			for x in range(5, 28):
+				for y in [5, 6, 26, 27]:
+					img.set_pixel(x, y, c)
+			_put(img, 18, 14, Color("d83030"))
+			_put(img, 17, 13, Color("d83030"))
+			_put(img, 19, 15, Color("d83030"))
+			_rect_outline(img, Rect2i(4, 4, 25, 25), dark)
+		"boat":
+			for y in range(14, 23):
+				var inset := maxi(0, y - 18)
+				for x in range(3 + inset * 2, 29 - inset * 2):
+					img.set_pixel(x, y, hi if y < 16 else c)
+			for y in range(10, 15):
+				img.set_pixel(4, y, c)
+				img.set_pixel(27, y, c)
+			_outline_pass(img, dark)
 		"scrap":
 			_blob(img, Vector2(16, 17), 9.0, c, c.lightened(0.25), 5)
 			for i in 6:

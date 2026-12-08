@@ -403,6 +403,159 @@ func _run_phase14() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 15 (exploration): -- --dw-demo=<dir> --dw-phase15
+func _run_phase15() -> void:
+	WorldStorage.delete_world("P15_World")
+	var folder := WorldStorage.create_world("P15 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 15)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	var hud = g.hud
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	await _wait(4.0)
+	# --- Map and compass.
+	_check(not hud.minimap.visible, "no minimap without a Map")
+	p.inventory.set_slot(0, ItemStack.new("map", 1))
+	p.inventory.set_slot(1, ItemStack.new("compass", 1))
+	p.inventory.set_slot(2, ItemStack.new("boat", 1))
+	p.inventory.selected = 1
+	p.pitch = -0.25
+	await _wait(3.0)
+	_check(hud.minimap.visible and hud.minimap.tex != null, "carrying a Map shows the minimap")
+	var mimg: Image = hud.minimap.tex.get_image()
+	var known := 0
+	for i in 64:
+		var px: Color = mimg.get_pixel(20 + (i % 8) * 7, 20 + (i / 8) * 7)
+		if absf(px.r - MapRender.UNKNOWN.r) + absf(px.g - MapRender.UNKNOWN.g) > 0.03:
+			known += 1
+	_check(known > 50, "the minimap shows the land around (%d of 64)" % known)
+	_check(hud.compass.visible and hud.compass.distance >= 0.0, "holding a Compass shows the way home (%.0f m)" % hud.compass.distance)
+	await _shot("p15_minimap_compass")
+	# --- Waypoint ahead.
+	var ahead := p.body.position + Vector3(-sin(p.yaw), 0, -cos(p.yaw)) * 25.0
+	var ay := w.surface_y(floori(ahead.x), floori(ahead.z))
+	p.add_waypoint("Lookout", Vector3(ahead.x, ay + 1, ahead.z))
+	p.pitch = -0.1
+	await _wait(1.0)
+	_check("Lookout" in hud.markers.shown, "a waypoint sign floats in view")
+	await _shot("p15_waypoint")
+	# --- Big map.
+	_check(hud.open_map(), "M opens the map")
+	await _wait(2.0)
+	hud.map_screen._name_edit.text = "Camp"
+	hud.map_screen.mark_here()
+	_check(p.waypoints.size() == 2, "marking a spot from the map")
+	await _wait(1.0)
+	await _shot("p15_map")
+	hud.map_screen.close()
+	await _wait(0.5)
+	# --- Boat: on a pond dug beside the player (real game loop, real keys).
+	var bp := p.body.position
+	var sy := w.surface_y(floori(bp.x), floori(bp.z))
+	var x0 := floori(bp.x) + 2
+	var z0 := floori(bp.z) - 30
+	for z in range(z0, z0 + 34):
+		for x in range(x0, x0 + 7):
+			for y in range(sy - 2, sy + 4):
+				w.set_block(x, y, z, BlockRegistry.WATER if y <= sy else 0)
+	p.spawn_at(Vector3(x0 - 0.5, sy + 1.01, z0 + 31.5))
+	for x in range(x0 - 2, x0):
+		for y in range(sy + 1, sy + 4):
+			w.set_block(x, y, floori(z0 + 31.5), 0)
+		w.set_block(x, sy, floori(z0 + 31.5), BlockRegistry.id_of("dirt"))
+	await _wait(2.0)
+	p.yaw = -PI * 0.5   # face east, over the pond
+	p.pitch = -0.9
+	p.inventory.selected = 2
+	await _wait(0.5)
+	var boats_before: int = g.boats.get_child_count()
+	_check(p.place_boat() and g.boats.get_child_count() == boats_before + 1, "a boat is put on the water")
+	await _wait(1.5)
+	var boat: Boat = g.boats.get_child(g.boats.get_child_count() - 1)
+	_check(boat.afloat, "it floats")
+	_check(p.boat_in_sight() == boat, "looking at the boat")
+	p.mount(boat)
+	p.yaw = 0.0
+	p.pitch = -0.2
+	var start := boat.body.position
+	Input.action_press("move_forward")
+	await _wait(2.5)
+	var sp := Vector2(boat.body.velocity.x, boat.body.velocity.z).length()
+	Input.action_release("move_forward")
+	var moved := start.distance_to(boat.body.position)
+	_check(moved > 3.0 and sp > 5.0 and p.riding == boat, "rowing with the forward key (%.1f blocks, %.1f blocks/s)" % [moved, sp])
+	await _shot("p15_boat")
+	await _wait(0.5)
+	Input.action_press("sneak")
+	await _wait(0.3)
+	Input.action_release("sneak")
+	_check(p.riding == null, "Sneak gets out of the boat")
+	g.save_game()
+	_check(Array(g.level.get("boats", {}).get("overworld", [])).size() >= 1, "boats are saved with the world")
+	# --- Melting: snow in warm plains goes away.
+	var layer := BlockRegistry.id_of("snow_layer")
+	var c := p.body.position
+	var placed := 0
+	for dz in range(-5, 6):
+		for dx in range(-5, 6):
+			var x := floori(c.x) + dx + 22
+			var z := floori(c.z) + dz
+			var yy := w.surface_y(x, z)
+			var above := BlockRegistry.get_def(maxi(0, w.get_block(x, yy + 1, z)))
+			if yy > 0 and (above.id == 0 or above.replaceable) and not Snowfall.is_snowy(w, x, z):
+				w.set_block(x, yy + 1, z, layer)
+				placed += 1
+	await _wait(25.0)
+	var left := 0
+	for dz in range(-5, 6):
+		for dx in range(-5, 6):
+			var x := floori(c.x) + dx + 22
+			var z := floori(c.z) + dz
+			var yy := w.surface_y(x, z)
+			if w.get_block(x, yy + 1, z) == layer:
+				left += 1
+	_check(placed > 50 and left < placed, "snow melts in the warm plains (%d of %d left after 25 s)" % [left, placed])
+	# --- Creative: teleport to villages.
+	p.set_game_mode("creative")
+	var msg: String = g.teleport_to_village()
+	_log("teleport: " + msg)
+	var t := 0.0
+	while g.is_teleporting() and t < 60.0:
+		await _wait(0.5)
+		t += 0.5
+	var f: OverworldGen = g.village_finder()
+	var v1: Vector2i = f.nearest_village(floori(p.body.position.x), floori(p.body.position.z))
+	_check(not g.is_teleporting() and Vector2(v1.x - p.body.position.x, v1.y - p.body.position.z).length() < 6.0, "creative teleport lands in a village (%s)" % msg)
+	await _wait(6.0)
+	var folk := 0
+	for m in g.mobs.get_children():
+		if m is Mob and m.def.trader and m.body.position.distance_to(p.body.position) < 60.0:
+			folk += 1
+	_check(folk > 0, "Wayfolk live there (%d)" % folk)
+	p.pitch = -0.3
+	await _shot("p15_village")
+	var first := p.body.position
+	msg = g.teleport_to_village()
+	t = 0.0
+	while g.is_teleporting() and t < 60.0:
+		await _wait(0.5)
+		t += 0.5
+	_check(first.distance_to(p.body.position) > 64.0, "and on to the next village (%s)" % msg)
+	await _wait(3.0)
+	await _shot("p15_village2")
+	_check(hud.open_map(), "creative map opens without a Map item")
+	await _wait(0.5)
+	_check(hud.map_screen._village_btn.visible, "map has the village button in creative")
+	hud.map_screen.close()
+	g.save_game()
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 func inv_give(p: Player, key: String) -> void:
 	p.inventory.set_slot(0, ItemStack.new(key, 1))
 	p.inventory.selected = 0
@@ -1336,6 +1489,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase15" in OS.get_cmdline_user_args():
+		await _run_phase15()
 		return
 	if "--dw-phase14" in OS.get_cmdline_user_args():
 		await _run_phase14()

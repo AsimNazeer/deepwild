@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -3649,6 +3649,205 @@ func test_accessibility() -> void:
 	scr.free()
 	gs.settings = saved
 	gs.save_settings()
+
+
+func test_exploration_items() -> void:
+	Recipes.init()
+	var outs := {}
+	for r in Recipes.recipes:
+		outs[r.output] = r
+	for k in ["paper", "compass", "map", "boat"]:
+		check(ItemRegistry.exists(k) and outs.has(k), "%s exists and can be crafted" % k)
+		check(ItemRegistry.get_icon(k) != null, "%s has an icon" % k)
+	check(outs["map"].requirements().get("compass", 0) == 1 and outs["map"].requirements().get("paper", 0) == 8, "a map is 8 paper around a compass")
+	check(outs["paper"].requirements().get("bamboo", 0) == 3, "paper is made from bamboo")
+	check(ItemRegistry.get_item("boat").max_stack == 1 and ItemRegistry.get_item("compass").max_stack == 1, "boats and compasses don't stack")
+	check(InputMap.has_action("map"), "M opens the map")
+
+
+func test_map_render() -> void:
+	var a := _mob_arena(9150)
+	var w: VoxelWorld = a[0]
+	BiomeRegistry.init()
+	var col: ChunkColumn = w.get_column(Vector2i(0, 0))
+	var img := MapRender.draw_tile(col)
+	var c := img.get_pixel(5, 5)
+	check(img.get_size() == Vector2i(16, 16) and c.g > c.b, "flat grass shows green on the map (%s)" % str(c))
+	var sy := w.surface_y(4, 4)
+	for z in range(2, 6):
+		for x in range(2, 6):
+			w.set_block(x, sy, z, BlockRegistry.WATER)
+	img = MapRender.draw_tile(col)
+	c = img.get_pixel(3, 3)
+	check(c.b > c.r and c.b > c.g, "water shows blue (%s)" % str(c))
+	w.set_block(10, sy + 1, 10, BlockRegistry.id_of("stone"))
+	w.set_block(10, sy + 2, 10, BlockRegistry.id_of("stone"))
+	img = MapRender.draw_tile(col)
+	check(img.get_pixel(10, 10) != img.get_pixel(12, 12), "a tall block shows (and is shaded)")
+	var mr := MapRender.new()
+	var area := mr.area(w, 8, 8, 96, 100)
+	check(area.get_size() == Vector2i(96, 96) and mr.drawn > 4, "an area map is made from tiles (%d)" % mr.drawn)
+	var again := mr.area(w, 8, 8, 96, 100)
+	check(mr.drawn == 0 and again.get_pixel(48, 48) == area.get_pixel(48, 48), "unchanged tiles come from the cache")
+	var far := mr.area(w, 5000, 5000, 32, 4)
+	check(_cdist(far.get_pixel(16, 16), MapRender.UNKNOWN) < 0.01, "land that isn't loaded is unknown")
+	_free_arena(a)
+
+
+func test_waypoints_compass() -> void:
+	var a := _mob_arena(9151)
+	var p: Player = a[1]
+	p.spawn_at(Vector3(0.5, 10, 0.5))
+	check(p.add_waypoint("Home", Vector3(10, 5, 20)) and p.waypoints.size() == 1, "add a waypoint")
+	check(p.add_waypoint("home", Vector3(1, 2, 3)) and p.waypoints.size() == 1 and Player.waypoint_pos(p.waypoints[0]) == Vector3(1, 2, 3), "same name moves it")
+	check(not p.add_waypoint("   ", Vector3.ZERO), "a name is needed")
+	p.add_waypoint("Cave", Vector3(-40, 20, 7))
+	p.add_waypoint("Fire", Vector3(0, 60, 0), "emberdeep")
+	check(p.waypoints_here().size() == 2, "only this place's waypoints are shown")
+	var d := p.to_data()
+	var q := Player.new()
+	q.setup(a[0], a[3], "survival")
+	root.add_child(q)
+	q.from_data(JSON.parse_string(JSON.stringify(d)))
+	check(q.waypoints.size() == 3 and String(q.waypoints[2]["dim"]) == "emberdeep", "waypoints are saved")
+	q.get_parent().remove_child(q)
+	q.free()
+	check(p.remove_waypoint("CAVE") and p.waypoints.size() == 2, "remove a waypoint")
+	var msg: Array = Commands.waypoint_command(p, ["add", "Tower", "Top"])
+	check(String(msg[0]).contains("Tower Top") and p.waypoints.size() == 3, "/waypoint add (%s)" % str(msg))
+	check(String(Commands.waypoint_command(p, ["list"])[0]).contains("m)"), "/waypoint list")
+	for i in Player.MAX_WAYPOINTS:
+		p.add_waypoint("w%d" % i, Vector3.ZERO)
+	check(p.waypoints.size() == Player.MAX_WAYPOINTS, "at most %d waypoints" % Player.MAX_WAYPOINTS)
+	# Compass.
+	p.spawn_point = Vector3(0.5, 10, -50)
+	check(p.home_position() == p.spawn_point, "home is the world spawn")
+	p.bed_pos = Vector3i(60, 9, 0)
+	p.bed_dim = "overworld"
+	check(p.home_position() == Vector3(60.5, 9, 0.5), "home is your bed once you sleep")
+	var dial := CompassDial.new()
+	dial.player = p
+	root.add_child(dial)
+	p.yaw = 0.0
+	dial._process(0.1)
+	check(absf(dial.needle - PI * 0.5) < 0.05 and absf(dial.distance - 60.0) < 0.5, "needle points right at a bed to the east (%.2f, %.1f m)" % [dial.needle, dial.distance])
+	p.yaw = -PI * 0.5   # facing east
+	dial._process(0.1)
+	check(absf(dial.needle) < 0.05, "and straight ahead when you face it (%.2f)" % dial.needle)
+	p.bed_pos = Vector3i.MIN
+	p.spawn_point = Vector3(0.5, 10, -50)
+	p.yaw = 0.0
+	dial._process(0.1)
+	check(absf(dial.needle) < 0.05, "spawn to the north is straight ahead facing north (%.2f)" % dial.needle)
+	dial.free()
+	_free_arena(a)
+
+
+func test_boats() -> void:
+	var a := _mob_arena(9152)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sy := w.surface_y(8, 8)
+	# A pond 6 wide (x 4..9) and 26 long (z -16..9), 3 deep.
+	for z in range(-16, 10):
+		for x in range(4, 10):
+			for y in range(sy - 2, sy + 1):
+				w.set_block(x, y, z, BlockRegistry.WATER)
+	var at := Boat.place_point(w, Vector3(6.5, sy + 3.0, 6.5), Vector3(0, -1, 0), 6.0)
+	check(at != Vector3.INF and absf(at.y - (sy + 0.9 - Boat.DRAFT)) < 0.01, "a boat goes on the water surface (%s)" % str(at))
+	check(Boat.place_point(w, Vector3(14.5, sy + 3.0, 6.5), Vector3(0, -1, 0), 6.0).y == sy + 1, "or on the ground")
+	var b := Boat.new()
+	root.add_child(b)
+	b.setup(w, Vector3(6.5, sy + 1.5, 6.5), 0.0)
+	for i in 60:
+		b.step(0.05, Vector3.ZERO)
+	check(b.afloat and absf(b.body.position.y - (sy + 0.9 - Boat.DRAFT)) < 0.1, "the boat floats (y %.2f)" % b.body.position.y)
+	p.spawn_at(Vector3(6.5, sy + 1, 7.5))
+	p.mount(b)
+	check(p.riding == b and b.rider == p, "sit in the boat")
+	p.yaw = 0.0   # north, -Z, along the pond
+	var start := b.body.position
+	var t := 0.0
+	while t < 2.0:
+		p.simulate(0.05, {"move": Vector2(0, 1)})
+		t += 0.05
+	var moved := start.distance_to(b.body.position)
+	check(moved > 6.0 and b.afloat, "rowing forward moves fast on water (%.1f blocks in 2 s)" % moved)
+	check(p.body.position.distance_to(b.seat_position()) < 0.01, "the rider moves with the boat")
+	while t < 8.0:
+		p.simulate(0.05, {"move": Vector2(0, 1)})
+		t += 0.05
+	check(b.body.position.z > -16.5 and b.afloat, "the boat stops at the end of the pond (z %.1f)" % b.body.position.z)
+	p.simulate(0.05, {"move": Vector2.ZERO, "sneak": true})
+	check(p.riding == null and b.rider == null, "Sneak gets out")
+	check(w.get_block(floori(p.body.position.x), floori(p.body.position.y), floori(p.body.position.z)) != BlockRegistry.WATER, "you get out onto land (%s)" % str(p.body.position))
+	# Dragged over land it is slow.
+	var lb := Boat.new()
+	root.add_child(lb)
+	lb.setup(w, Vector3(20.5, sy + 1, 20.5), 0.0)
+	var ls := lb.body.position
+	for i in 40:
+		lb.step(0.05, Vector3(0, 0, -1))
+	check(not lb.afloat and ls.distance_to(lb.body.position) < 3.0, "slow on land (%.1f blocks in 2 s)" % ls.distance_to(lb.body.position))
+	check(not b.hit() and b.hit(), "two hits break a boat")
+	check(b.to_data().size() == 4, "boats save their place and heading")
+	b.free()
+	lb.free()
+	_free_arena(a)
+
+
+func test_melting() -> void:
+	var w := VoxelWorld.new()
+	w.setup(9153, TerrainGenerator.WorldType.FLAT, null, 2)
+	root.add_child(w)
+	w.focus_position = Vector3(8, 10, 8)
+	_pump(w)
+	BiomeRegistry.init()
+	var snowy := BiomeRegistry.id_of("snowy_plains")
+	for c in w.columns.values():
+		c.biomes.resize(256)
+		c.biomes.fill(snowy)
+	var plains_col = w.get_column(Vector2i(1, 0))
+	plains_col.biomes.fill(BiomeRegistry.id_of("plains"))
+	var layer := BlockRegistry.id_of("snow_layer")
+	var ice := BlockRegistry.id_of("ice")
+	var sy := w.surface_y(4, 4)
+	w.set_raw(4, sy + 1, 4, layer | (2 << 16))
+	w.set_block(20, sy, 4, ice)
+	w.set_block(21, sy + 1, 4, layer)
+	_pump(w, 10000)
+	check(not Snowfall.melt_at(w, 4, sy + 1, 4) and w.get_block(4, sy + 1, 4) == layer, "snow stays in the cold")
+	check(Snowfall.melt_at(w, 21, sy + 1, 4) and w.get_block(21, sy + 1, 4) == 0, "snow melts in warm plains")
+	check(Snowfall.melt_at(w, 20, sy, 4) and w.get_block(20, sy, 4) == BlockRegistry.WATER, "ice melts back to water there")
+	w.set_block(5, sy + 1, 4, BlockRegistry.id_of("torch"))
+	_pump(w, 10000)
+	check(Snowfall.melt_at(w, 4, sy + 1, 4) and (w.get_raw(4, sy + 1, 4) >> 16) == 1, "a torch thins the snow next to it")
+	w.set_block(6, sy, 6, ice)
+	w.set_block(8, sy + 1, 8, layer)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for i in 3000:
+		Snowfall.melt_step(w, rng, Vector3(8, sy, 8), 20)
+	check(w.get_block(4, sy + 1, 4) == 0, "it melts away in time next to the torch")
+	check(w.get_block(8, sy + 1, 8) == layer, "cold snow away from light stays")
+	w.wait_all_tasks()
+	w.get_parent().remove_child(w)
+	w.free()
+
+
+func test_find_villages() -> void:
+	BiomeRegistry.init()
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var v := g.nearest_village(0, 0)
+	check(v != Vector2i.MAX, "a village is found near spawn (%s)" % str(v))
+	var cell := Vector2i(floori(float((v.x - 8) >> 4) / OverworldGen.VILLAGE_CELL), floori(float((v.y - 8) >> 4) / OverworldGen.VILLAGE_CELL))
+	var vd := g.village_in_cell(cell.x, cell.y)
+	check(not vd.is_empty() and Vector2i(vd["center"]) * 16 + Vector2i(8, 8) == v, "it is a real village")
+	var next := g.nearest_village(v.x, v.y, 64.0)
+	check(next != Vector2i.MAX and next != v and Vector2(next - v).length() >= 64.0, "the next one is another village (%s)" % str(next))
+	var t0 := Time.get_ticks_msec()
+	g.nearest_village(30000, -20000, 64.0)
+	check(Time.get_ticks_msec() - t0 < 4000, "the search is quick (%d ms)" % (Time.get_ticks_msec() - t0))
 
 
 func _cdist(a: Color, b: Color) -> float:

@@ -121,6 +121,11 @@ var clipboard := {}
 var undo_stack: Array = []
 var _edit_box: MeshInstance3D
 var _edit_mat: ShaderMaterial
+## Waypoints (Phase 15): [{"name", "pos": [x, y, z], "dim"}], saved.
+var waypoints: Array = []
+const MAX_WAYPOINTS := 50
+## The boat being ridden (Phase 15), or null.
+var riding: Node3D = null
 
 
 func setup(p_world: VoxelWorld, p_drops_root: Node3D, mode: String) -> void:
@@ -276,6 +281,9 @@ func _process_body(dt: float) -> void:
 
 
 func simulate(dt: float, inp: Dictionary) -> void:
+	if riding != null:
+		_ride(dt, inp)
+		return
 	if body.in_water and not _was_in_water and body.velocity.y < -4.0:
 		Sfx.play("splash", body.position, -2.0, randf_range(0.9, 1.1))
 	_was_in_water = body.in_water
@@ -456,6 +464,24 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 			set_corner(1 if inp.get("attack_pressed", false) else 2, target.block)
 		_update_selection_box()
 		return
+	if inp.get("attack_pressed", false) and _attack_cd <= 0.0:
+		var bt := boat_in_sight()
+		if bt != null and bt != riding:
+			_attack_cd = 0.25
+			if bt.hit() or is_creative():
+				break_boat(bt)
+			mine_progress = 0.0
+			_update_selection_box()
+			return
+	if inp.get("use_pressed", false) and riding == null and not inp.get("sneak", false):
+		var bt2 := boat_in_sight()
+		if bt2 != null and bt2.rider == null:
+			mount(bt2)
+			_update_selection_box()
+			return
+		if _selected_item_key() == "boat" and place_boat():
+			_update_selection_box()
+			return
 	if inp.get("attack_pressed", false) and _attack_cd <= 0.0:
 		var m := mob_in_sight()
 		if m != null:
@@ -1097,6 +1123,7 @@ func _on_damaged(amount: int, cause: String, from: Vector3) -> void:
 
 
 func _on_died(cause: String) -> void:
+	dismount()
 	dead = true
 	mine_progress = 0.0
 	if _selection != null:
@@ -1190,6 +1217,7 @@ func to_data() -> Dictionary:
 		"inventory": inventory.to_data(),
 		"stats": {"broken": blocks_broken, "placed": blocks_placed},
 		"enchant_seed": enchant_seed,
+		"waypoints": waypoints.duplicate(true),
 	}
 
 
@@ -1211,7 +1239,168 @@ func from_data(d: Dictionary) -> bool:
 		bed_dim = String(bd[3])
 	inventory.from_data(d.get("inventory", {}))
 	enchant_seed = int(d.get("enchant_seed", 1))
+	waypoints.clear()
+	for w in d.get("waypoints", []):
+		if w is Dictionary and w.has("name") and w.get("pos", []).size() == 3:
+			waypoints.append({"name": String(w["name"]), "pos": [float(w["pos"][0]), float(w["pos"][1]), float(w["pos"][2])], "dim": String(w.get("dim", "overworld"))})
 	var st: Dictionary = d.get("stats", {})
 	blocks_broken = int(st.get("broken", 0))
 	blocks_placed = int(st.get("placed", 0))
 	return true
+
+
+# ------------------------------------------------------------------ exploration (Phase 15)
+
+## Marks a place. A waypoint with the same name is moved. False when the
+## name is empty or the list is full.
+func add_waypoint(wname: String, pos: Vector3, dim: String = "") -> bool:
+	wname = wname.strip_edges().substr(0, 24)
+	if wname == "":
+		return false
+	if dim == "":
+		dim = _current_dim()
+	remove_waypoint(wname)
+	if waypoints.size() >= MAX_WAYPOINTS:
+		return false
+	waypoints.append({"name": wname, "pos": [snappedf(pos.x, 0.1), snappedf(pos.y, 0.1), snappedf(pos.z, 0.1)], "dim": dim})
+	return true
+
+
+func remove_waypoint(wname: String) -> bool:
+	for i in waypoints.size():
+		if String(waypoints[i]["name"]).to_lower() == wname.strip_edges().to_lower():
+			waypoints.remove_at(i)
+			return true
+	return false
+
+
+## Waypoints in the place the player is now.
+func waypoints_here() -> Array:
+	var d := _current_dim()
+	return waypoints.filter(func(w): return String(w["dim"]) == d)
+
+
+static func waypoint_pos(w: Dictionary) -> Vector3:
+	return Vector3(float(w["pos"][0]), float(w["pos"][1]), float(w["pos"][2]))
+
+
+## Where the compass points: your bed if it is in this place, else the
+## world spawn. Vector3.INF where a compass can't find home (other places).
+func home_position() -> Vector3:
+	var d := _current_dim()
+	if bed_pos != Vector3i.MIN and bed_dim == d:
+		return Vector3(bed_pos) + Vector3(0.5, 0.0, 0.5)
+	if d == "overworld":
+		return spawn_point
+	return Vector3.INF
+
+
+func has_item(key: String) -> bool:
+	return inventory.count_of(key) > 0
+
+
+## Boat under the crosshair (nearer than the targeted block), or null.
+func boat_in_sight() -> Boat:
+	var o := eye_position()
+	var dir := look_direction()
+	var reach := 4.5
+	if target != null:
+		reach = minf(reach, target.distance + 0.05)
+	var best: Boat = null
+	var best_t := reach
+	for n in get_tree().get_nodes_in_group("boats"):
+		var b := n as Boat
+		if b == null or b == riding or b.body == null:
+			continue
+		var t: float = _ray_box(o, dir, b.body.aabb_min() - Vector3(0.1, 0.1, 0.1), b.body.aabb_max() + Vector3(0.1, 0.1, 0.1))
+		if t >= 0.0 and t < best_t:
+			best_t = t
+			best = b
+	return best
+
+
+## Puts a boat on the water (or ground) you look at.
+func place_boat() -> bool:
+	var g := get_parent()
+	if g == null or not g.has_method("spawn_boat"):
+		return false
+	var gs := get_tree().root.get_node_or_null("GameState")
+	if gs != null and gs.net.is_client():
+		notice.emit("Boats work in single player and for the host for now")
+		return true
+	var at := Boat.place_point(world, eye_position(), look_direction(), REACH_CREATIVE if is_creative() else REACH_SURVIVAL)
+	if at == Vector3.INF:
+		return false
+	g.spawn_boat(at, yaw)
+	Sfx.block("place", BlockRegistry.id_of("oak_planks"), at)
+	if not is_creative():
+		inventory.remove_from_slot(inventory.selected, 1)
+	return true
+
+
+func break_boat(b: Boat) -> void:
+	if b.rider != null and b.rider.has_method("dismount"):
+		b.rider.dismount()
+	if not is_creative() and drops_root != null:
+		DroppedItem.spawn(drops_root, world, b.body.position + Vector3(0, 0.5, 0), ItemStack.new("boat", 1), Vector3(0, 3, 0))
+	Sfx.block("break", BlockRegistry.id_of("oak_planks"), b.body.position)
+	b.remove_from_group("boats")
+	b.queue_free()
+
+
+func mount(b: Boat) -> void:
+	riding = b
+	b.rider = self
+	flying = false
+	sprinting = false
+	body.velocity = Vector3.ZERO
+	body.position = b.seat_position()
+
+
+## Gets out of the boat onto the nearest free ground (or on top of it).
+func dismount() -> void:
+	if riding == null:
+		return
+	var b := riding
+	riding = null
+	if is_instance_valid(b):
+		b.rider = null
+		var bp: Vector3 = b.body.position
+		var spot := bp + Vector3(0, 0.7, 0)
+		for k in 8:
+			var a := yaw + PI * 0.5 + k * TAU / 8.0
+			var p := bp + Vector3(cos(a), 0, sin(a)) * 1.6
+			for dy in [1, 0, 2]:
+				var x := floori(p.x)
+				var z := floori(p.z)
+				var y: int = floori(bp.y) + dy
+				if world.is_solid(x, y - 1, z) and not world.is_solid(x, y, z) and not world.is_solid(x, y + 1, z) \
+						and world.get_block(x, y, z) != BlockRegistry.WATER:
+					spot = Vector3(x + 0.5, y, z + 0.5)
+					break
+			if spot.y != bp.y + 0.7:
+				break
+		body.position = spot
+	body.velocity = Vector3.ZERO
+
+
+func _ride(dt: float, inp: Dictionary) -> void:
+	if not is_instance_valid(riding):
+		riding = null
+		return
+	if inp.get("sneak", false):
+		dismount()
+		return
+	var mv: Vector2 = inp.get("move", Vector2.ZERO)
+	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	var wish := forward * mv.y + right * mv.x * 0.4
+	if wish.length_squared() > 1.0:
+		wish = wish.normalized()
+	riding.step(dt, wish)
+	vitals.activity = 1.2 if wish.length_squared() > 0.01 else 1.0
+	body.velocity = Vector3.ZERO
+	body.position = riding.seat_position()
+	body.on_ground = true
+	body.in_water = false
+

@@ -55,6 +55,12 @@ func _ready() -> void:
 	_layout()
 
 
+## Height of the top row of buttons (the minimap goes below it).
+func top_row_bottom() -> float:
+	var s := get_viewport_rect().size
+	return clampf(minf(s.x, s.y) / 720.0, 0.7, 2.0) * 92.0 * 1.0
+
+
 func _layout() -> void:
 	var s := get_viewport_rect().size
 	var u := clampf(minf(s.x, s.y) / 720.0, 0.7, 2.0) * 92.0   # button size
@@ -67,6 +73,7 @@ func _layout() -> void:
 		"sneak": {"rect": Rect2(right - u * 2.3, bottom - u * 2.3, u * 0.8, u * 0.8), "label": "Sneak", "action": "sneak", "toggle": true},
 		"inventory": {"rect": Rect2(s.x - u * 0.85, u * 0.3, u * 0.7, u * 0.6), "label": "Bag", "action": "inventory"},
 		"drop": {"rect": Rect2(s.x - u * 1.65, u * 0.3, u * 0.7, u * 0.6), "label": "Drop", "action": "drop_item"},
+		"map": {"rect": Rect2(s.x - u * 2.45, u * 0.3, u * 0.7, u * 0.6), "label": "Map", "action": "map"},
 		"pause": {"rect": Rect2(u * 0.3, u * 0.3, u * 0.7, u * 0.6), "label": "II", "action": "pause"},
 	}
 	queue_redraw()

@@ -65,3 +65,56 @@ static func settle_at(world: VoxelWorld, x: int, z: int, ids: Dictionary = {}) -
 	if y + 1 >= VC.WORLD_HEIGHT:
 		return false
 	return world.set_block(x, y + 1, z, ids["layer"])
+
+
+# ------------------------------------------------------------------ melting (Phase 15)
+
+## Block light that melts snow and ice (a torch within about 3 blocks).
+const MELT_LIGHT := 11
+
+
+## Melts snow and ice near `center`: snow cover outside snowy biomes or by
+## a light thins away, ice there turns back into water. Returns how many
+## blocks changed.
+static func melt_step(world: VoxelWorld, rng: RandomNumberGenerator, center: Vector3, tries: int) -> int:
+	var ids := _ids()
+	var changed := 0
+	for i in tries:
+		var x := floori(center.x) + rng.randi_range(-RADIUS, RADIUS)
+		var z := floori(center.z) + rng.randi_range(-RADIUS, RADIUS)
+		var y := floori(center.y) + rng.randi_range(-8, 8)
+		if y < 1 or y >= VC.WORLD_HEIGHT - 1:
+			continue
+		# Search a little up and down for snow or ice at this spot.
+		for dy in [0, 1, -1, 2, -2, 3, -3]:
+			var yy: int = y + dy
+			var id := world.get_block(x, yy, z)
+			if id == ids["layer"] or id == ids["ice"]:
+				if melt_at(world, x, yy, z, ids):
+					changed += 1
+				break
+	return changed
+
+
+## Melts the snow cover or ice at (x, y, z) if it is warm there or lit.
+static func melt_at(world: VoxelWorld, x: int, y: int, z: int, ids: Dictionary = {}) -> bool:
+	if ids.is_empty():
+		ids = _ids()
+	var raw := world.get_raw(x, y, z)
+	var id := raw & 0xFFFF
+	if id != ids["layer"] and id != ids["ice"]:
+		return false
+	var lit := false
+	for d in [Vector3i(0, 0, 0), Vector3i(0, 1, 0), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+		if world.light_at(x + d.x, y + d.y, z + d.z).y >= MELT_LIGHT:
+			lit = true
+			break
+	if not lit and is_snowy(world, x, z):
+		return false
+	if id == ids["layer"]:
+		var st := raw >> 16
+		if st > 0:
+			return world.set_raw(x, y, z, id | ((st - 1) << 16))
+		return world.set_block(x, y, z, 0)
+	return world.set_block(x, y, z, ids["water"])
+

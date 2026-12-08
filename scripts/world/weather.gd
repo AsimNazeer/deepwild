@@ -209,12 +209,16 @@ var _snow_t := 0.0
 ## Snow settles and water freezes in snowy biomes while it snows.
 func _update_snowfall(dt: float, world: VoxelWorld) -> void:
 	_snow_t -= dt
-	if _snow_t > 0.0 or not _authority() or not _has_weather() or state == CLEAR or rain < 0.5:
+	if _snow_t > 0.0 or not _authority():
 		return
 	_snow_t = 0.25
+	var snowing := _has_weather() and state != CLEAR and rain >= 0.5
 	for pl in get_tree().get_nodes_in_group("player"):
 		if "body" in pl and pl.body != null:
-			Snowfall.step(world, _rng, pl.body.position, 6)
+			if snowing:
+				Snowfall.step(world, _rng, pl.body.position, 6)
+			# Snow and ice melt in warm places and next to lights (Phase 15).
+			Snowfall.melt_step(world, _rng, pl.body.position, 10)
 
 
 func _update_lightning(dt: float, world: VoxelWorld, pp: Vector3) -> void:

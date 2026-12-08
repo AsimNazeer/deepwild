@@ -19,6 +19,7 @@ const KEYS := {
 	"drop_item": [KEY_Q],
 	"eat": [KEY_L],
 	"chat": [KEY_T, KEY_ENTER],
+	"map": [KEY_M],
 	"hotbar_1": [KEY_1], "hotbar_2": [KEY_2], "hotbar_3": [KEY_3],
 	"hotbar_4": [KEY_4], "hotbar_5": [KEY_5], "hotbar_6": [KEY_6],
 	"hotbar_7": [KEY_7], "hotbar_8": [KEY_8], "hotbar_9": [KEY_9],
@@ -43,6 +44,7 @@ const JOY_BUTTONS := {
 	"hotbar_prev": [JOY_BUTTON_LEFT_SHOULDER],
 	"hotbar_next": [JOY_BUTTON_RIGHT_SHOULDER],
 	"eat": [JOY_BUTTON_DPAD_DOWN],
+	"map": [JOY_BUTTON_DPAD_UP],
 	"toggle_debug": [JOY_BUTTON_BACK],
 }
 
@@ -95,7 +97,7 @@ const REBINDABLE := [
 	["move_forward", "Forward"], ["move_back", "Back"], ["move_left", "Left"], ["move_right", "Right"],
 	["jump", "Jump / swim up"], ["sneak", "Sneak / fly down"], ["sprint", "Sprint"],
 	["attack", "Mine / attack"], ["use", "Use / place"], ["pick_block", "Pick block"],
-	["inventory", "Inventory"], ["drop_item", "Drop item"], ["eat", "Eat"], ["chat", "Chat"],
+	["inventory", "Inventory"], ["drop_item", "Drop item"], ["eat", "Eat"], ["chat", "Chat"], ["map", "Map"],
 	["toggle_debug", "Show FPS / info"],
 ]
 

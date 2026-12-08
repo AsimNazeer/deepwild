@@ -124,6 +124,8 @@ WORDS = {
     "Sungrain": ("سورج دانہ", "Grano solar"), "Abyssite Scrap": ("ابیسائٹ کے ٹکڑے", "Chatarra de abisita"),
     "Abyssite Ingot": ("ابیسائٹ کی سلاخ", "Lingote de abisita"), "Gloom Shard": ("اندھیرے کی کرچ", "Esquirla lúgubre"),
     "Umbral Beacon": ("سایہ مینار", "Faro umbral"), "Builder's Wand": ("معمار کی چھڑی", "Varita de constructor"),
+    "Paper": ("کاغذ", "Papel"), "Compass": ("قطب نما", "Brújula"), "Map": ("نقشہ", "Mapa"),
+    "Wooden Boat": ("لکڑی کی کشتی", "Barca de madera"),
     "Apple": ("سیب", "Manzana"), "Roasted Mushroom": ("بھنی کھمبی", "Seta asada"),
     "Sungrain Loaf": ("سورج دانے کی روٹی", "Pan de grano solar"), "Cooked Egg": ("پکا انڈا", "Huevo cocido"),
     "Sweetroot": ("میٹھی جڑ", "Raíz dulce"), "Roasted Sweetroot": ("بھنی میٹھی جڑ", "Raíz dulce asada"),

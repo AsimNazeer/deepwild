@@ -15,6 +15,7 @@ const HELP := [
 	"/summon <creature>   /effect <name> [seconds]   /time ...   /weather ...",
 	"/pos1 /pos2 (or the Builder's Wand)   /fill <block>   /replace <old> <new>",
 	"/copy   /paste   /undo   /seed   /help",
+	"/village (creative: go to the nearest village)   /waypoint add|remove|list [name]",
 ]
 const NEEDS_CREATIVE := ["give", "tp", "summon", "effect", "fill", "replace", "copy", "paste", "undo", "pos1", "pos2", "heal"]
 const WORLD_EDITS := ["fill", "replace", "paste", "undo", "summon"]
@@ -49,6 +50,12 @@ static func run(game: Node, text: String, is_client: bool = false) -> Array:
 		p.vitals.damage(1000, "void")
 		p.vitals.vulnerable = was
 		return []
+	if cmd == "waypoint" or cmd == "wp":
+		return waypoint_command(p, args)
+	if cmd == "village":
+		if not p.is_creative():
+			return ["/village needs creative mode"]
+		return [game.teleport_to_village()]
 	if cmd == "clear":
 		p.inventory.clear()
 		return ["Inventory cleared"]
@@ -232,3 +239,29 @@ static func find_block(name: String) -> int:
 		return 0
 	var d := BlockRegistry.get_by_key(n)
 	return d.id if d != null and d.render != BlockDef.Render.NONE else -1
+
+
+static func waypoint_command(p: Player, args: Array) -> Array:
+	var sub := String(args[0]).to_lower() if not args.is_empty() else "list"
+	var wname := " ".join(args.slice(1)).strip_edges()
+	match sub:
+		"add", "set":
+			if wname == "":
+				return ["Use /waypoint add <name>"]
+			if p.add_waypoint(wname, p.body.position):
+				return ["Waypoint %s added" % wname]
+			return ["You can keep up to %d waypoints" % Player.MAX_WAYPOINTS]
+		"remove", "delete", "del":
+			if p.remove_waypoint(wname):
+				return ["Waypoint %s removed" % wname]
+			return ["No waypoint called %s" % wname]
+		_:
+			var here := p.waypoints_here()
+			if here.is_empty():
+				return ["No waypoints here. Use /waypoint add <name>"]
+			var out := []
+			for w in here:
+				var wp := Player.waypoint_pos(w)
+				out.append("%s: %d %d %d (%d m)" % [w["name"], wp.x, wp.y, wp.z, roundi(wp.distance_to(p.body.position))])
+			return out
+

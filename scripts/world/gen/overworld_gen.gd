@@ -689,6 +689,34 @@ func village_for_chunk(cx: int, cz: int) -> Dictionary:
 	return v
 
 
+## The nearest village centre (block x/z of its well) at least `min_dist`
+## blocks from (wx, wz), searching up to `max_cells` village cells out
+## (6 chunks each). Vector2i.MAX when none is found.
+func nearest_village(wx: int, wz: int, min_dist: float = 0.0, max_cells: int = 24) -> Vector2i:
+	var vx := floori(float(wx >> 4) / VILLAGE_CELL)
+	var vz := floori(float(wz >> 4) / VILLAGE_CELL)
+	var best := Vector2i.MAX
+	var best_d := INF
+	for r in range(0, max_cells + 1):
+		# A ring r cells out can't hold anything nearer than (r - 1) cells.
+		if best != Vector2i.MAX and float(r - 1) * VILLAGE_CELL * 16.0 > best_d:
+			break
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r:
+					continue
+				var v := village_in_cell(vx + dx, vz + dz)
+				if v.is_empty():
+					continue
+				var c: Vector2i = v["center"]
+				var at := Vector2i(c.x * 16 + 8, c.y * 16 + 8)
+				var d := Vector2(at.x - wx, at.y - wz).length()
+				if d >= min_dist and d < best_d:
+					best_d = d
+					best = at
+	return best
+
+
 ## Villages whose centre is within `radius` blocks of (wx, wz).
 func villages_near(wx: int, wz: int, radius: float) -> Array:
 	var out := []

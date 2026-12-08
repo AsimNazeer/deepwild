@@ -41,6 +41,12 @@ var chat_input: LineEdit
 var _chat_lines: Array = []
 var _host_button: Button
 var _players_label: Label
+## Exploration (Phase 15).
+var minimap: Minimap
+var compass: CompassDial
+var markers: WaypointMarkers
+var map_screen: MapScreen
+var _map_world: VoxelWorld
 
 
 func bind(p: Player, w: VoxelWorld, g: Node) -> void:
@@ -474,7 +480,7 @@ func _refresh_mode() -> void:
 
 
 func is_overlay_open() -> bool:
-	return inventory_screen.visible or _pause.visible or (settings_screen != null and settings_screen.visible) or (_death != null and _death.visible) \
+	return (map_screen != null and map_screen.visible) or inventory_screen.visible or _pause.visible or (settings_screen != null and settings_screen.visible) or (_death != null and _death.visible) \
 			or (chat_input != null and chat_input.visible)
 
 
@@ -562,6 +568,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif event.is_action_pressed("chat") and not is_overlay_open():
 		open_chat()
+		get_viewport().set_input_as_handled()
+	elif map_screen != null and map_screen.visible and (event.is_action_pressed("pause") or event.is_action_pressed("map")):
+		if not (map_screen.is_typing() and event.is_action_pressed("map")):
+			map_screen.close()
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("map") and not is_overlay_open() and not game.spawn_pending:
+		open_map()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("pause"):
 		if settings_screen != null and settings_screen.visible:
@@ -656,6 +669,7 @@ func _process_body(dt: float) -> void:
 		_help_timer -= dt
 		_help.modulate.a = clampf(_help_timer / 3.0, 0.0, 1.0)
 	status.visible = not player.is_creative()
+	_update_exploration()
 	_update_effects()
 	_update_boss_bar()
 	var hr := _hotbar.get_rect()
@@ -715,7 +729,7 @@ func _update_effects() -> void:
 		add_child(_effects_label)
 	var vp := _effects_label.get_viewport_rect().size
 	_effects_label.size = Vector2(260, 120)
-	_effects_label.position = Vector2(vp.x - 272, 12)
+	_effects_label.position = Vector2(vp.x - 272, 12 + (Minimap.SIZE + 30.0 if minimap != null and minimap.visible else 0.0))
 	var lines := []
 	for e in player.vitals.effects:
 		var t := int(ceil(float(player.vitals.effects[e])))
@@ -768,3 +782,66 @@ func _update_boss_bar() -> void:
 		_boss_box.position = Vector2((vp.x - 480.0) / 2.0, 44)
 		_boss_bar.max_value = boss.vitals.max_health
 		_boss_bar.value = boss.vitals.health
+
+
+# ------------------------------------------------------------------ exploration (Phase 15)
+
+## A Map in your bag shows the minimap; holding a Compass shows the dial.
+func can_use_map() -> bool:
+	return player.is_creative() or player.has_item("map")
+
+
+func open_map() -> bool:
+	_ensure_exploration()
+	if not can_use_map():
+		toast("You need a Map (8 Paper around a Compass)")
+		return false
+	_open_overlay(map_screen)
+	map_screen.open()
+	return true
+
+
+func _ensure_exploration() -> void:
+	if minimap != null:
+		return
+	var root := get_node("Root")
+	markers = WaypointMarkers.new()
+	markers.player = player
+	root.add_child(markers)
+	root.move_child(markers, 0)
+	minimap = Minimap.new()
+	minimap.player = player
+	root.add_child(minimap)
+	compass = CompassDial.new()
+	compass.player = player
+	root.add_child(compass)
+	map_screen = MapScreen.new()
+	map_screen.player = player
+	add_child(map_screen)
+	map_screen.closed.connect(_on_overlay_closed)
+
+
+func _update_exploration() -> void:
+	_ensure_exploration()
+	if _map_world != world:
+		_map_world = world
+		minimap.render.clear()
+		map_screen.render.clear()
+	minimap.world = world
+	map_screen.world = world
+	var vp := get_viewport().get_visible_rect().size
+	minimap.visible = can_use_map() and bool(GameState.settings.get("minimap", true)) and not game.spawn_pending
+	minimap.position = Vector2(vp.x - Minimap.SIZE - 14.0, 34.0)
+	if touch != null and touch.visible:
+		minimap.position.y = touch.top_row_bottom() + 8.0
+	compass.visible = held_compass() and not game.spawn_pending
+	var hr := _hotbar.get_rect()
+	compass.position = Vector2(hr.end.x + 12.0, hr.end.y - compass.size.y)
+	if compass.position.x + compass.size.x > vp.x:
+		compass.position = Vector2(hr.end.x - compass.size.x, hr.position.y - compass.size.y - 52.0)
+	markers.visible = not game.spawn_pending
+
+
+func held_compass() -> bool:
+	return player.held_key() == "compass"
+

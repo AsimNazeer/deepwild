@@ -36,6 +36,10 @@ var _saved_once := false
 var _backup_task := -1
 var weather: Weather
 var farming: Farming
+## Creative teleport waiting for its land to load: [x, z, seconds left].
+var _tp_pending: Array = []
+## Boats in this place (Phase 15).
+var boats: Node3D
 const SLEEP_TIME := 2.5
 var _sleep_t := 0.0
 var _sleep_fade: ColorRect
@@ -70,6 +74,9 @@ func _ready() -> void:
 	drops = Node3D.new()
 	drops.name = "Drops"
 	add_child(drops)
+	boats = Node3D.new()
+	boats.name = "Boats"
+	add_child(boats)
 
 	player = Player.new()
 	player.name = "Player"
@@ -119,6 +126,7 @@ func _ready() -> void:
 	add_child(farming)
 	farming.setup(world)
 	farming.from_data(level.get("crops", {}).get(dimension, []))
+	boats_from_data(level.get("boats", {}).get(dimension, []))
 	ambient = AmbientFx.new()
 	ambient.name = "AmbientFx"
 	ambient.world = world
@@ -295,6 +303,8 @@ func travel_to(dim: String) -> void:
 	furnaces.furnaces.clear()
 	stands.stands.clear()
 	chests.chests.clear()
+	player.dismount()
+	_clear_boats()
 	for m in mobs.get_children():
 		m.queue_free()
 	for d in drops.get_children():
@@ -321,6 +331,7 @@ func travel_to(dim: String) -> void:
 	chests.from_data(level.get("chests", {}).get(dim, {}))
 	farming.setup(world)
 	farming.from_data(level.get("crops", {}).get(dim, []))
+	boats_from_data(level.get("boats", {}).get(dim, []))
 	hud.world = world
 	ambient.world = world
 	Graphics.apply(self)
@@ -345,6 +356,8 @@ func travel_to(dim: String) -> void:
 ## Joiner: the host's world moved to `dim`; rebuild ours and land near `at`.
 func client_travel(dim: String, at: Vector3) -> void:
 	world.wait_all_tasks()
+	player.dismount()
+	_clear_boats()
 	furnaces.furnaces.clear()
 	chests.chests.clear()
 	for d in drops.get_children():
@@ -510,6 +523,7 @@ func _process_body(delta: float) -> void:
 		_try_spawn()
 	else:
 		_update_rifts(delta)
+	_update_teleport(delta)
 	_update_sleep(delta)
 	_autosave_timer += delta
 	if _autosave_timer >= AUTOSAVE_INTERVAL:
@@ -728,6 +742,10 @@ func save_game() -> bool:
 		var cd: Dictionary = level.get("chests", {})
 		cd[dimension] = chests.to_data()
 		level["chests"] = cd
+	if boats != null:
+		var bd: Dictionary = level.get("boats", {})
+		bd[dimension] = boats_to_data()
+		level["boats"] = bd
 	level["last_played"] = Time.get_unix_time_from_system()
 	if net.is_host():
 		level["bans"] = net.bans
@@ -760,3 +778,92 @@ func _exit_tree() -> void:
 	if _backup_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_backup_task)
 		_backup_task = -1
+
+
+# ------------------------------------------------------------------ boats (Phase 15)
+
+func spawn_boat(pos: Vector3, p_yaw: float = 0.0) -> Boat:
+	var b := Boat.new()
+	boats.add_child(b)
+	b.setup(world, pos, p_yaw)
+	return b
+
+
+func boats_to_data() -> Array:
+	var out := []
+	for b in boats.get_children():
+		if b is Boat and not b.is_queued_for_deletion():
+			out.append(b.to_data())
+	return out
+
+
+func boats_from_data(list: Array) -> void:
+	_clear_boats()
+	for e in list:
+		if e is Array and e.size() >= 4:
+			spawn_boat(Vector3(float(e[0]), float(e[1]), float(e[2])), float(e[3]))
+
+
+func _clear_boats() -> void:
+	if boats == null:
+		return
+	for b in boats.get_children():
+		b.remove_from_group("boats")
+		b.queue_free()
+
+
+# ------------------------------------------------------------------ teleports (Phase 15)
+
+## Overworld generator used to find villages, or null (other places,
+## flat or old worlds).
+func village_finder() -> OverworldGen:
+	if dimension != "overworld" or world == null:
+		return null
+	var g = WorldGen.make(world.world_seed, world.world_type, world.gen_version, "overworld", world.gen_settings)
+	return g if g is OverworldGen else null
+
+
+## Creative: jumps to the nearest village (not the one you stand in).
+## Returns a message for the player.
+func teleport_to_village() -> String:
+	if not player.is_creative():
+		return "Teleporting to villages needs creative mode"
+	var f := village_finder()
+	if f == null:
+		return "There are no villages here"
+	var p := player.body.position
+	var at := f.nearest_village(floori(p.x), floori(p.z), 64.0)
+	if at == Vector2i.MAX:
+		return "No village found nearby"
+	teleport_to_xz(at.x + 2, at.y + 2)
+	return Lang.f("Going to the village at %d, %d", [at.x, at.y])
+
+
+## Moves the player to block column (x, z) and lands them on the ground
+## once it has loaded (they wait in the air until then).
+func teleport_to_xz(x: int, z: int) -> void:
+	player.dismount()
+	player.spawn_at(Vector3(x + 0.5, 150.0, z + 0.5))
+	player.frozen = true
+	_tp_pending = [x, z, 40.0]
+
+
+func _update_teleport(dt: float) -> void:
+	if _tp_pending.is_empty():
+		return
+	var x: int = _tp_pending[0]
+	var z: int = _tp_pending[1]
+	_tp_pending[2] = float(_tp_pending[2]) - dt
+	if world.is_meshed_at(x, z) or float(_tp_pending[2]) <= 0.0:
+		var y := _stand_y(x, z)
+		if y < 0:
+			y = maxi(world.surface_y(x, z), VC.SEA_LEVEL)
+			player.flying = player.is_creative()
+		player.spawn_at(Vector3(x + 0.5, y + 1.01, z + 0.5))
+		player.frozen = false
+		_tp_pending.clear()
+
+
+func is_teleporting() -> bool:
+	return not _tp_pending.is_empty()
+

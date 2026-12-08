@@ -93,6 +93,11 @@ static func init() -> void:
 	shapeless_recipe("mossy_cobblestone", 1, ["cobblestone", "moss_block"])
 	shaped("dark_bricks", 4, ["BB", "BB"], {"B": "basalt"})
 	shaped("bread", 1, ["GGG"], {"G": "sungrain"})
+	# Exploration (Phase 15).
+	shaped("paper", 3, ["BBB"], {"B": "bamboo"})
+	shaped("compass", 1, [" I ", "IGI", " I "], {"I": "iron_ingot", "G": "glowdust"})
+	shaped("map", 1, ["PPP", "PCP", "PPP"], {"P": "paper", "C": "compass"})
+	shaped("boat", 1, ["P P", "PPP"], {"P": "#planks"})
 	# Building shapes.
 	for w in WOODS:
 		var pk := "%s_planks" % w
