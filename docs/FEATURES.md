@@ -201,6 +201,19 @@ How to play together: one player opens a world and presses **Open to others** in
 | English only | Done | Asim asked for English only (2026-12-08). The Language page is hidden and every player gets English |
 | Urdu and Spanish names and messages | Ready, switched off | All 319 item, block, creature and place names, effects, enchantments, death messages and in-game messages have Urdu and Spanish text (data/lang/*_names.json, made by tools/lang/make_names.py). Switch on with Lang.CHOICE_ENABLED = true |
 
+## Phase 15: Exploration (done 2026-12-08, version 1.3.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Paper, Compass, Map | Done | Paper = 3 Bamboo (makes 3). Compass = 4 Iron Ingots around Glowdust. Map = 8 Paper around a Compass |
+| Minimap | Done | While a Map is in your bag (always in creative), a small north-up map in the top-right shows the land around you (about 96 blocks), you as an arrow, home and your waypoints. Can be turned off with the "minimap" setting |
+| Big map (M) | Done | Shows everything loaded around you at three zoom levels, waypoints and home, X/Y/Z. Mark the spot you stand on with a name; the list shows each waypoint with its distance and a Remove button. Phone: Map button at the top |
+| Compass | Done | Held in your hand, a dial beside the hotbar points to your bed (or the world spawn) and shows the distance. It spins in other places without a bed |
+| Waypoints | Done | Up to 50, saved with you, per place. Floating signs with name and distance in view (within 2 km). Also /waypoint add/remove/list |
+| Boats | Done | Wooden Boat = 5 planks (U shape). Right-click water to put it down, right-click it to sit in, forward/back where you look (8 blocks/s on water, slow on land), Sneak to get out onto the bank, two hits break it back into the item. Saved with the world |
+| Boats in multiplayer | Not done | Only in single player and for the host; joiners are told so |
+| Creative: go to villages | Done (Asim asked) | Creative mode: the map's "Go to nearest village" button or /village teleports you to the nearest village (not the one you are in); you land on the ground once it loads |
+| Melting | Done | Snow cover and ice melt outside snowy biomes and next to lights (block light 11+, about 3 blocks from a torch), slowly, around each player |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

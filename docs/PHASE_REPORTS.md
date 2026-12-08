@@ -661,3 +661,34 @@ PASS. Screenshots in docs/screenshots/phase14_*.
 **Not done**: sound subtitles, a high-contrast HUD and remapping the
 on-screen touch buttons.
 
+## Phase 15 report (exploration) - 2026-12-08, version 1.3.0
+
+**Done and tested**
+* Map. Craft Paper from Bamboo, a Compass from iron and Glowdust, and a Map
+  from 8 Paper around a Compass. Carrying a Map shows a minimap in the
+  corner; M (or the Map button on phones) opens a big map of all the land
+  loaded around you, with zoom.
+* Compass. Hold it and a dial beside the hotbar points to your bed (or the
+  world spawn) with the distance.
+* Waypoints. Mark places from the big map (or /waypoint add <name>). They
+  show on both maps, as floating signs in the world with their distance,
+  and are saved.
+* Boats. Put one on water, sit in it, steer where you look, Sneak to get
+  out onto the bank, hit twice to pick it up. Fast on water, slow on land,
+  saved with the world.
+* Creative village teleport (Asim asked). In creative, "Go to nearest
+  village" on the map or /village takes you to the nearest village; press
+  again for the next one.
+* Snow and ice melt in warm places and next to torches.
+
+**Checks**: all automated checks pass, including the new map, waypoint,
+compass, boat, melting and village search checks. `--dw-phase15`
+play-through in the real game PASS: minimap and compass, a floating
+waypoint sign, marking a spot on the big map, placing and rowing a boat
+with the real keys, getting out, boats saved, snow melting in the plains,
+two village teleports with Wayfolk there. Screenshots in
+docs/screenshots/phase15_*.
+
+**Not done**: boats are not shared in multiplayer yet (joiners are told);
+maps show only land that has been loaded, not a saved explored-area map.
+
