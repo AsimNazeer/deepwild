@@ -282,6 +282,24 @@ static func draw(img: Image, shape: String, c: Color, c2: Color) -> bool:
 				img.set_pixel(4, y, c)
 				img.set_pixel(27, y, c)
 			_outline_pass(img, dark)
+		"saddle":
+			# Seat with a raised back, a flap hanging down and a steel stirrup.
+			for y in range(11, 17):
+				for x in range(5, 27):
+					var arch := absi(x - 16) * absi(x - 16) / 24
+					if y >= 11 + arch:
+						img.set_pixel(x, y, hi if y < 13 + arch else c)
+			for y in range(7, 12):
+				for x in range(21, 26):
+					img.set_pixel(x, y, c)
+			for y in range(16, 24):
+				for x in range(10, 20):
+					img.set_pixel(x, y, c.darkened(0.15))
+			for k in range(22, 28):
+				_put(img, 13, k, Color("c8c8d0"))
+			for x in range(11, 16):
+				_put(img, x, 28, Color("c8c8d0"))
+			_outline_pass(img, dark)
 		"scrap":
 			_blob(img, Vector2(16, 17), 9.0, c, c.lightened(0.25), 5)
 			for i in 6:

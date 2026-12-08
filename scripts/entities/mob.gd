@@ -51,6 +51,17 @@ var home := Vector3.INF
 ## villagers as well as players.
 var raider := false
 var raid_center := Vector3.INF
+## Companions (Phase 17): the owner's name ("" = wild), whether a pet
+## is sitting, whether a mount wears a saddle and who rides it.
+var tamer := ""
+var sitting := false
+var saddled := false
+var rider: Node3D = null
+## What hurt it last (pets bite back) and when (msec).
+var last_attacker: Node3D = null
+var last_attacker_ms := 0
+var pet_target: Node3D = null
+var _bite_t := 0.0
 ## Boss: attack pattern timers.
 var _boss_t := 0.0
 var _boss_phase2 := false
@@ -108,6 +119,7 @@ func _ready() -> void:
 	_apply_size()
 	if def.trader:
 		set_profession(profession)
+	refresh_gear()
 
 
 func set_profession(p: int) -> void:
@@ -148,6 +160,13 @@ func net_flags() -> int:
 	f |= (profession & 3) << 22
 	if def.boss:
 		f |= (clampi(int(float(vitals.health) / vitals.max_health * 127.0), 0, 127)) << 24
+	else:
+		if tamer != "":
+			f |= 1 << 24
+		if saddled:
+			f |= 1 << 25
+		if sitting:
+			f |= 1 << 26
 	return f
 
 
@@ -181,6 +200,10 @@ var _lod_frames := 0
 
 func _process_body(dt: float) -> void:
 	dt = minf(dt, 0.05)
+	if rider != null:
+		if is_instance_valid(rider) and not vitals.dead:
+			return  # the rider drives it (ride_step)
+		rider = null
 	if world == null or not world.is_loaded_at(floori(body.position.x), floori(body.position.z)):
 		return
 	_near_timer -= dt
@@ -228,7 +251,11 @@ func update(dt: float) -> void:
 	match def.behaviour:
 		"passive":
 			_animal_timers(dt)
-			if _flee_timer > 0.0:
+			var pw := _pet_ai(dt) if def.pet and tamer != "" else Vector3.INF
+			if pw != Vector3.INF:
+				wish = pw
+				speed = _pet_speed
+			elif _flee_timer > 0.0:
 				wish = _flat(body.position - _flee_from)
 				speed = def.chase_speed
 			else:
@@ -374,7 +401,8 @@ func _melee(_dt: float) -> Vector3:
 		if _attack_timer <= 0.0:
 			_attack_timer = def.attack_cooldown
 			_attack_anim = 1.0
-			target.vitals.damage(def.damage, "mob", body.position)
+			if target.vitals.damage(def.damage, "mob", body.position):
+				Mob.note_attack(self, target)
 		if def.behaviour == "leaper" or dist < def.attack_range * 0.6:
 			return _flat(to) * 0.2
 	# Leapers pounce from a few blocks away.
@@ -732,8 +760,9 @@ func hurt(amount: int, from: Vector3, cause: String = "player") -> bool:
 	if not vitals.damage(amount, cause, from):
 		return false
 	if def.behaviour == "passive":
-		_flee_timer = 5.0
-		_flee_from = from
+		if not (def.pet and tamer != ""):
+			_flee_timer = 5.0
+			_flee_from = from
 	else:
 		provoked = true
 	return true
@@ -755,6 +784,14 @@ func _on_died(_cause: String) -> void:
 	model.start_death()
 	Sfx.play("mob_death", body.position + Vector3(0, def.height * 0.5, 0), 0.0, mob_pitch())
 	remove_from_group("living")
+	if rider != null and is_instance_valid(rider) and rider.has_method("dismount"):
+		rider.dismount()
+	if tamer != "":
+		var o := owner_node()
+		if o != null and o.has_signal("notice"):
+			o.notice.emit(Lang.f("Your %s died", [def.display_name]))
+	if drops_root != null and saddled:
+		DroppedItem.spawn(drops_root, world, body.position + Vector3(0, 0.8, 0), ItemStack.new("saddle", 1), Vector3(0, 3.0, 0))
 	if drops_root != null and not exploded and not is_baby():
 		for dr in def.drops:
 			var n := _rng.randi_range(int(dr[1]), int(dr[2]))
@@ -762,3 +799,202 @@ func _on_died(_cause: String) -> void:
 				DroppedItem.spawn(drops_root, world, body.position + Vector3(0, 0.5, 0), ItemStack.new(dr[0], n),
 						Vector3(_rng.randf_range(-1.5, 1.5), 3.0, _rng.randf_range(-1.5, 1.5)))
 	killed.emit(self)
+
+
+# ------------------------------------------------------------------ companions (Phase 17)
+
+const PET_FOLLOW := 4.0
+const PET_TELEPORT := 24.0
+## Pets forget a fight after this long (msec) and do not chase further
+## than this from their keeper.
+const PET_MEMORY_MS := 10000
+const PET_LEASH := 20.0
+var _pet_speed := 1.4
+
+
+## Remembers who hit whom, for pets that defend or help their keeper.
+static func note_attack(attacker: Node, victim: Node) -> void:
+	var now := Time.get_ticks_msec()
+	if victim != null and is_instance_valid(victim) and "last_attacker" in victim:
+		victim.last_attacker = attacker
+		victim.last_attacker_ms = now
+	if attacker != null and is_instance_valid(attacker) and "last_attacked" in attacker:
+		attacker.last_attacked = victim
+		attacker.last_attacked_ms = now
+
+
+func is_tamed() -> bool:
+	return tamer != ""
+
+
+## Shows the collar and saddle parts to match the state.
+func refresh_gear() -> void:
+	if model == null:
+		return
+	model.set_role_visible("collar", tamer != "")
+	model.set_role_visible("saddle", saddled)
+	model.position.y = -0.12 * def.height if sitting else 0.0
+
+
+## The player who owns it, if they are here. In single player the only
+## player is the keeper even if they changed their name.
+func owner_node() -> Node3D:
+	if tamer == "" or not is_inside_tree():
+		return null
+	var list := get_tree().get_nodes_in_group("player")
+	for p in list:
+		if "player_name" in p and String(p.player_name) == tamer:
+			return p
+	if list.size() == 1 and list[0] is Player:
+		return list[0]
+	return null
+
+
+func is_owned_by(p: Node) -> bool:
+	return tamer != "" and p != null and owner_node() == p
+
+
+## One try at taming with the creature's tame item. Returns true if it is
+## now tamed by `p`.
+func try_tame(p: Node, roll: float = -1.0) -> bool:
+	if vitals.dead or tamer != "" or is_baby():
+		return false
+	if roll < 0.0:
+		roll = _rng.randf()
+	if roll >= def.tame_chance:
+		return false
+	tamer = String(p.player_name) if "player_name" in p and String(p.player_name) != "" else "Player"
+	sitting = false
+	_flee_timer = 0.0
+	vitals.health = vitals.max_health
+	refresh_gear()
+	_hearts()
+	Sfx.play("love", body.position + Vector3(0, def.height, 0), -2.0, mob_pitch())
+	return true
+
+
+## Heals a tamed creature with one of its foods. Returns true if eaten.
+func heal_with(item_key: String) -> bool:
+	if vitals.dead or tamer == "" or not item_key in def.heal_foods or vitals.health >= vitals.max_health:
+		return false
+	vitals.health = mini(vitals.max_health, vitals.health + 6)
+	_hearts()
+	return true
+
+
+func toggle_sit() -> void:
+	sitting = not sitting
+	pet_target = null
+	body.velocity.x = 0.0
+	body.velocity.z = 0.0
+	refresh_gear()
+
+
+## Tamed pet: sit, fight, follow, or (INF) let the animal code wander.
+func _pet_ai(dt: float) -> Vector3:
+	_bite_t = maxf(0.0, _bite_t - dt)
+	if sitting:
+		_pet_speed = 0.0
+		return Vector3.ZERO
+	var keeper := owner_node()
+	_choose_pet_target(keeper)
+	if pet_target != null:
+		var to: Vector3 = pet_target.body.position - body.position
+		var dist := Vector2(to.x, to.z).length()
+		_look_pitch = atan2(pet_target.eye_position().y - eye_position().y, maxf(dist, 0.1))
+		var reach: float = def.attack_range + float(pet_target.def.half_width)
+		if dist < reach and absf(to.y) < 2.0:
+			if _bite_t <= 0.0:
+				_bite_t = def.attack_cooldown
+				_attack_anim = 1.0
+				if pet_target.hurt(def.damage, body.position, "pet"):
+					Mob.note_attack(self, pet_target)
+			_pet_speed = def.walk_speed
+			return _flat(to) * 0.2
+		_pet_speed = def.chase_speed
+		return _flat(to)
+	if keeper == null:
+		return Vector3.INF
+	var d: Vector3 = keeper.body.position - body.position
+	var flat_d := Vector2(d.x, d.z).length()
+	var flies: bool = "flying" in keeper and keeper.flying
+	if flat_d > PET_TELEPORT and not flies:
+		teleport_near(keeper.body.position)
+		return Vector3.ZERO
+	if flat_d > PET_FOLLOW:
+		_pet_speed = def.chase_speed if flat_d > 9.0 else def.walk_speed * 2.2
+		return _flat(d)
+	# Close by: stay and face the owner (no wandering off).
+	_pet_speed = def.walk_speed
+	if flat_d > 0.5:
+		yaw = lerp_angle(yaw, atan2(-d.x, -d.z), clampf(dt * 4.0, 0.0, 1.0))
+	return Vector3.ZERO
+
+
+func _valid_foe(m: Variant, keeper: Node3D) -> bool:
+	if m == null or not is_instance_valid(m) or not (m is Mob) or m == self:
+		return false
+	var mob: Mob = m
+	if mob.vitals.dead or mob.tamer == tamer:
+		return false
+	var centre: Vector3 = keeper.body.position if keeper != null else body.position
+	return mob.body.position.distance_to(centre) < PET_LEASH
+
+
+func _choose_pet_target(keeper: Node3D) -> void:
+	if pet_target != null and not _valid_foe(pet_target, keeper):
+		pet_target = null
+	if pet_target != null:
+		return
+	var now := Time.get_ticks_msec()
+	if keeper != null:
+		if "last_attacker" in keeper and now - int(keeper.last_attacker_ms) < PET_MEMORY_MS and _valid_foe(keeper.last_attacker, keeper):
+			pet_target = keeper.last_attacker
+			return
+		if "last_attacked" in keeper and now - int(keeper.last_attacked_ms) < PET_MEMORY_MS and _valid_foe(keeper.last_attacked, keeper):
+			pet_target = keeper.last_attacked
+			return
+	if now - last_attacker_ms < PET_MEMORY_MS and _valid_foe(last_attacker, keeper):
+		pet_target = last_attacker
+
+
+## Jumps the pet to a free spot next to `at` (it lost its keeper).
+func teleport_near(at: Vector3) -> bool:
+	for k in 12:
+		var a := float(k) * TAU / 12.0
+		var p := at + Vector3(cos(a), 0, sin(a)) * (1.5 + float(k % 2))
+		var x := floori(p.x)
+		var z := floori(p.z)
+		for dy in [0, 1, -1, 2]:
+			var y: int = floori(at.y) + dy
+			if world.is_solid(x, y - 1, z) and not world.is_solid(x, y, z) and not world.is_solid(x, y + 1, z):
+				body.position = Vector3(x + 0.5, y + 0.01, z + 0.5)
+				body.velocity = Vector3.ZERO
+				position = body.position
+				return true
+	return false
+
+
+## The seat of a mount in world space.
+func seat_position() -> Vector3:
+	return body.position + Vector3(0, def.height * 0.82, 0)
+
+
+## A step of a ridden mount: the rider steers (`wish` in world space) and
+## jumps; the mount runs its own physics.
+func ride_step(dt: float, wish: Vector3, jump: bool) -> void:
+	dt = minf(dt, 0.05)
+	if world == null or not world.is_loaded_at(floori(body.position.x), floori(body.position.z)):
+		return
+	_jump_cooldown = maxf(0.0, _jump_cooldown - dt)
+	vitals.update(dt, body, def.eye_height)
+	if vitals.dead:
+		return
+	if jump and body.on_ground and not body.in_water:
+		body.velocity.y = def.ride_jump
+		_jump_cooldown = 0.3
+	var sp := def.ride_speed * (0.35 if body.in_water else 1.0)
+	_move(dt, wish, sp)
+	position = body.position
+	rotation.y = yaw
+	model.animate(dt, Vector2(body.velocity.x, body.velocity.z).length(), 0.0, 0.0, 0.0, vitals.burning > 0.0)

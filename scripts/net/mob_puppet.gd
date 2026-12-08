@@ -67,6 +67,10 @@ func push(pos: Vector3, yaw: float, p_pitch: float, flags: int) -> void:
 			model.tint_role("trim", Trading.PROFESSIONS[mini(profession, Trading.PROFESSIONS.size() - 1)]["color"])
 	if def.boss:
 		vitals.health = roundi(float((flags >> 24) & 127) / 127.0 * vitals.max_health)
+	elif model != null and (def.pet or def.rideable):
+		model.set_role_visible("collar", (flags & (1 << 24)) != 0)
+		model.set_role_visible("saddle", (flags & (1 << 25)) != 0)
+		model.position.y = -0.12 * def.height if (flags & (1 << 26)) != 0 else 0.0
 	in_love = (flags & (1 << 21)) != 0
 	attack = float((flags >> 4) & 0xFF) / 255.0
 	var new_fuse := float((flags >> 12) & 0xFF) / 255.0

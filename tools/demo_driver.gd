@@ -646,6 +646,201 @@ func _run_phase16() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 17 (companions): -- --dw-demo=<dir> --dw-phase17
+func _run_phase17() -> void:
+	WorldStorage.delete_world("P17_World")
+	var folder := WorldStorage.create_world("P17 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 17)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	g.time_frozen = true
+	g.time_of_day = 0.36
+	g.mobs.enabled = false
+	await _wait(3.0)
+	# A flat meadow to play in.
+	var bp := p.body.position
+	var x0 := floori(bp.x)
+	var z0 := floori(bp.z)
+	var gy := floori(bp.y) - 1
+	for z in range(z0 - 40, z0 + 8):
+		for x in range(x0 - 8, x0 + 9):
+			w.set_block(x, gy, z, BlockRegistry.id_of("grass"))
+			for y in range(gy + 1, gy + 10):
+				w.set_block(x, y, z, 0)
+	await _wait(2.0)
+	p.spawn_at(Vector3(x0 + 0.5, gy + 1.01, z0 + 0.5))
+	# --- Duskpaw: tame it with bones through the real right-click.
+	var d: Mob = g.mobs.spawn("duskpaw", Vector3(x0 + 0.5, gy + 1.01, z0 - 2.5))
+	p.inventory.set_slot(0, ItemStack.new("bone", 30))
+	p.inventory.selected = 0
+	var tries := 0
+	while not d.is_tamed() and tries < 30:
+		d.body.position = Vector3(x0 + 0.5, gy + 1.01, z0 - 2.5)
+		d.body.velocity = Vector3.ZERO
+		await _wait(0.1)
+		_look_at_mob(p, d)
+		await _wait(0.1)
+		await _tap("use")
+		await _wait(0.2)
+		tries += 1
+	_check(d.is_tamed() and d.model.role_visible("collar"), "bones tame a Duskpaw (%d tries); it wears a collar" % tries)
+	_check(p.inventory.count_of("bone") == 30 - tries, "each try uses a bone")
+	await _wait(0.5)
+	_look_at_mob(p, d)
+	await _shot("p17_duskpaw_tamed")
+	# It follows: walk away 14 blocks.
+	p.spawn_at(Vector3(x0 + 0.5, gy + 1.01, z0 - 16.5))
+	var dist := await _wait_pet_near(p, d, 5.0, 20.0)
+	_check(dist < 5.0, "the Duskpaw follows its owner (%.1f blocks away)" % dist)
+	# Sit, by right-click with an empty hand.
+	p.inventory.selected = 3
+	# Step up to it.
+	var to_pet := d.body.position - p.body.position
+	to_pet.y = 0.0
+	p.spawn_at(d.body.position - to_pet.normalized() * 2.0 + Vector3(0, 0.01, 0))
+	await _wait(0.3)
+	_look_at_mob(p, d)
+	await _wait(0.1)
+	_look_at_mob(p, d)
+	await _wait(0.2)
+	await _tap("use")
+	await _wait(0.3)
+	_check(d.sitting, "right-click with an empty hand tells it to sit")
+	_look_at_mob(p, d)
+	await _shot("p17_duskpaw_sitting")
+	var sit_at := d.body.position
+	p.spawn_at(Vector3(x0 + 0.5, gy + 1.01, z0 - 28.5))
+	await _wait(3.0)
+	_check(d.body.position.distance_to(sit_at) < 0.5, "a sitting Duskpaw stays where it is")
+	d.toggle_sit()
+	dist = await _wait_pet_near(p, d, 5.0, 20.0)
+	_check(dist < 5.0, "told to follow again, it comes (%.1f blocks)" % dist)
+	# It joins in when you hit something.
+	var boar: Mob = g.mobs.spawn("bristleboar", p.body.position + Vector3(0, 0, -2.5))
+	boar.vitals.max_health = 60
+	boar.vitals.health = 60
+	await _wait(0.3)
+	_look_at_mob(p, boar)
+	await _wait(0.1)
+	await _tap("attack")
+	var after_hit := boar.vitals.health
+	_check(after_hit < 60, "the player hits a Bristleboar")
+	var fought := 0.0
+	var shot_taken := false
+	while fought < 20.0 and is_instance_valid(boar) and not boar.vitals.dead and boar.vitals.health >= after_hit:
+		await _wait(0.25)
+		fought += 0.25
+		if not shot_taken and d.pet_target == boar and d.body.position.distance_to(boar.body.position) < 2.5:
+			_look_at_mob(p, boar)
+			await _shot("p17_duskpaw_fights")
+			shot_taken = true
+	_check(not is_instance_valid(boar) or boar.vitals.dead or boar.vitals.health < after_hit, "the Duskpaw joins the fight (%d -> %d)" % [after_hit, boar.vitals.health if is_instance_valid(boar) else 0])
+	if is_instance_valid(boar):
+		boar.queue_free()
+	# --- Galloper: apples, a saddle, then ride.
+	var gal: Mob = g.mobs.spawn("galloper", p.body.position + Vector3(2.5, 0, -3.0))
+	p.inventory.set_slot(1, ItemStack.new("apple", 40))
+	p.inventory.set_slot(2, ItemStack.new("saddle", 1))
+	p.inventory.selected = 1
+	tries = 0
+	while not gal.is_tamed() and tries < 40:
+		gal.body.velocity = Vector3.ZERO
+		_look_at_mob(p, gal)
+		await _wait(0.1)
+		await _tap("use")
+		await _wait(0.2)
+		tries += 1
+	_check(gal.is_tamed(), "apples win a Galloper over (%d apples)" % tries)
+	p.inventory.selected = 2
+	_look_at_mob(p, gal)
+	await _wait(0.2)
+	await _tap("use")
+	await _wait(0.3)
+	_check(gal.saddled and gal.model.role_visible("saddle"), "the Saddle goes on")
+	_look_at_mob(p, gal)
+	await _shot("p17_galloper_saddled")
+	p.inventory.selected = 3
+	_look_at_mob(p, gal)
+	await _wait(0.2)
+	await _tap("use")
+	await _wait(0.3)
+	_check(p.riding == gal, "right-click the saddled Galloper to ride it")
+	p.yaw = 0.0
+	p.pitch = -0.15
+	var start := gal.body.position
+	var t0 := Time.get_ticks_msec()
+	Input.action_press("move_forward")
+	var top_speed := 0.0
+	for k in 25:
+		await _wait(0.1)
+		top_speed = maxf(top_speed, Vector2(gal.body.velocity.x, gal.body.velocity.z).length())
+		if k == 10:
+			p.pitch = -0.75
+			await _wait(0.15)
+			await _shot("p17_galloper_riding")
+			p.pitch = -0.15
+	Input.action_release("move_forward")
+	var secs := float(Time.get_ticks_msec() - t0) / 1000.0
+	var moved := Vector2(gal.body.position.x - start.x, gal.body.position.z - start.z).length()
+	_check(moved > 6.0 and top_speed > 7.5, "galloping: %.1f blocks, top speed %.1f blocks/s (%.1f s real time)" % [moved, top_speed, secs])
+	_check(p.body.position.distance_to(gal.seat_position()) < 0.05, "the rider stays in the saddle")
+	await _wait(2.0)
+	dist = Vector2(d.body.position.x - p.body.position.x, d.body.position.z - p.body.position.z).length()
+	_check(dist < 30.0, "the Duskpaw keeps up: it jumps to you when more than 24 blocks behind (%.1f blocks)" % dist)
+	await _tap("sneak")
+	await _wait(0.3)
+	_check(p.riding == null, "Sneak gets off")
+	g.save_game()
+	var saved: Array = g.mobs.to_data()
+	var found_pet := false
+	var found_mount := false
+	for e in saved:
+		if e.get("k", "") == "duskpaw" and e.get("tm", "") != "":
+			found_pet = true
+		if e.get("k", "") == "galloper" and e.get("sd", false):
+			found_mount = true
+	_check(found_pet and found_mount, "the save keeps the tamed Duskpaw and the saddled Galloper")
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
+## Waits (up to max_sec) until the pet is within `near` blocks. Returns the distance.
+func _wait_pet_near(p: Player, d: Mob, near: float, max_sec: float) -> float:
+	var t := 0.0
+	var dist := 999.0
+	while t < max_sec:
+		dist = Vector2(d.body.position.x - p.body.position.x, d.body.position.z - p.body.position.z).length()
+		if dist < near:
+			break
+		await _wait(0.25)
+		t += 0.25
+	return dist
+
+
+## A real button tap through the input queue, so "just pressed" fires.
+func _tap(action: String) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await _wait(0.12)
+	var up := InputEventAction.new()
+	up.action = action
+	up.pressed = false
+	Input.parse_input_event(up)
+
+
+func _look_at_mob(p: Player, m: Node3D) -> void:
+	if not is_instance_valid(m):
+		return
+	var to: Vector3 = m.body.position + Vector3(0, m.def.height * 0.5, 0) - p.eye_position()
+	p.yaw = atan2(-to.x, -to.z)
+	p.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+
+
 ## Phase 16 demo: aims (allowing for the drop), draws fully with the real
 ## Use key and lets go. True when the draw bar showed.
 func _aim(p: Player, m: Node3D, bow_key: String) -> void:
@@ -1609,6 +1804,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase17" in OS.get_cmdline_user_args():
+		await _run_phase17()
 		return
 	if "--dw-phase16" in OS.get_cmdline_user_args():
 		await _run_phase16()

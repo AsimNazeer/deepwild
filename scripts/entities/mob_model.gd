@@ -39,6 +39,23 @@ func build(p_def: MobRegistry.MobDef) -> void:
 		elif role in ["bulb", "bulb_eye"]:
 			parent = _bulb
 		_make_part(p, parent)
+	# Gear (Phase 17) only shows once the creature is tamed or saddled.
+	for role in GEAR_ROLES:
+		set_role_visible(role, false)
+
+
+## Parts that show only when earned: a pet's collar, a mount's saddle.
+const GEAR_ROLES := ["collar", "saddle"]
+
+
+func set_role_visible(role: String, on: bool) -> void:
+	for pv in _pivots.get(role, []):
+		pv.visible = on
+
+
+func role_visible(role: String) -> bool:
+	var list: Array = _pivots.get(role, [])
+	return not list.is_empty() and list[0].visible
 
 
 func _make_part(p: Array, parent: Node3D) -> Node3D:
