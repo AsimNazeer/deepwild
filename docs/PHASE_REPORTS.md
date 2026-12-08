@@ -796,3 +796,36 @@ older play-throughs (18 down to 4) pass.
 **Not done**: two riders on one Galloper or boat. The network test does
 not walk a joiner around to check that their pet follows them (the same
 code as single player, which is tested there).
+
+## Phase 20 report (oceans and underwater life) - 2026-12-09, version 1.8.0
+
+**Done and tested**
+* Sea plants that live in the water: Brinegrass meadows on sea, river and
+  lake floors, tall swaying Tidewrack in open and deep ocean, glowing
+  Glowpolyps on warm reefs. You swim and breathe through them like water;
+  breaking one leaves water; cutting Tidewrack low frees the pieces above.
+  They can only be planted in still water on the floor.
+* Under water the view turns blue-green with near fog (darker at night).
+* Sea creatures: Silverfin schools (dart away from you; drop Silverfin),
+  Driftbells (glowing, drift, sting and slow whoever bumps them; drop
+  Drift Gel), Murkfangs (deep-water eels that hunt swimmers but leave
+  people on land alone; drop Murk Scales). Sea creatures choke on land and
+  have their own spawn limit.
+* Sea gear: Tide Helm (air lasts 3x, clear view to 40 blocks), Swimfins
+  (swim 1.6x faster), Driftlamp (full light, works under water), Roasted
+  Tidewrack (smelted snack).
+* Multiplayer: joiners see sea creatures swim and tilt; sea plant edits work
+  both ways.
+
+**Checks**: all 1093 automated checks pass (55 new: sea plant rules, the
+mesher drawing no water walls around plants, ocean generation for seed
+4242, fish, Driftbell and Murkfang behaviour, spawning, Tide Helm air use,
+Swimfins speed). New `--dw-phase20` play-through: dove into the ocean east
+of spawn (19 deep, hundreds of sea plants), planted Brinegrass with the real
+Use key, broke it (water left), watched a Silverfin school, wore the Tide
+Helm, lit the sea floor at night, and got bitten by a Murkfang. All 12
+older play-throughs pass. The two-copy network test passes with a new step:
+the joiner sees Brinegrass and a Silverfin in a pool and breaks the plant,
+and the host has water there. Screenshots in docs/screenshots/phase20_*.
+
+**Not done**: shipwrecks and sunken treasure (Phase 22).
