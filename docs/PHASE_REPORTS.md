@@ -829,3 +829,31 @@ the joiner sees Brinegrass and a Silverfin in a pool and breaks the plant,
 and the host has water there. Screenshots in docs/screenshots/phase20_*.
 
 **Not done**: shipwrecks and sunken treasure (Phase 22).
+
+## Phase 21 report (more Glowdust circuit parts) - 2026-12-09, version 1.9.0
+
+**Done and tested**
+* Glowdust Relay: takes power from behind only and sends full power out of
+  its front after a delay (0.1 s; right-click for 0.2, 0.3, 0.4 s, the pin on
+  top moves). One way only, and it renews a weak signal.
+* Glowdust Inverter: on while nothing powers it from behind, off while
+  something does. Wired back into itself it blinks (a clock).
+* Power through blocks: solid blocks carry power from a Lever, Button or
+  Plate on them, a Relay or Inverter pointing in, or a live trail on or
+  ending at them, to the lamps, doors, Pushers and Relays touching them.
+  Glass, leaves and circuit parts do not carry power.
+* Clinging Pusher (Pusher + Drift Gel): pushes, and pulls the block back
+  when the power goes (not chests, furnaces or other unmovable blocks).
+* Multiplayer: the host runs the new parts; joiners see the results and can
+  change a Relay's delay.
+
+**Checks**: all 1134 automated checks pass (41 new: relay delays and
+one-way rule, inverter and clock, power through blocks, clinging pusher
+pull and its limits). New `--dw-phase21` play-through: built a relay line,
+an inverter clock and a clinging pusher door with the real keys. It passed.
+The two-copy network test passes with a new step: the joiner sees a
+switched-on Relay and its lamp, right-clicks it, and the host has the new
+delay while the line keeps working. Screenshots in docs/screenshots/phase21_*.
+
+**Not done**: a Relay or Inverter that was about to switch when you saved
+switches only when something near it next changes.
