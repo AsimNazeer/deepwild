@@ -84,6 +84,10 @@ static func id_of(key: String) -> int:
 
 
 static func get_biome(id: int) -> Biome:
+	if biomes.is_empty():
+		init()  # a joiner can ask before any terrain generator has loaded the list
+		if biomes.is_empty():
+			return null
 	return biomes[clampi(id, 0, biomes.size() - 1)]
 
 
