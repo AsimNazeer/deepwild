@@ -4,14 +4,14 @@ Everything that could be built and tested on the build machine is done
 (see docs/PHASE_REPORTS.md). These steps need you, your accounts or your
 devices.
 
-## 1. Keep the release signing key safe
-The Android release key was made on the build machine. Google Play ties the
-app to one key forever, so before uploading:
-- either make your own key on your PC (`keytool -genkeypair -keystore
-  deepwild-release.p12 -storetype PKCS12 -alias deepwild -keyalg RSA
-  -keysize 4096 -validity 10000`) and rebuild the APK with it,
-- or ask for the current key to be handed to you, and store it somewhere
-  safe (not in the repository).
+## 1. Your upload key (for Google Play)
+Google Play keeps the real app signing key itself ("Play App Signing").
+You only need an upload key, which you make on your own PC: the Play kit
+(step 3) makes it the first time you run it (deepwild-upload.p12, with a
+password you choose). Back the file and its password up in two places
+(for example a USB stick and a cloud drive). If it is lost, Google can
+reset it, but that takes days. The key on the build machine is only for
+the APK you install yourself.
 
 ## 2. Test on a real phone and a controller
 Install `Deepwild-<version>.apk` on your Android phone. Check: the game
@@ -20,10 +20,13 @@ starts, touch controls feel right, a world loads in reasonable time on the
 controller and try moving, mining and the menus.
 
 ## 3. Google Play
-- Build the App Bundle: install Java, get `bundletool-all-<ver>.jar` from
-  https://github.com/google/bundletool/releases and aapt2 (Android SDK
-  build-tools, or the Ubuntu/WSL package `aapt`), then run
-  `KEYSTORE=... KEY_PASS=... BUNDLETOOL=bundletool-all.jar sh tools/android/build_aab.sh build/Deepwild-<version>.apk`.
+- Build the App Bundle on your Windows PC: install a JDK (Eclipse Temurin
+  21 from https://adoptium.net, tick "Add to PATH"), unzip
+  Deepwild-Play-Kit.zip, double-click make_play_bundle.bat. It downloads
+  Google's tools, makes your upload key the first time, and writes
+  Deepwild-<version>.aab next to it. (The same script is in
+  tools/android/make_play_bundle.ps1; tools/android/build_aab.sh does it
+  on Linux.)
 - Create the app in Play Console, upload the .aab.
 - Store listing text: docs/store/LISTING.md. Graphics: docs/store/.
 - Content rating questionnaire: answers in docs/store/AGE_RATING.md.
