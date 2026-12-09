@@ -919,3 +919,35 @@ pulled back, and gets out when the host does. Screenshots in
 docs/screenshots/phase23_*.
 
 **Not done**: two riders only for players (no pets as passengers).
+
+## Phase 24 report (saves and release tools) - 2026-12-09, version 1.12.0
+
+**Done and tested**
+* Region-file saves: each realm keeps its changed columns 32x32 to a region
+  file (`chunks/r_X_Z.dwr`) instead of one file per column, so a world has
+  far fewer files and backups are quicker. Columns saved while unloading are
+  written on a worker every 2 seconds, and on save, quit and window close.
+  Each region is written in one safe step. A damaged region is set aside and
+  its columns are made again.
+* Older worlds still load: their single-column files move into regions at
+  the next save.
+* Google Play bundle script (`tools/android/build_aab.sh`): turns the signed
+  release APK into a signed .aab with aapt2, Google's bundletool and
+  jarsigner. Not run yet: this build machine did not allow running the
+  bundletool program.
+* Privacy policy page (`docs/privacy.html`), also published as a page that
+  can be shared publicly for the Play listing.
+* Feature notes: rows that still said "Not done" for things finished later
+  (snow cover, brewing while away, raids, melting) now point to those phases.
+
+**Checks**: all 1209 automated checks pass (10 new: 25 columns in 4 region
+files, a fresh reader gets every column back, an update keeps the other
+columns, an old single-column save is read and moved into its region, a
+damaged region is set aside). New `--dw-phase24` play-through: placed a
+block at spawn, travelled 700 blocks away (the spawn columns went into
+region files, no single-column files), placed another block, saved and quit
+to the menu, opened the world again and found both blocks. Screenshots in
+docs/screenshots/phase24_*. All 16 older play-throughs (Phases 4 to 23) pass.
+The two-copy network test passes.
+
+**Not done**: the .aab itself (see above).
