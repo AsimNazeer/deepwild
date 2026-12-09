@@ -887,3 +887,35 @@ test passes with a new step: the joiner reads a Treasure Map and gets the
 same spot as the host. Screenshots in docs/screenshots/phase22_*.
 
 **Not done**: no new sea temples or underwater ruins yet.
+
+## Phase 23 report (sunken temples and riding together) - 2026-12-09, version 1.11.0
+
+**Done and tested**
+* Tide Temples: stepped Tidestone temples on deep sea floors (at most one
+  per 10x10-chunk area; 37 within 1500 blocks of spawn on seed 4242). A
+  flooded hall with four doorways, Tide Lanterns, and a lit vault with a
+  chest of riches (always 6-12 emeralds). Three Murkfangs guard each temple
+  the first time a player comes near (not in Peaceful).
+* Sunken ruins: broken Tidestone walls on shallower sea floors, half with a
+  ruin chest.
+* New blocks: Tidestone, Tidestone Bricks, Tide Lantern (full light, works
+  under water).
+* Two riders: a boat or a saddled Galloper takes a second person behind the
+  one steering. Anyone may sit behind; the person behind cannot steer and
+  gets out when the one in front does (or the Galloper dies).
+* Circuits: a Relay or Inverter waiting to switch, and a pressed Button, are
+  saved with the world and carry on after loading.
+* Android: a monochrome launcher icon for themed icons (Android 13+).
+
+**Checks**: all 1199 automated checks pass (32 new: circuit timers through a
+save, two riders in a boat and on a Galloper, temple shape and vault chest,
+sunken ruins, new blocks and recipes). New `--dw-phase23` play-through: went
+to the nearest temple, saw it from the water with a Tide Helm, three
+Murkfangs came to guard it, swam into the vault and opened the chest
+(18 emeralds). The ocean (Phase 20) and companion (Phase 17) play-throughs
+pass too. The two-copy network test passes with a new step: the host rows a
+boat with the joiner sitting behind; the joiner moves with it without being
+pulled back, and gets out when the host does. Screenshots in
+docs/screenshots/phase23_*.
+
+**Not done**: two riders only for players (no pets as passengers).
