@@ -119,7 +119,7 @@ How to play together: one player opens a world and presses **Open to others** in
 | Icon and splash | Done | Original crystal-stone cube icon (Windows exe icon embedded, Android launcher icons incl. adaptive), dark splash screen with the Deepwild logo |
 | Rolling backups | Done | A zip of the world when it is opened (at most every 20 min), newest 3 kept in user://backups; "Restore backup" on the main menu makes a new world "<name> (backup)"; tested |
 | Crash log | Done | Godot file logging on: user://logs/godot.log (last 5 kept) |
-| Region-file saves | Not done | Saves stay one compressed file per column (works; fine for now) |
+| Region-file saves | Done (Phase 24) | Columns are kept 32x32 to a region file (r_X_Z.dwr) instead of one file each; older per-column saves still load and move into regions on the next save |
 | Privacy policy and terms | Done | docs/PRIVACY.md and docs/TERMS.md: the game collects nothing, no accounts, no analytics |
 | Analytics / online crash reporting | Not done (on purpose) | Nothing is sent anywhere |
 | iOS export, store listings | Not done | Needs an Apple developer account and a Mac; store material needs Asim's choices |
@@ -135,7 +135,7 @@ How to play together: one player opens a world and presses **Open to others** in
 | Breeding | Done | Holding an animal's food makes it follow you; feed two adults and they make a baby (small, grows up in 10 min, faster if fed); parents rest 5 min; babies saved; joiners can feed animals (checked by the host) |
 | Fishing | Done | Fishing Rod (3 sticks + 2 silk thread); cast into water, wait for the float to dip (5-18 s, sooner in rain), reel in within about a second; mostly Silverfin, some Ember Carp, rare Glowgill, a little junk, very rarely an emerald; the rod wears |
 | Beds | Done | Bed (3 wool + 3 planks). Right-click sets your respawn point (kept if you die elsewhere; lost if the bed is broken). At night or in a storm you can sleep (not with hostile creatures within 8 blocks) and wake at morning with the storm gone; in multiplayer everyone must be in bed |
-| Snow cover, ice forming | Not done | Snow falls as particles only |
+| Snow cover, ice forming | Done (Phase 13) | Snow layers settle in snowy biomes and still water freezes (see Phase 13) |
 
 ## Phase 9: Equipment and building (done 2026-12-07)
 | Feature | Status | Notes |
@@ -147,7 +147,7 @@ How to play together: one player opens a world and presses **Open to others** in
 | Anvil | Done | 7 iron ingots. Mend with the item's material (a quarter per unit), join two of the same item (wear adds up +12%, enchantments merge, equal levels go up one), upgrade diamond to Abyssite |
 | Enchanting | Done | Enchanting Table (diamond x2, obsidian x4, lapis). Three offers paid with 1, 2 or 3 Lapis, new offers after each enchant. Swiftcut (mine faster), Steadfast (wears slower), Bounty (extra gems/dust from ore), Keen (+1.5 damage per level), Flame Edge (sets on fire), Warding (4% less damage per level, armour), Featherfall (boots), Lure (rod). Enchanted items have a violet frame; tooltips list enchantments and durability |
 | Potions | Done | Glass Bottle (3 glass = 3), fill at water. Brewing Stand (ember quartz + 3 cobblestone): up to 3 water bottles + 1 ingredient, 5 seconds while the stand is open. Healing (Glimmer Crystal), Regeneration (Speckled Egg), Swiftness (Skyshard), Strength (Blast Spores), Fire Guard (Ember Quartz), Night Sight (Glowgill), Water Breathing (Silverfin). Effects show top right with time left and are saved |
-| Brewing while away | Not done | The stand only brews while its screen is open; items go back to your bag when you close it |
+| Brewing while away | Done (Phase 13) | Brewing Stands keep brewing with their screen closed (see Phase 13) |
 
 ## Phase 10: Endgame (done 2026-12-07)
 | Feature | Status | Notes |
@@ -159,7 +159,7 @@ How to play together: one player opens a world and presses **Open to others** in
 | Wayfolk villagers and trading | Done | 5 villagers per village, once (saved like animals; they stroll back home). Trim colour = trade: Farmer (green), Smith (grey), Scholar (purple). Right-click to trade; emeralds are their coin (they buy coal, iron, crops, thread, bones; sell bread, iron tools and armour, diamonds, lapis, bottles, potions). Joiners can trade too |
 | The Hollow King (boss) | Done | Umbral Beacon (4 Gloom Shards, 4 obsidian, glow lamp) used in the Hollow Reach summons it. 200 hearts, health bar on screen (joiners too). Ground slam (hurts and throws back everyone close), shadow bolts, at half health faster, triple bolts and calls Gloomstalkers every 25 s. Drops the Hollow Crown, Abyssite Scrap, emeralds and Gloom Shards |
 | Hollow Crown | Done | Helmet (4 armour, 5% toughness) that gives Night Sight while worn |
-| Villager breeding, raids, more professions | Not done | |
+| Villager breeding, raids, more professions | Mostly done (Phase 13) | Wayfolk families and raids were added in Phase 13; there are still three professions |
 
 ## Phase 11: Creative tools and platforms (done 2026-12-07)
 | Feature | Status | Notes |
@@ -168,9 +168,9 @@ How to play together: one player opens a world and presses **Open to others** in
 | World editor | Done | Builder's Wand (creative item list or /give): left-click a block for corner 1, right-click for corner 2, a cyan box shows the selection with its size. /pos1 and /pos2 do the same with the block you look at. /fill <block> (air clears), /replace <old> <new>, /copy, /paste (same place relative to you), /undo (last 10 edits). Up to 65,536 blocks per edit. Edits reach joiners like normal block changes |
 | Controller | Done | Play: left stick move, right stick look, triggers mine/place, A jump, B drop, X pick block, Y inventory, bumpers hotbar, sticks sprint/sneak, d-pad down eat, Back shows FPS, Start pause. Menus and inventory: the left stick (or d-pad) moves an on-screen pointer, A clicks, X right-clicks, right stick scrolls, B goes back. Tested with simulated controller input only (no real controller here) |
 | Language | Done | Settings > Language: English, اردو (Urdu) or Español. About 120 menu, settings, pause, inventory and station texts. Menus use right-to-left layout in Urdu; the play screen and inventory keep left-to-right so the hotbar matches keys 1-9. Urdu uses the bundled Noto Naskh Arabic font (SIL Open Font License) |
-| Item, creature and message translations | Not done | Item and creature names, tips and chat messages stay English |
+| Item, creature and message translations | Not done (on purpose) | Asim chose English only (Phase 14); the name lists are kept, switched off |
 | Performance | Done | Frame profiler (F3 shows ms per system; --dw-perf run). Creatures more than 40 blocks from every player and not chasing think every third frame. Inventory and pause menu shrink to fit small screens. Measured in this test machine (software graphics, so frame rates are not real): game code ~1-4 ms per frame (creatures 5.3 -> 2.4 ms after the change), the rest is drawing |
-| Real phone and controller check | Not done | Phase 12 |
+| Real phone and controller check | Needs Asim | Only a person with the phone or controller can do this |
 
 ## Phase 12: Release pass (done 2026-12-07, version 1.0.0)
 | Feature | Status | Notes |
@@ -179,14 +179,14 @@ How to play together: one player opens a world and presses **Open to others** in
 | Store listing | Done | docs/store/LISTING.md (name, short and full description, category, tags), icon_512.png, feature_graphic.png, screenshots/ (1920x1080 from the play-throughs) |
 | Age rating | Done | docs/store/AGE_RATING.md: questionnaire answers; expected PEGI 7 / ESRB E10+ (fantasy violence), "Users Interact" for chat |
 | Release builds | Done | Windows exe 1.0.0; Android APK 1.0.0 signed with a new release key (tools/android/build_release_apk.sh) |
-| Google Play upload (AAB) | Not done | Google Play wants an App Bundle (.aab); building one needs the Android SDK, which can't be downloaded here. Build it on a PC with Android Studio, or use the APK for direct installs / other stores |
-| Hosted privacy policy | Not done | Play needs docs/PRIVACY.md at a public web address |
+| Google Play upload (AAB) | Partly (Phase 24) | tools/android/build_aab.sh turns the release APK into a signed .aab with aapt2 and Google's bundletool (no Android SDK needed). The upload to Play is Asim's |
+| Hosted privacy policy | Done (Phase 24) | docs/privacy.html, also published as a page Asim can share publicly and give to Play |
 
 ## Phase 13: World content update (done 2026-12-08, version 1.1.0)
 | Feature | Status | Notes |
 |---|---|---|
 | Snow cover and ice | Done | While it snows, open ground in snowy biomes (snowy plains, snowy forest, ice spikes, frozen ocean/river, snowy beach, snowy mountains, jagged peaks) gets a thin Snow Cover that thickens up to 3/8 of a block, and still water open to the sky freezes into ice. Within 28 blocks of each player; host only, joiners see the edits. Snow Cover is dug quickly with a shovel |
-| Melting | Not done | Snow and ice stay (they only form in snowy biomes) |
+| Melting | Done (Phase 15) | Snow and ice melt near light and outside snowy biomes (see Phase 15) |
 | Dungeons | Done | About one chunk in 25 (where the land is high enough) has a mossy cobblestone room 12-40 deep with cobwebs, openings to caves and 1-2 chests. Each chest is filled the first time it is opened (bread, bones, coal, iron, gold, lapis, glowdust, diamonds, emeralds, seeds, iron tools/armour, a Rift Striker, rarely Abyssite Scrap) and never refills. Only in newly explored land |
 | Brewing while away | Done | Each Brewing Stand keeps its bottles and keeps brewing with its screen closed; saved with the world; breaking it drops the contents. (Joiners still brew only while the screen is open) |
 | Villager families | Done | Give two adult Wayfolk bread (right-click with bread) and a child is born, with the same home and a random trade. Up to 10 villagers per village. Children don't trade |
@@ -295,6 +295,15 @@ How to play together: one player opens a world and presses **Open to others** in
 | Two riders | Done | A boat or a saddled Galloper takes a second person behind the one in front. Right-click a boat or Galloper that someone is already steering to sit behind them (anyone may sit behind; only the owner rides a Galloper in front). The person behind cannot steer; Sneak gets them out, and they get out when the one in front does or the Galloper dies. Works for joiners and the host (tested with two game copies) |
 | Circuit timers saved | Done | A Relay or Inverter that is waiting to switch, and a pressed Button, are saved with the world and carry on after loading |
 | Android themed icon | Done | A monochrome launcher icon for Android 13+ themed icons |
+
+## Phase 24: saves and release tools (done 2026-12-09, version 1.12.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Region-file saves | Done | Each dimension keeps its columns 32x32 to a region file (chunks/r_X_Z.dwr) instead of one file per column: far fewer files, faster backups. Columns saved while unloading are written every 2 seconds on a worker, and on save and quit. Each region is written in one safe step (temp file, then rename). A damaged region is set aside (.corrupt) and its columns are made again |
+| Older saves | Done | Worlds saved with one file per column still load; each column moves into its region at the next save and the old file is removed |
+| Google Play bundle | Partly | tools/android/build_aab.sh turns the signed release APK into a signed .aab (aapt2 + Google's bundletool + jarsigner; no Android SDK). Running bundletool was not allowed in this build machine, so the .aab is not made yet |
+| Privacy policy page | Done | docs/privacy.html, also published as a page that can be shared publicly for the Play listing |
+| Outdated notes | Done | Rows that still said "Not done" for things finished in later phases (snow cover, brewing while away, raids, melting) now point to those phases |
 
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).

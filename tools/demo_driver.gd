@@ -646,6 +646,69 @@ func _run_phase16() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 24 (region-file saves): -- --dw-demo=<dir> --dw-phase24
+func _run_phase24() -> void:
+	WorldStorage.delete_world("P24_World")
+	var folder := WorldStorage.create_world("P24 World", 4242, "creative")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 24)")
+	var g := _game()
+	var p: Player = g.player
+	var w: VoxelWorld = g.world
+	g.mobs.enabled = false
+	var a := Vector3i(floori(p.body.position.x) + 2, 0, floori(p.body.position.z))
+	a.y = w.surface_y(a.x, a.z) + 1
+	w.set_block(a.x, a.y, a.z, BlockRegistry.id_of("tide_lantern"))
+	_check(w.get_block(a.x, a.y, a.z) == BlockRegistry.id_of("tide_lantern"), "a Tide Lantern placed at spawn %s" % str(a))
+	# Travel far: the spawn columns unload into their region file.
+	g.teleport_to_xz(a.x + 700, a.z)
+	var t := 0.0
+	while t < 90.0 and g.is_teleporting():
+		await _wait(0.5)
+		t += 0.5
+	await _wait(5.0)
+	var dir: String = WorldStorage.new(folder).path.path_join("chunks")
+	var files := Array(DirAccess.get_files_at(dir))
+	var dwr := files.filter(func(f): return String(f).ends_with(".dwr"))
+	var dwc := files.filter(func(f): return String(f).ends_with(".dwc"))
+	_check(dwr.size() >= 1 and dwc.is_empty(), "far away, the spawn columns sit in region files (%d region files, %d single-column files)" % [dwr.size(), dwc.size()])
+	var b := Vector3i(floori(p.body.position.x) + 2, 0, floori(p.body.position.z))
+	b.y = w.surface_y(b.x, b.z) + 1
+	w.set_block(b.x, b.y, b.z, BlockRegistry.id_of("glowdust_block"))
+	await _shot("p24_far_away")
+	# Save and quit to the menu, then open the world again.
+	g.save_and_quit()
+	t = 0.0
+	while t < 30.0 and (_game() == null or _game().has_method("save_game")):
+		await _wait(0.5)
+		t += 0.5
+	_check(_game() != null and not _game().has_method("save_game"), "back at the main menu")
+	files = Array(DirAccess.get_files_at(dir))
+	_log("saved world: %d files in chunks (%s)" % [files.size(), ", ".join(files)])
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "the world opens again")
+	g = _game()
+	p = g.player
+	w = g.world
+	g.mobs.enabled = false
+	_check(w.get_block(b.x, b.y, b.z) == BlockRegistry.id_of("glowdust_block"), "the block placed far away is still there")
+	g.teleport_to_xz(a.x, a.z + 3)
+	t = 0.0
+	while t < 90.0 and g.is_teleporting():
+		await _wait(0.5)
+		t += 0.5
+	await _wait(2.0)
+	_check(w.get_block(a.x, a.y, a.z) == BlockRegistry.id_of("tide_lantern"), "and so is the Tide Lantern at spawn")
+	_look_at_cell(p, a, 0.5)
+	await _wait(1.0)
+	await _shot("p24_back_home")
+	g.save_game()
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 ## Phase 23 (sunken temples): -- --dw-demo=<dir> --dw-phase23
 func _run_phase23() -> void:
 	WorldStorage.delete_world("P23_World")
@@ -2412,6 +2475,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase24" in OS.get_cmdline_user_args():
+		await _run_phase24()
 		return
 	if "--dw-phase23" in OS.get_cmdline_user_args():
 		await _run_phase23()
