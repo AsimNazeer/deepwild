@@ -278,31 +278,124 @@ func prepare_palette(level: Dictionary) -> void:
 
 # ------------------------------------------------------------------ chunks
 
+## Phase 24: columns are kept in region files of 32x32 columns
+## ("<chunk_dir>/r_X_Z.dwr"), not one file each. A region file is
+## "DWR1", a count, then for each column its index in the region (u16),
+## two spare bytes, the record length (u32) and the record ("DWC1", sizes,
+## zstd payload: the same record older saves kept one per file). Older
+## per-column files (X_Z.dwc) are still read, and move into their region
+## at the next flush.
+const REGION := 32
+const REGION_MAGIC := "DWR1"
+var _mutex := Mutex.new()
+## Region coord -> {index in region: record bytes}.
+var _regions: Dictionary = {}
+var _dirty: Dictionary = {}
+## Old per-column files to delete once their region is written.
+var _legacy: Dictionary = {}   # region -> [paths]
+
+
 func _chunk_path(c: Vector2i) -> String:
 	return path.path_join("%s/%d_%d.dwc" % [chunk_dir, c.x, c.y])
 
 
+static func region_of(c: Vector2i) -> Vector2i:
+	return Vector2i(floori(float(c.x) / REGION), floori(float(c.y) / REGION))
+
+
+static func _index_in_region(c: Vector2i) -> int:
+	return posmod(c.x, REGION) + posmod(c.y, REGION) * REGION
+
+
+func _region_path(r: Vector2i) -> String:
+	return path.path_join("%s/r_%d_%d.dwr" % [chunk_dir, r.x, r.y])
+
+
+## The cached entries of a region, read from disk on first use. Call with
+## the mutex held.
+func _region(r: Vector2i) -> Dictionary:
+	if _regions.has(r):
+		return _regions[r]
+	var entries := {}
+	var p := _region_path(r)
+	if FileAccess.file_exists(p):
+		var bytes := FileAccess.get_file_as_bytes(p)
+		var ok := bytes.size() >= 8 and bytes.slice(0, 4).get_string_from_ascii() == REGION_MAGIC
+		if ok:
+			var n := bytes.decode_u32(4)
+			var at := 8
+			for i in n:
+				if at + 8 > bytes.size():
+					ok = false
+					break
+				var idx := bytes.decode_u16(at)
+				var ln := bytes.decode_u32(at + 4)
+				at += 8
+				if idx >= REGION * REGION or at + ln > bytes.size():
+					ok = false
+					break
+				entries[idx] = bytes.slice(at, at + ln)
+				at += ln
+		if not ok:
+			push_warning("WorldStorage: corrupt region file %s, its columns regenerate" % p)
+			DirAccess.rename_absolute(p, p + ".corrupt")
+			entries = {}
+	_regions[r] = entries
+	return entries
+
+
 func has_column(c: Vector2i) -> bool:
-	return FileAccess.file_exists(_chunk_path(c))
+	_mutex.lock()
+	var yes := _region(region_of(c)).has(_index_in_region(c))
+	_mutex.unlock()
+	return yes or FileAccess.file_exists(_chunk_path(c))
 
 
 ## Thread-safe. Returns an empty array when the chunk is not saved or corrupt.
 func load_column(c: Vector2i) -> PackedInt32Array:
+	var r := region_of(c)
+	var idx := _index_in_region(c)
+	_mutex.lock()
+	var rec: PackedByteArray = _region(r).get(idx, PackedByteArray())
+	_mutex.unlock()
+	if not rec.is_empty():
+		var blocks := _decode(rec)
+		if blocks.is_empty():
+			_mutex.lock()
+			_region(r).erase(idx)
+			_dirty[r] = true
+			_mutex.unlock()
+			push_warning("WorldStorage: corrupt column %s in its region, regenerating" % str(c))
+		return blocks
+	# An older save: one file per column.
 	var p := _chunk_path(c)
 	if not FileAccess.file_exists(p):
 		return PackedInt32Array()
 	var bytes := FileAccess.get_file_as_bytes(p)
-	if bytes.size() < 12 or bytes.slice(0, 4).get_string_from_ascii() != MAGIC:
+	var out := _decode(bytes)
+	if out.is_empty():
 		_quarantine(p)
+		return out
+	_mutex.lock()
+	_region(r)[idx] = bytes
+	_dirty[r] = true
+	var lst: Array = _legacy.get(r, [])
+	lst.append(p)
+	_legacy[r] = lst
+	_mutex.unlock()
+	return out
+
+
+## Block ids from a column record (empty when it is damaged).
+func _decode(bytes: PackedByteArray) -> PackedInt32Array:
+	if bytes.size() < 12 or bytes.slice(0, 4).get_string_from_ascii() != MAGIC:
 		return PackedInt32Array()
 	var payload_size := bytes.decode_u32(4)
 	var raw_size := bytes.decode_u32(8)
 	if payload_size != bytes.size() - 12 or raw_size != VC.COLUMN_VOLUME * 4:
-		_quarantine(p)
 		return PackedInt32Array()
 	var raw := bytes.slice(12).decompress(raw_size, FileAccess.COMPRESSION_ZSTD)
 	if raw.size() != raw_size:
-		_quarantine(p)
 		return PackedInt32Array()
 	var blocks := raw.to_int32_array()
 	if not remap.is_empty():
@@ -314,9 +407,8 @@ func load_column(c: Vector2i) -> PackedInt32Array:
 	return blocks
 
 
-## Thread-safe for distinct chunks.
+## Thread-safe. Keeps the column in its region; flush() writes it out.
 func save_column(c: Vector2i, blocks: PackedInt32Array) -> bool:
-	DirAccess.make_dir_recursive_absolute(path.path_join(chunk_dir))
 	var raw := blocks.to_byte_array()
 	var payload := raw.compress(FileAccess.COMPRESSION_ZSTD)
 	var out := PackedByteArray()
@@ -325,7 +417,69 @@ func save_column(c: Vector2i, blocks: PackedInt32Array) -> bool:
 	out.encode_u32(4, payload.size())
 	out.encode_u32(8, raw.size())
 	out.append_array(payload)
-	return _atomic_write(_chunk_path(c), out)
+	var r := region_of(c)
+	_mutex.lock()
+	_region(r)[_index_in_region(c)] = out
+	_dirty[r] = true
+	_mutex.unlock()
+	return true
+
+
+func has_unsaved() -> bool:
+	_mutex.lock()
+	var yes := not _dirty.is_empty()
+	_mutex.unlock()
+	return yes
+
+
+## Writes every changed region file (each in one safe step). Returns false
+## if any write failed (those regions stay marked to try again).
+func flush() -> bool:
+	_mutex.lock()
+	var todo := _dirty.keys()
+	var data := {}
+	for r in todo:
+		data[r] = _regions.get(r, {}).duplicate()
+	_dirty.clear()
+	_mutex.unlock()
+	if todo.is_empty():
+		return true
+	DirAccess.make_dir_recursive_absolute(path.path_join(chunk_dir))
+	var all_ok := true
+	for r: Vector2i in todo:
+		var entries: Dictionary = data[r]
+		var out := PackedByteArray()
+		out.append_array(REGION_MAGIC.to_ascii_buffer())
+		out.resize(8)
+		out.encode_u32(4, entries.size())
+		for idx: int in entries:
+			var rec: PackedByteArray = entries[idx]
+			var head := PackedByteArray()
+			head.resize(8)
+			head.encode_u16(0, idx)
+			head.encode_u32(4, rec.size())
+			out.append_array(head)
+			out.append_array(rec)
+		if _atomic_write(_region_path(r), out):
+			_mutex.lock()
+			var old: Array = _legacy.get(r, [])
+			_legacy.erase(r)
+			_mutex.unlock()
+			for p in old:
+				DirAccess.remove_absolute(p)
+		else:
+			all_ok = false
+			_mutex.lock()
+			_dirty[r] = true
+			_mutex.unlock()
+	# Keep memory in check: written regions are read again when needed.
+	_mutex.lock()
+	if _regions.size() > 12:
+		for r in _regions.keys():
+			if not _dirty.has(r):
+				_regions.erase(r)
+	_mutex.unlock()
+	return all_ok
 
 
 func _quarantine(p: String) -> void:

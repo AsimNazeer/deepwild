@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins", "test_region_files", "test_region_migration",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -418,7 +418,8 @@ func test_storage_roundtrip() -> void:
 	var back := st.load_column(Vector2i(1, 2))
 	check(back == col, "column round-trip incl. state bits")
 	check(st.load_column(Vector2i(9, 9)).is_empty(), "missing column -> empty")
-	var size := FileAccess.get_file_as_bytes(st._chunk_path(Vector2i(1, 2))).size()
+	check(st.flush(), "the region file is written")
+	var size := FileAccess.get_file_as_bytes(st._region_path(WorldStorage.region_of(Vector2i(1, 2)))).size()
 	check(size < 30000, "chunk compressed (%d bytes vs %d raw)" % [size, VC.COLUMN_VOLUME * 4])
 	WorldStorage.delete_world("__test_rt")
 
@@ -1386,8 +1387,8 @@ func test_dimension_world() -> void:
 	check(w.get_block(8, 0, 8) == BlockRegistry.id_of("bedrock"), "emberdeep column loaded")
 	w.set_block(8, 60, 8, BlockRegistry.id_of("glass"))
 	w.save_modified()
-	check(FileAccess.file_exists(st_e.path.path_join("dim_emberdeep/chunks/0_0.dwc")), "emberdeep edits saved in their own folder")
-	check(not FileAccess.file_exists(st.path.path_join("chunks/0_0.dwc")), "overworld folder untouched")
+	check(FileAccess.file_exists(st_e.path.path_join("dim_emberdeep/chunks/r_0_0.dwr")), "emberdeep edits saved in their own folder")
+	check(not FileAccess.file_exists(st.path.path_join("chunks/r_0_0.dwr")), "overworld folder untouched")
 	w.wait_all_tasks()
 	root.remove_child(w)
 	w.free()
@@ -2353,6 +2354,7 @@ func test_backups() -> void:
 	col.resize(VC.COLUMN_VOLUME)
 	col.fill(3)
 	st.save_column(Vector2i(2, -1), col)
+	st.flush()
 	for p in WorldStorage.backups_of(folder):
 		DirAccess.remove_absolute(p)
 	var first := WorldStorage.make_backup(folder, true)
@@ -5566,3 +5568,67 @@ func test_sunken_ruins() -> void:
 					found += 1
 					break
 	check(tried >= 2 and found == tried, "sea chunks picked for sunken ruins have Tidestone walls (%d of %d)" % [found, tried])
+
+
+# ================================================================== Phase 24
+
+func test_region_files() -> void:
+	var st := _test_storage("__test_region")
+	var g := TerrainGenerator.new(78)
+	var cols := {}
+	for cz in range(-2, 3):
+		for cx in range(-2, 3):
+			var col := g.generate(cx, cz)
+			col[VC.index(3, 90, 3)] = BlockRegistry.id_of("bricks") | ((cx & 7) << 16)
+			cols[Vector2i(cx, cz)] = col
+			st.save_column(Vector2i(cx, cz), col)
+	check(st.flush(), "25 columns written")
+	var files := DirAccess.get_files_at(st.path.path_join(st.chunk_dir))
+	check(files.size() == 4 and Array(files).all(func(f): return f.ends_with(".dwr")), "they sit in 4 region files, not 25 files (%s)" % ", ".join(files))
+	var st2 := WorldStorage.new(st.folder)
+	var same := true
+	for c in cols:
+		if st2.load_column(c) != cols[c]:
+			same = false
+	check(same, "a fresh reader gets every column back, state bits included")
+	check(st2.has_column(Vector2i(-1, 2)) and not st2.has_column(Vector2i(40, 40)), "has_column knows what is saved")
+	# Saving one column again keeps its neighbours.
+	var c0: PackedInt32Array = cols[Vector2i(0, 0)].duplicate()
+	c0[VC.index(1, 95, 1)] = BlockRegistry.id_of("glass")
+	st2.save_column(Vector2i(0, 0), c0)
+	st2.flush()
+	var st3 := WorldStorage.new(st.folder)
+	check(st3.load_column(Vector2i(0, 0)) == c0 and st3.load_column(Vector2i(1, 1)) == cols[Vector2i(1, 1)], "an update rewrites the region and keeps the rest")
+	WorldStorage.delete_world("__test_region")
+
+
+func test_region_migration() -> void:
+	var st := _test_storage("__test_migrate")
+	var g := TerrainGenerator.new(79)
+	var col := g.generate(5, -3)
+	col[VC.index(2, 80, 2)] = BlockRegistry.id_of("diamond_ore")
+	# Write it the old way: one file for the column.
+	DirAccess.make_dir_recursive_absolute(st.path.path_join(st.chunk_dir))
+	var raw := col.to_byte_array()
+	var payload := raw.compress(FileAccess.COMPRESSION_ZSTD)
+	var out := PackedByteArray()
+	out.append_array("DWC1".to_ascii_buffer())
+	out.resize(12)
+	out.encode_u32(4, payload.size())
+	out.encode_u32(8, raw.size())
+	out.append_array(payload)
+	var f := FileAccess.open(st._chunk_path(Vector2i(5, -3)), FileAccess.WRITE)
+	f.store_buffer(out)
+	f.close()
+	check(st.has_column(Vector2i(5, -3)) and st.load_column(Vector2i(5, -3)) == col, "an older save's column file is still read")
+	st.flush()
+	check(not FileAccess.file_exists(st._chunk_path(Vector2i(5, -3))) and FileAccess.file_exists(st._region_path(WorldStorage.region_of(Vector2i(5, -3)))), "and moves into its region file")
+	check(WorldStorage.new(st.folder).load_column(Vector2i(5, -3)) == col, "nothing lost on the way")
+	# A damaged region file: its columns regenerate, the game goes on.
+	var rp := st._region_path(WorldStorage.region_of(Vector2i(5, -3)))
+	var bad := FileAccess.open(rp, FileAccess.WRITE)
+	bad.store_string("DWR1 broken broken broken")
+	bad.close()
+	var st2 := WorldStorage.new(st.folder)
+	check(st2.load_column(Vector2i(5, -3)).is_empty() and FileAccess.file_exists(rp + ".corrupt"), "a damaged region file is set aside")
+	WorldStorage.delete_world("__test_migrate")

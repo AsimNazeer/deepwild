@@ -174,10 +174,32 @@ func _process_body(delta: float) -> void:
 	tick()
 
 
+## Phase 24: columns saved while unloading sit in their region until it is
+## written; that happens on a worker every couple of seconds.
+var _flush_task := -1
+var _flush_at := 0
+
+
+func _flush_unloaded() -> void:
+	if storage == null:
+		return
+	if _flush_task != -1:
+		if not WorkerThreadPool.is_task_completed(_flush_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_flush_task)
+		_flush_task = -1
+	var now := Time.get_ticks_msec()
+	if now < _flush_at or not storage.has_unsaved():
+		return
+	_flush_at = now + 2000
+	_flush_task = WorkerThreadPool.add_task(storage.flush)
+
+
 ## One streaming step. Public so tests can drive the world without a viewport.
 func tick() -> void:
 	if _shutting_down:
 		return
+	_flush_unloaded()
 	update_streaming(focus_position)
 	_collect_finished_tasks()
 	_dispatch_gen()
@@ -708,10 +730,18 @@ func wait_all_tasks() -> void:
 	for t in _tasks:
 		WorkerThreadPool.wait_for_task_completion(t)
 	_tasks.clear()
+	if _flush_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_flush_task)
+		_flush_task = -1
 
 
 func _exit_tree() -> void:
 	_shutting_down = true
+	if _flush_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_flush_task)
+		_flush_task = -1
+	if storage != null:
+		storage.flush()
 	wait_all_tasks()
 
 
@@ -885,6 +915,10 @@ func save_modified() -> int:
 			if storage.save_column(col.coord, col.blocks):
 				col.modified = false
 				n += 1
+	if _flush_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_flush_task)
+		_flush_task = -1
+	storage.flush()
 	return n
 
 
