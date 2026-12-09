@@ -116,7 +116,8 @@ func _ready() -> void:
 			add_child(shots)
 		elif a.begins_with("--dw-demo="):
 			# Automated visual play-through (tools/demo_driver.gd).
-			var demo: Node = load("res://tools/demo_driver.gd").new()
+			var drv := "res://tools/trailer_driver.gd" if "--dw-trailer" in OS.get_cmdline_user_args() else "res://tools/demo_driver.gd"
+			var demo: Node = load(drv).new()
 			demo.name = "DemoDriver"
 			add_child(demo)
 

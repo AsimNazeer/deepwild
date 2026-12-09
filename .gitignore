@@ -6,3 +6,4 @@
 *.keystore
 docs/screenshots/*.import
 docs/**/*.import
+override.cfg
