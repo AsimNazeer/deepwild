@@ -638,11 +638,17 @@ func c_companion(ep: int, id: int, held: String) -> void:
 		return
 	var res := Companions.use(proxy, m, held, bool(info.creative))
 	if res.mount:
-		if m.rider != null and is_instance_valid(m.rider):
+		var seat := int(res.get("seat", 0))
+		var taken = m.passenger if seat == 1 else m.rider
+		if taken != null and is_instance_valid(taken):
 			res.mount = false
 		else:
-			m.rider = proxy
+			if seat == 1:
+				m.passenger = proxy
+			else:
+				m.rider = proxy
 			info.riding = m
+			info.seat = seat
 			info.ride_wish = Vector3.ZERO
 			info.ride_jump = false
 	s_companion.rpc_id(peer, epoch, id, held, res)
@@ -691,8 +697,12 @@ func c_dismount(ep: int) -> void:
 func _end_ride(info: Dictionary) -> void:
 	var e = info.get("riding")
 	if e != null and is_instance_valid(e):
-		e.rider = null
+		if int(info.get("seat", 0)) == 1:
+			e.passenger = null
+		else:
+			e.rider = null
 	info.erase("riding")
+	info.erase("seat")
 
 
 ## Host: moves every boat or mount a joiner rides, with their steering.
@@ -705,12 +715,20 @@ func _drive_rides(dt: float) -> void:
 		if e == null:
 			continue
 		var proxy := _proxy(id)
-		if not is_instance_valid(e) or proxy == null or e.rider != proxy or ("vitals" in e and e.vitals.dead):
-			if is_instance_valid(e) and e.rider == proxy:
-				e.rider = null
+		var seat := int(info.get("seat", 0))
+		var sat = (e.passenger if seat == 1 else e.rider) if is_instance_valid(e) else null
+		if not is_instance_valid(e) or proxy == null or sat != proxy or ("vitals" in e and e.vitals.dead):
+			if is_instance_valid(e) and sat == proxy:
+				if seat == 1:
+					e.passenger = null
+				else:
+					e.rider = null
 			info.erase("riding")
+			info.erase("seat")
 			s_unmount.rpc_id(id, epoch)
 			continue
+		if seat == 1:
+			continue  # sits behind; whoever is in front steers
 		var wish: Vector3 = info.get("ride_wish", Vector3.ZERO)
 		if now - int(info.get("ride_t", 0)) > RIDE_TIMEOUT_MS:
 			wish = Vector3.ZERO
@@ -817,9 +835,11 @@ func c_boat_hit(ep: int, id: int) -> void:
 	if not (b.hit() or info.creative):
 		return
 	# Broken: whoever sat in it gets out; the boat drops as an item.
+	b.drop_passenger()
 	if b.rider != null and is_instance_valid(b.rider):
 		if b.rider.has_method("dismount"):
 			b.rider.dismount()
+	if true:
 		for pid in net._welcomed():
 			if riding_of(net.peers[pid]) == b:
 				net.peers[pid].erase("riding")
@@ -842,18 +862,27 @@ func c_mount_boat(ep: int, id: int) -> void:
 	var peer := multiplayer.get_remote_sender_id()
 	var b := _boat_by_id(id)
 	var proxy := _proxy(peer)
-	if b == null or proxy == null or (b.rider != null and is_instance_valid(b.rider)) or Vector3(info.pos).distance_to(b.body.position) > BOAT_REACH:
+	if b == null or proxy == null or Vector3(info.pos).distance_to(b.body.position) > BOAT_REACH:
 		return
-	b.rider = proxy
+	var seat := 0
+	if b.rider != null and is_instance_valid(b.rider):
+		seat = 1  # Phase 23: the seat behind the rower
+		if b.passenger != null and is_instance_valid(b.passenger):
+			return
+	if seat == 1:
+		b.passenger = proxy
+	else:
+		b.rider = proxy
 	info.riding = b
+	info.seat = seat
 	info.ride_wish = Vector3.ZERO
-	s_mounted_boat.rpc_id(peer, epoch, id)
+	s_mounted_boat.rpc_id(peer, epoch, id, seat)
 
 
 @rpc("authority", "call_remote", "reliable")
-func s_mounted_boat(ep: int, id: int) -> void:
+func s_mounted_boat(ep: int, id: int, seat: int) -> void:
 	if ep != epoch or not _game_ok():
 		return
 	var b = boats.get(id)
 	if b != null and is_instance_valid(b) and net.game.player.riding == null:
-		net.game.player.mount(b)
+		net.game.player.mount(b, seat)

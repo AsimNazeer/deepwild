@@ -486,6 +486,34 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	if not pn6.is_empty() and int(pn6.get("ok", 0)) == 1:
 		var want: Vector3i = g.village_finder().nearest_treasure(int(pn6.from[0]), int(pn6.from[1]))
 		_check(want == Vector3i(int(pn6.at[0]), int(pn6.at[1]), int(pn6.at[2])), "the host's world has the treasure at the same spot (%s)" % str(want))
+	# 15. Phase 23: two in one boat. The host rows, the joiner sits behind.
+	var cp7: Vector3 = net.peers[cid].pos
+	var bx := floori(cp7.x) + 2
+	var bz := floori(cp7.z)
+	var b7: Boat = g.spawn_boat(Vector3(bx + 0.5, w3.surface_y(bx, bz) + 1.0, bz + 0.5), 0.0)
+	var was_frozen: bool = g.player.frozen
+	g.player.frozen = false
+	g.player.mount(b7)
+	g.player.yaw = 0.0
+	_note("p7_boat", {"id": b7.net_id})
+	_check(await _until(func(): return b7.passenger == proxy and int(net.peers[cid].get("seat", 0)) == 1, 30.0), "the joiner sits behind the host in the boat")
+	await _read_note("p7_seated", 60.0)
+	var corr0 := net.moves_corrected
+	var b7s := b7.body.position
+	Input.action_press("forward")
+	await _wait(2.5)
+	Input.action_release("forward")
+	_check(b7.body.position.distance_to(b7s) > 0.8, "the host rows the boat (%.1f blocks)" % b7.body.position.distance_to(b7s))
+	_check(await _until(func(): return Vector3(net.peers[cid].pos).distance_to(b7.seat_position(1)) < 1.5, 10.0), "the joiner rides along in the seat behind")
+	_check(net.moves_corrected == corr0, "and is not pulled back for moving (%d corrections)" % (net.moves_corrected - corr0))
+	_note("p7_drove", {})
+	await _read_note("p7_rode", 60.0)
+	g.player.dismount()
+	_check(await _until(func(): return not net.peers[cid].has("riding"), 10.0), "when the host gets out, the joiner is put down too")
+	await _read_note("p7_off", 60.0)
+	b7.remove_from_group("boats")
+	b7.queue_free()
+	g.player.frozen = was_frozen
 
 
 func _client_part2(home: Vector3) -> void:
@@ -726,6 +754,24 @@ func _client_part2(home: Vector3) -> void:
 			has_wp = true
 	_check(tmap != Vector3i.MAX and has_wp, "joiner reads a Treasure Map: a Treasure waypoint appears")
 	_note("p6_map", {"ok": 1 if tmap != Vector3i.MAX else 0, "at": [tmap.x, tmap.y, tmap.z], "from": [floori(p.body.position.x), floori(p.body.position.z)]})
+	# 15. Two in one boat: sit behind the host.
+	var pn7 := await _read_note("p7_boat", 120.0)
+	var bid7 := int(pn7.get("id", -1))
+	_check(await _until(func(): return sync.boats.has(bid7), 20.0), "joiner sees the host's boat")
+	if sync.boats.has(bid7):
+		var jb: Boat = sync.boats[bid7]
+		sync.client_mount_boat(bid7)
+		_check(await _until(func(): return p.riding == jb and p.ride_seat == 1, 10.0), "joiner gets in behind the host (seat 2)")
+		_note("p7_seated", {})
+		await _read_note("p7_drove", 60.0)
+		await _wait(0.5)
+		_check(p.riding == jb and p.body.position.distance_to(jb.seat_position(1)) < 0.6, "joiner moved with the boat and still sits behind")
+		_note("p7_rode", {})
+		_check(await _until(func(): return p.riding == null, 15.0), "when the host gets out, so does the joiner")
+	else:
+		_note("p7_seated", {})
+		_note("p7_rode", {})
+	_note("p7_off", {})
 
 
 ## Open, level grass near `at` (x..x+3 same height, nothing above), so a

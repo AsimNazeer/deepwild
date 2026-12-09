@@ -203,6 +203,29 @@ func _tick_buttons(dt: float) -> void:
 			Sfx.play("click", Vector3(p) + Vector3(0.5, 0.5, 0.5), -6.0, 0.8)
 
 
+## Phase 23: pending Relay / Inverter switches and pressed Buttons, so a
+## circuit caught mid-change carries on after a save.
+func to_data() -> Dictionary:
+	var t := []
+	for p: Vector3i in _timers:
+		t.append([p.x, p.y, p.z, snappedf(float(_timers[p][0]), 0.001), 1 if _timers[p][1] else 0])
+	var b := []
+	for p: Vector3i in _buttons:
+		b.append([p.x, p.y, p.z, snappedf(float(_buttons[p]), 0.001)])
+	return {"timers": t, "buttons": b}
+
+
+func from_data(d: Dictionary) -> void:
+	_timers.clear()
+	_buttons.clear()
+	for e in d.get("timers", []):
+		if e is Array and e.size() >= 5:
+			_timers[Vector3i(int(e[0]), int(e[1]), int(e[2]))] = [maxf(float(e[3]), 0.0), int(e[4]) != 0]
+	for e in d.get("buttons", []):
+		if e is Array and e.size() >= 4:
+			_buttons[Vector3i(int(e[0]), int(e[1]), int(e[2]))] = maxf(float(e[3]), 0.0)
+
+
 ## Relays and Inverters switch once their delay has run out.
 func _tick_timers(dt: float) -> void:
 	if _timers.is_empty():

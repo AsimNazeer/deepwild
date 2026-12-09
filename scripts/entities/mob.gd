@@ -57,6 +57,8 @@ var tamer := ""
 var sitting := false
 var saddled := false
 var rider: Node3D = null
+## Phase 23: a second rider sits behind (only while someone steers).
+var passenger: Node3D = null
 ## What hurt it last (pets bite back) and when (msec).
 var last_attacker: Node3D = null
 var last_attacker_ms := 0
@@ -203,8 +205,12 @@ func _process_body(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	if rider != null:
 		if is_instance_valid(rider) and not vitals.dead:
+			if passenger != null and not is_instance_valid(passenger):
+				passenger = null
 			return  # the rider drives it (ride_step)
 		rider = null
+	if passenger != null:
+		drop_passenger()
 	if world == null or not world.is_loaded_at(floori(body.position.x), floori(body.position.z)):
 		return
 	_near_timer -= dt
@@ -930,6 +936,7 @@ func _on_died(_cause: String) -> void:
 	remove_from_group("living")
 	if rider != null and is_instance_valid(rider) and rider.has_method("dismount"):
 		rider.dismount()
+	drop_passenger()
 	if tamer != "":
 		var o := owner_node()
 		if o != null and o.has_signal("notice"):
@@ -1119,9 +1126,20 @@ func teleport_near(at: Vector3) -> bool:
 	return false
 
 
-## The seat of a mount in world space.
-func seat_position() -> Vector3:
-	return body.position + Vector3(0, def.height * 0.82, 0)
+## The seat of a mount in world space (seat 1: the passenger, behind).
+func seat_position(seat: int = 0) -> Vector3:
+	var p := body.position + Vector3(0, def.height * 0.82, 0)
+	if seat == 1:
+		p += Vector3(sin(yaw), 0, cos(yaw)) * (def.half_width * 0.9 + 0.1)
+	return p
+
+
+## The passenger gets off (the rider left, or the mount died).
+func drop_passenger() -> void:
+	var ps := passenger
+	passenger = null
+	if ps != null and is_instance_valid(ps) and ps.has_method("dismount") and "riding" in ps and ps.riding == self:
+		ps.dismount()
 
 
 ## A step of a ridden mount: the rider steers (`wish` in world space) and

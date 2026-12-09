@@ -646,6 +646,92 @@ func _run_phase16() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 
+## Phase 23 (sunken temples): -- --dw-demo=<dir> --dw-phase23
+func _run_phase23() -> void:
+	WorldStorage.delete_world("P23_World")
+	var folder := WorldStorage.create_world("P23 World", 4242, "survival")
+	GameState.play_world(folder)
+	await _wait(0.5)
+	_check(await _wait_ready(240.0), "spawned (phase 23)")
+	var g := _game()
+	var p: Player = g.player
+	g.time_frozen = true
+	g.time_of_day = 0.4
+	g.mobs.enabled = false
+	var gen: OverworldGen = g.village_finder()
+	var list: Array = gen.temples_near(floori(p.body.position.x), floori(p.body.position.z), 1500.0)
+	list.sort_custom(func(a, b): return Vector2(a.x - p.body.position.x, a.z - p.body.position.z).length() < Vector2(b.x - p.body.position.x, b.z - p.body.position.z).length())
+	_check(not list.is_empty(), "a Tide Temple lies in the sea near spawn (%d within 1500 blocks)" % list.size())
+	if list.is_empty():
+		_log("RESULT: FAIL (%d failures)" % _fail)
+		get_tree().quit(1)
+		return
+	var tp: Vector3i = list[0]
+	g.teleport_to_xz(tp.x, tp.z + 12)
+	var t := 0.0
+	while t < 60.0 and g.is_teleporting():
+		await _wait(0.5)
+		t += 0.5
+	await _wait(2.0)
+	var w: VoxelWorld = g.world
+	var base := tp.y
+	var craw := w.get_raw(tp.x, base + 1, tp.z)
+	_check((craw & 0xFFFF) == BlockRegistry.id_of("chest") and OverworldGen.loot_kind(craw) == OverworldGen.LOOT_TREASURE, "the temple's vault chest is in the world (%s)" % str(tp))
+	_check(w.get_block(tp.x, base + 9, tp.z) == BlockRegistry.id_of("tide_lantern"), "a Tide Lantern on the roof")
+	_check(w.get_block(tp.x, base + 9, tp.z) > 0 and base + 9 < OverworldGen.SEA, "the whole temple is under water")
+	# --- Look at it from the water, with a Tide Helm for clear sight.
+	p.inventory.set_armor(0, ItemStack.new("tide_helm", 1))
+	p.inventory.set_slot(0, ItemStack.new("diamond_sword", 1))
+	p.inventory.selected = 0
+	p._on_inventory_changed()
+	p.spawn_at(Vector3(tp.x + 0.5, base + 7.0, tp.z + 17.5))
+	_look_at_cell(p, Vector3i(tp.x, base + 4, tp.z), 0.5)
+	await _wait(2.0)
+	_check(p.head_under_water(), "you are under water by the temple")
+	await _shot("p23_temple")
+	# --- Murkfangs come to guard it.
+	g.mobs.enabled = true
+	var guards := 0
+	t = 0.0
+	while t < 30.0 and guards < 2:
+		await _wait(1.0)
+		t += 1.0
+		guards = 0
+		for m in g.mobs.mobs():
+			if m.def.key == "murkfang" and m.body.position.distance_to(Vector3(tp) + Vector3(0.5, 2, 0.5)) < 24.0:
+				guards += 1
+	_check(guards >= 2, "Murkfangs guard the temple (%d)" % guards)
+	await _shot("p23_guards")
+	g.mobs.enabled = false
+	for m in g.mobs.mobs():
+		if m.def.hostile:
+			m.vitals.invuln = 0.0
+			m.hurt(1000, p.body.position)
+	await _wait(2.0)
+	# --- Swim in through the door to the vault.
+	p.spawn_at(Vector3(tp.x + 0.5, base + 1.0, tp.z + 4.5))
+	_look_at_cell(p, Vector3i(tp.x, base + 1, tp.z), 0.5)
+	await _wait(1.5)
+	await _shot("p23_vault")
+	_check(p.target != null and p.target.id == BlockRegistry.id_of("chest"), "the vault chest is in sight")
+	await _tap("use")
+	await _wait(0.8)
+	var hud = g.hud
+	_check(hud.inventory_screen.visible, "Use opens the vault chest")
+	var c: Chest = g.chests.get_chest(Vector3i(tp.x, base + 1, tp.z))
+	var emeralds := 0
+	for st in c.slots:
+		if st != null and st.key == "emerald":
+			emeralds += st.count
+	_check(emeralds >= 6, "the vault holds riches (%d emeralds)" % emeralds)
+	await _shot("p23_vault_chest")
+	hud.inventory_screen.close()
+	await _wait(0.4)
+	g.save_game()
+	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
 ## Phase 22 (ruins and treasure): -- --dw-demo=<dir> --dw-phase22
 func _run_phase22() -> void:
 	WorldStorage.delete_world("P22_World")
@@ -2326,6 +2412,9 @@ func _run() -> void:
 		return
 	if "--dw-soak" in OS.get_cmdline_user_args():
 		await _run_soak()
+		return
+	if "--dw-phase23" in OS.get_cmdline_user_args():
+		await _run_phase23()
 		return
 	if "--dw-phase22" in OS.get_cmdline_user_args():
 		await _run_phase22()

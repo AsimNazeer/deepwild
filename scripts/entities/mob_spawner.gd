@@ -126,6 +126,7 @@ func _process_body(dt: float) -> void:
 	if _village_t <= 0.0:
 		_village_t = 2.0
 		populate_villages()
+		populate_temples()
 		update_raid()
 	for i in 3:
 		try_spawn()
@@ -434,6 +435,33 @@ func _raid_progress() -> void:
 
 ## Gives each village near a player its villagers, once (they are then
 ## saved like animals).
+## Phase 23: Murkfangs guard each Tide Temple, once, when a player first
+## comes near it (not in Peaceful).
+func populate_temples() -> Array:
+	var out := []
+	if dimension != "overworld" or world == null or peaceful:
+		return out
+	if _vgen == null:
+		var g = WorldGen.make(world.world_seed, world.world_type, world.gen_version, "overworld", world.gen_settings)
+		if not (g is OverworldGen):
+			return out
+		_vgen = g
+	for p in players():
+		var pp: Vector3 = p.body.position
+		for t: Vector3i in _vgen.temples_near(floori(pp.x), floori(pp.z), 48.0):
+			var key := "t%d,%d" % [t.x, t.z]
+			if populated.has(key) or not world.is_meshed_at(t.x, t.z):
+				continue
+			populated[key] = true
+			for k in 3:
+				var a := TAU * k / 3.0
+				var at := Vector3(t.x + 0.5 + cos(a) * 4.0, t.y + 2.5, t.z + 0.5 + sin(a) * 4.0)
+				var m := spawn("murkfang", at)
+				if m != null:
+					out.append(m)
+	return out
+
+
 func populate_villages() -> Array:
 	var out := []
 	if dimension != "overworld" or world == null:

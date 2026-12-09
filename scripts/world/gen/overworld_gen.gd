@@ -51,7 +51,7 @@ func _init(p_seed: int, p_settings: GenSettings = null) -> void:
 			"oak_door", "oak_fence", "oak_slab", "glass", "torch", "bed", "furnace", "anvil", "brewing_stand",
 			"tilled_soil", "sungrain_3", "sungrain_2", "sweetroot_2", "spruce_planks", "spruce_log",
 			"birch_planks", "acacia_planks", "acacia_log", "white_wool", "red_wool", "chest",
-			"brinegrass", "tidewrack", "glowpolyp"]:
+			"brinegrass", "tidewrack", "glowpolyp", "tidestone", "tidestone_bricks", "tide_lantern"]:
 		I[k] = BlockRegistry.id_of(k)
 	_terracottas = [I["terracotta"], I["orange_terracotta"], I["terracotta"], I["yellow_terracotta"],
 		I["white_terracotta"], I["terracotta"], I["brown_terracotta"], I["red_terracotta"], I["orange_terracotta"]]
@@ -541,8 +541,15 @@ func _place_structures(blocks: PackedInt32Array, cx: int, cz: int, hts: PackedIn
 	# Phase 22: buried treasure (found with a Treasure Map) and shipwrecks.
 	if settings.structures and is_treasure_chunk(cx, cz):
 		_put_block(blocks, 8, h - 2, 8, I["chest"] | loot_raw(LOOT_TREASURE))
+	# Phase 23: a sunken Tide Temple takes the whole chunk.
+	if settings.structures and is_temple_chunk(cx, cz):
+		_tide_temple(blocks, hts, h)
+		return
 	if b.category == "water" and h < SEA - 5 and rng.randf() < SHIPWRECK_CHANCE:
 		_shipwreck(blocks, h, rng)
+		return
+	if b.category == "water" and h < SEA - 3 and rng.randf() < SUNKEN_RUIN_CHANCE:
+		_sunken_ruin(blocks, hts, rng)
 		return
 	var flat := absi(hts[5 * 18 + 5] - hts[13 * 18 + 13]) <= 2 and absi(hts[5 * 18 + 13] - hts[13 * 18 + 5]) <= 2
 	if b.has_feature("desert_wells") and h > SEA and flat and rng.randf() < 0.03:
@@ -622,6 +629,138 @@ func nearest_treasure(wx: int, wz: int, max_cells: int = 6) -> Vector3i:
 		if best != Vector3i.MAX and best_d < r * TREASURE_CELL * 16:
 			break
 	return best
+
+
+# ---------------------------------------------------------------- Phase 23
+
+## Tide Temples: at most one per 10x10-chunk area, only where the sea is
+## at least 12 deep; never in the same chunk as buried treasure.
+const TEMPLE_CELL := 10
+const TEMPLE_DEPTH := 12
+const TEMPLE_HALF := 6
+const SUNKEN_RUIN_CHANCE := 0.04
+
+
+## The chunk holding a cell's temple, or Vector2i.MAX for none.
+func temple_in_cell(tx: int, tz: int) -> Vector2i:
+	var r := _rng(tx, tz, 93)
+	if r.randf() > 0.7:
+		return Vector2i.MAX
+	var c := Vector2i(tx * TEMPLE_CELL + r.randi_range(1, TEMPLE_CELL - 2), tz * TEMPLE_CELL + r.randi_range(1, TEMPLE_CELL - 2))
+	var wx := c.x * 16 + 8
+	var wz := c.y * 16 + 8
+	if surface_height(wx, wz) >= SEA - TEMPLE_DEPTH:
+		return Vector2i.MAX
+	var b := BiomeRegistry.get_biome(biome_at(wx, wz))
+	if b == null or b.category != "water":
+		return Vector2i.MAX
+	if is_treasure_chunk(c.x, c.y) or not village_for_chunk(c.x, c.y).is_empty():
+		return Vector2i.MAX
+	return c
+
+
+func is_temple_chunk(cx: int, cz: int) -> bool:
+	return temple_in_cell(floori(float(cx) / TEMPLE_CELL), floori(float(cz) / TEMPLE_CELL)) == Vector2i(cx, cz)
+
+
+## Floor-level centres (x, floor y + 1, z) of temples within `radius` blocks.
+func temples_near(wx: int, wz: int, radius: float) -> Array:
+	var out := []
+	if not settings.structures:
+		return out
+	var tx := floori(float(wx >> 4) / TEMPLE_CELL)
+	var tz := floori(float(wz >> 4) / TEMPLE_CELL)
+	var reach := int(ceil(radius / (TEMPLE_CELL * 16.0))) + 1
+	for dz in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var c := temple_in_cell(tx + dx, tz + dz)
+			if c == Vector2i.MAX:
+				continue
+			var x := c.x * 16 + 8
+			var z := c.y * 16 + 8
+			if Vector2(x - wx, z - wz).length() <= radius:
+				out.append(Vector3i(x, surface_height(x, z) + 1, z))
+	return out
+
+
+## A stepped temple of Tidestone on the sea floor: a flooded hall with a
+## door on each side, Tide Lanterns, and a small vault in the middle that
+## holds a chest of riches. Its guards (Murkfangs) come with the spawner.
+func _tide_temple(blocks: PackedInt32Array, hts: PackedInt32Array, h: int) -> void:
+	var base := h + 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([base, h, 23])
+	var brick: int = I["tidestone_bricks"]
+	var stone: int = I["tidestone"]
+	var lantern: int = I["tide_lantern"]
+	for dz in range(-TEMPLE_HALF, TEMPLE_HALF + 1):
+		for dx in range(-TEMPLE_HALF, TEMPLE_HALF + 1):
+			var x := 8 + dx
+			var z := 8 + dz
+			var ground := hts[(z + 1) * 18 + (x + 1)]
+			# Foundations down to the floor, then a brick floor.
+			for y in range(mini(ground, base - 1), base):
+				_put_block(blocks, x, y, z, stone)
+			_put_block(blocks, x, base, z, brick)
+			var ring := maxi(absi(dx), absi(dz))
+			# Flooded hall (sweeps away sea plants too).
+			for y in range(base + 1, base + 6):
+				_put_block(blocks, x, y, z, I["water"])
+			if ring == TEMPLE_HALF:
+				var door := (dx == 0 or dz == 0)
+				for y in range(base + 1, base + 6):
+					if door and y <= base + 2:
+						continue
+					_put_block(blocks, x, y, z, stone if rng.randf() < 0.3 else brick)
+			# Stepped roof.
+			for k in 4:
+				if ring <= TEMPLE_HALF - k * 2:
+					_put_block(blocks, x, base + 6 + k, z, brick)
+			# Clear water above the roof edge where the sea floor was higher.
+			for y in range(base + 6, ground + 1):
+				var top := 3 - int(ceil(ring / 2.0)) + base + 6
+				if y > top:
+					_put_block(blocks, x, y, z, I["water"])
+	_put_block(blocks, 8, base + 9, 8, lantern)
+	# Lanterns in the hall corners.
+	for c in [Vector2i(-5, -5), Vector2i(5, -5), Vector2i(-5, 5), Vector2i(5, 5)]:
+		_put_block(blocks, 8 + c.x, base + 1, 8 + c.y, lantern)
+		_put_block(blocks, 8 + c.x, base + 5, 8 + c.y, lantern)
+	# The vault: a 5x5 room with one opening, the chest in the middle.
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
+			if maxi(absi(dx), absi(dz)) == 2 and not (dz == 2 and dx == 0):
+				for y in range(base + 1, base + 4):
+					_put_block(blocks, 8 + dx, y, 8 + dz, brick)
+			if maxi(absi(dx), absi(dz)) <= 2:
+				_put_block(blocks, 8 + dx, base + 4, 8 + dz, brick)
+	_put_block(blocks, 8, base + 4, 8, lantern)  # lights the vault
+	_put_block(blocks, 8, base + 1, 8, I["chest"] | loot_raw(LOOT_TREASURE))
+
+
+## Broken Tidestone walls on a shallow sea floor, sometimes with a chest.
+func _sunken_ruin(blocks: PackedInt32Array, hts: PackedInt32Array, rng: RandomNumberGenerator) -> void:
+	var cx := rng.randi_range(5, 10)
+	var cz := rng.randi_range(5, 10)
+	var floor_y := hts[(cz + 1) * 18 + (cx + 1)]
+	for dz in range(-3, 4):
+		for dx in range(-3, 4):
+			var x := cx + dx
+			var z := cz + dz
+			_put_block(blocks, x, floor_y, z, I["tidestone"] if rng.randf() < 0.6 else I["mossy_cobblestone"])
+			var edge := absi(dx) == 3 or absi(dz) == 3
+			var top := floor_y + (rng.randi_range(0, 3) if edge else 0)
+			for y in range(floor_y + 1, floor_y + 4):
+				if y >= SEA:
+					break
+				if y <= top:
+					_put_block(blocks, x, y, z, I["tidestone_bricks"] if rng.randf() < 0.7 else I["tidestone"])
+				else:
+					_put_block(blocks, x, y, z, I["water"])
+	if rng.randf() < 0.5:
+		_put_block(blocks, cx - 2, floor_y + 1, cz + 2, I["chest"] | loot_raw(LOOT_RUIN))
+	if rng.randf() < 0.5:
+		_put_block(blocks, cx + 2, floor_y + 1, cz - 2, I["tide_lantern"])
 
 
 ## A wrecked wooden ship on the sea floor, flooded, with a chest or two

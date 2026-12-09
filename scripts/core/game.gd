@@ -131,6 +131,8 @@ func _ready() -> void:
 	farming.setup(world)
 	farming.from_data(level.get("crops", {}).get(dimension, []))
 	boats_from_data(level.get("boats", {}).get(dimension, []))
+	if world.circuits != null:
+		world.circuits.from_data(level.get("circuits", {}).get(dimension, {}))
 	ambient = AmbientFx.new()
 	ambient.name = "AmbientFx"
 	ambient.world = world
@@ -336,6 +338,8 @@ func travel_to(dim: String) -> void:
 	farming.setup(world)
 	farming.from_data(level.get("crops", {}).get(dim, []))
 	boats_from_data(level.get("boats", {}).get(dim, []))
+	if world.circuits != null:
+		world.circuits.from_data(level.get("circuits", {}).get(dim, {}))
 	hud.world = world
 	ambient.world = world
 	Graphics.apply(self)
@@ -755,6 +759,10 @@ func save_game() -> bool:
 		var cd: Dictionary = level.get("chests", {})
 		cd[dimension] = chests.to_data()
 		level["chests"] = cd
+	if world != null and world.circuits != null:
+		var cid: Dictionary = level.get("circuits", {})
+		cid[dimension] = world.circuits.to_data()
+		level["circuits"] = cid
 	if boats != null:
 		var bd: Dictionary = level.get("boats", {})
 		bd[dimension] = boats_to_data()

@@ -147,6 +147,8 @@ WORDS = {
     "Glowdust Inverter (on)": ("چمک دھول الٹانے والا (چالو)", "Inversor de polvo brillante (encendido)"),
     "Clinging Pusher": ("چپکنے والا دھکیلنے والا", "Empujador adherente"),
     "Treasure Map": ("خزانے کا نقشہ", "Mapa del tesoro"),
+    "Tidestone": ("سمندری پتھر", "Piedra de marea"), "Tidestone Bricks": ("سمندری پتھر کی اینٹیں", "Ladrillos de piedra de marea"),
+    "Tide Lantern": ("سمندری لالٹین", "Farol de marea"),
     "Driftbell": ("بہتی گھنٹی", "Campana a la deriva"), "Murkfang": ("گدلا دانت", "Colmillo turbio"),
     "Apple": ("سیب", "Manzana"), "Roasted Mushroom": ("بھنی کھمبی", "Seta asada"),
     "Sungrain Loaf": ("سورج دانے کی روٹی", "Pan de grano solar"), "Cooked Egg": ("پکا انڈا", "Huevo cocido"),

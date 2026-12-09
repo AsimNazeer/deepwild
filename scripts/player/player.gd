@@ -129,6 +129,8 @@ var waypoints: Array = []
 const MAX_WAYPOINTS := 50
 ## The boat or mount being ridden (Phase 15/17), or null.
 var riding: Node3D = null
+## 0 = steering, 1 = sitting behind someone else (Phase 23).
+var ride_seat := 0
 ## Name pets and mounts know their owner by (Phase 17).
 var player_name := "Player"
 ## Who hit us last and what we hit last (msec), for pets.
@@ -500,11 +502,11 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 			return
 	if inp.get("use_pressed", false) and riding == null and not inp.get("sneak", false):
 		var bt2 := boat_in_sight()
-		if bt2 != null and bt2.rider == null:
+		if bt2 != null and (bt2.remote or bt2.rider == null or bt2.passenger == null):
 			if bt2.remote:
 				_net_sync().client_mount_boat(bt2.net_id)
 			else:
-				mount(bt2)
+				mount(bt2, 0 if bt2.rider == null else 1)
 			_update_selection_box()
 			return
 		var cm := mob_in_sight()
@@ -1467,6 +1469,7 @@ func place_boat() -> bool:
 func break_boat(b: Boat) -> void:
 	if b.rider != null and b.rider.has_method("dismount"):
 		b.rider.dismount()
+	b.drop_passenger()
 	if not is_creative() and drops_root != null:
 		DroppedItem.spawn(drops_root, world, b.body.position + Vector3(0, 0.5, 0), ItemStack.new("boat", 1), Vector3(0, 3, 0))
 	Sfx.block("break", BlockRegistry.id_of("oak_planks"), b.body.position)
@@ -1537,13 +1540,17 @@ func _net_sync() -> Node:
 	return gs.net.sync if gs != null and gs.net != null else null
 
 
-func mount(b: Node3D) -> void:
+func mount(b: Node3D, seat: int = 0) -> void:
 	riding = b
-	b.rider = self
+	ride_seat = seat
+	if seat == 1:
+		b.passenger = self
+	else:
+		b.rider = self
 	flying = false
 	sprinting = false
 	body.velocity = Vector3.ZERO
-	body.position = b.seat_position()
+	body.position = b.seat_position(seat)
 
 
 ## Gets out of the boat onto the nearest free ground (or on top of it).
@@ -1554,8 +1561,14 @@ func dismount() -> void:
 		_net_sync().client_dismount()
 	var b := riding
 	riding = null
+	var was_seat := ride_seat
+	ride_seat = 0
 	if is_instance_valid(b):
-		b.rider = null
+		if was_seat == 1:
+			if b.passenger == self:
+				b.passenger = null
+		elif b.rider == self:
+			b.rider = null
 		var bp: Vector3 = b.body.position
 		var spot := bp + Vector3(0, 0.7, 0)
 		for k in 8:
@@ -1587,6 +1600,14 @@ func _ride(dt: float, inp: Dictionary) -> void:
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
 	if (riding is Mob or riding is MobPuppet) and riding.vitals.dead:
 		dismount()
+		return
+	if ride_seat == 1:
+		# Sitting behind: the one in front steers.
+		vitals.activity = 1.0
+		body.velocity = Vector3.ZERO
+		body.position = riding.seat_position(1)
+		body.on_ground = true
+		body.in_water = false
 		return
 	var wish := forward * mv.y + right * mv.x * (0.7 if (riding is Mob or riding is MobPuppet) else 0.4)
 	if wish.length_squared() > 1.0:
@@ -1637,7 +1658,7 @@ func apply_companion_result(res: Dictionary, held: String, m: Node3D) -> void:
 	if String(res.get("notice", "")) != "":
 		notice.emit(String(res.notice))
 	if res.get("mount", false) and m != null and is_instance_valid(m) and riding == null:
-		mount(m)
+		mount(m, int(res.get("seat", 0)))
 
 
 # ------------------------------------------------------------------ bows (Phase 16)

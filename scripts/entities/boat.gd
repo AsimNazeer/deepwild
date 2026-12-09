@@ -12,11 +12,14 @@ const HEIGHT := 0.6
 ## How deep the hull sits in the water.
 const DRAFT := 0.3
 const SEAT := 0.25
+const PASSENGER_BACK := 0.55
 
 var world: VoxelWorld
 var body: VoxelBody
 var yaw := 0.0
 var rider: Node = null
+## Phase 23: a second person sits behind the rower.
+var passenger: Node = null
 var hits := 0
 var _hit_t := 0.0
 var _model: Node3D
@@ -133,6 +136,8 @@ func _process(dt: float) -> void:
 		return
 	if rider != null and not is_instance_valid(rider):
 		rider = null
+	if passenger != null and (not is_instance_valid(passenger) or rider == null):
+		drop_passenger()
 	if rider == null:
 		step(minf(dt, 0.05), Vector3.ZERO)
 
@@ -143,9 +148,20 @@ func push(pos: Vector3, p_yaw: float) -> void:
 	_target_yaw = p_yaw
 
 
-## The rider's seat in world space.
-func seat_position() -> Vector3:
-	return body.position + Vector3(0, SEAT, 0)
+## The rider's seat in world space (seat 1: the passenger, behind).
+func seat_position(seat: int = 0) -> Vector3:
+	var p := body.position + Vector3(0, SEAT, 0)
+	if seat == 1:
+		p += Vector3(sin(yaw), 0, cos(yaw)) * PASSENGER_BACK
+	return p
+
+
+## The passenger gets off when nobody rows (Phase 23).
+func drop_passenger() -> void:
+	var ps := passenger
+	passenger = null
+	if ps != null and is_instance_valid(ps) and ps.has_method("dismount") and "riding" in ps and ps.riding == self:
+		ps.dismount()
 
 
 ## A hit from a player. Returns true when the boat broke.

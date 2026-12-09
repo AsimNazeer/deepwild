@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deepwild privacy policy</title>
+<meta name="claude:search" content="The privacy policy of Deepwild, a voxel sandbox game for computers and phones. It explains that the game collects nothing, what it keeps on your own device, and what is shared when you play together. A plain, formal policy page with headings and short paragraphs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: formal and calm, a well-set legal memo.
+   IDEA: a printed policy leaflet from a small game studio.
+   PICTURE: the "Nothing" answer set large as the page's one statement.
+   COLOUR and TYPE: black on white, one deep green rule; Source Serif 4 headings, Source Sans 3 text.
+   LAYOUT: one reading column, summary box first, then the sections. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1412);--ink:light-dark(#141816,#e8ece9);--muted:light-dark(#4d5752,#a9b3ae);--rule:light-dark(#1f6b4a,#5fbf93);--box:light-dark(#f1f6f3,#17201c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:0 auto;padding:clamp(28px,6vw,72px) max(5vw,18px) 64px}
+.kicker{color:var(--muted);font-size:15px;margin:0 0 6px}
+h1{font:700 clamp(32px,6vw,46px)/1.05 "Source Serif 4",Georgia,serif;margin:0 0 10px;text-wrap:balance}
+.date{color:var(--muted);font-size:15px;margin:0 0 28px}
+.sum{background:var(--box);border-left:4px solid var(--rule);padding:20px 22px;margin:0 0 36px}
+.sum p{margin:0}
+.sum .big{font:700 clamp(28px,5vw,38px)/1.1 "Source Serif 4",Georgia,serif;margin-bottom:6px}
+h2{font:600 22px/1.25 "Source Serif 4",Georgia,serif;margin:34px 0 8px;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
+p,li{max-width:66ch}
+ul{padding-left:1.2em}li{margin:6px 0}
+code{font-size:15px;background:var(--box);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+footer{margin-top:44px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<p class="kicker">Deepwild</p>
+<h1>Privacy policy</h1>
+<p class="date">Last updated: 7 December 2026</p>
+
+<div class="sum">
+<p class="big">The game collects nothing.</p>
+<p>No accounts, no sign-in, no advertising, no analytics and no online crash reporting. Nothing about you or your device is sent to the developer or to anyone else.</p>
+</div>
+
+<p>Deepwild is a game you run on your own computer or phone. This policy says what it does with information.</p>
+
+<h2>What the game keeps on your device</h2>
+<ul>
+<li>Your worlds, your player data and your settings, saved in the game's own folder on your device.</li>
+<li>Up to three backup copies of each world (in the same folder), so a damaged save can be restored.</li>
+<li>A log file of the last few sessions (<code>logs/godot.log</code>), which helps find the cause of a crash. It stays on your device unless you choose to send it to someone.</li>
+</ul>
+<p>You can delete any of these at any time by deleting the world in the game or by removing the game's folder.</p>
+
+<h2>Playing together</h2>
+<p>When you host a world or join one, the game connects directly to the other player's device over your local network or the internet address you type in. The game sends what is needed to play: the player name you chose, your position and actions, chat messages and world changes.</p>
+<p>The host's device saves a joiner's name, position, health and inventory in the host's world, so the joiner can come back later. Nothing passes through a server run by the developer.</p>
+<p>Chat messages are shown only to the players in that game and are not stored.</p>
+
+<h2>Children</h2>
+<p>The game collects no personal information from anyone, including children.</p>
+
+<h2>Changes</h2>
+<p>If a future version adds anything online (for example accounts or friends lists), this policy will be updated before that version is released.</p>
+
+<footer>Deepwild privacy policy</footer>
+</main>
+</body>
+</html>

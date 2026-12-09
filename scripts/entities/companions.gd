@@ -8,7 +8,7 @@ extends RefCounted
 
 
 static func use(actor: Node, mob: Mob, held: String, creative: bool) -> Dictionary:
-	var r := {"done": false, "notice": "", "consume": false, "mount": false}
+	var r := {"done": false, "notice": "", "consume": false, "mount": false, "seat": 0}
 	if mob == null or mob.vitals.dead or not (mob.def.pet or mob.def.rideable):
 		return r
 	if mob.is_baby():
@@ -31,6 +31,13 @@ static func use(actor: Node, mob: Mob, held: String, creative: bool) -> Dictiona
 	if held in mob.def.heal_foods and mob.heal_with(held):
 		r.done = true
 		r.consume = not creative
+		return r
+	# Phase 23: anyone may sit behind the rider of a saddled mount.
+	if held == "" and mob.def.rideable and mob.saddled and mob.rider != null and is_instance_valid(mob.rider) \
+			and mob.rider != actor and mob.passenger == null:
+		r.done = true
+		r.mount = true
+		r.seat = 1
 		return r
 	if not mob.is_owned_by(actor):
 		r.done = true

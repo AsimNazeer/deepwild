@@ -103,6 +103,9 @@ static func init() -> void:
 	shaped("tide_helm", 1, ["SSS", "SGS"], {"S": "murk_scale", "G": "glass"})
 	shaped("swimfins", 1, ["S S", "D D"], {"S": "murk_scale", "D": "drift_gel"})
 	shaped("driftlamp", 1, [" D ", "DGD", " D "], {"D": "drift_gel", "G": "glass"})
+	# Phase 23: sunken temples.
+	shaped("tidestone_bricks", 4, ["TT", "TT"], {"T": "tidestone"})
+	shaped("tide_lantern", 1, [" B ", "BPB", " B "], {"B": "tidestone_bricks", "P": "glowpolyp"})
 	# Phase 22: a Treasure Map can also be drawn from a Map and an Emerald.
 	shapeless_recipe("treasure_map", 1, ["map", "emerald", "compass"])
 	# Phase 21: more circuit parts.

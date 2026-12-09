@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -5395,3 +5395,174 @@ func test_ruin_chests() -> void:
 				with_chest += 1
 				break
 	check(with_chest >= 6 and with_chest <= 18, "most ruins hide an old chest (%d of 20)" % with_chest)
+
+
+# ================================================================== Phase 23
+
+func test_circuit_save() -> void:
+	var a := _circuit_arena(9230)
+	var w: VoxelWorld = a[0]
+	var c: Circuits = w.circuits
+	var y := w.surface_y(8, 8) + 1
+	# Glowdust block -> Relay (0.4 s, facing east) -> lamp.
+	w.set_raw(0, y, 4, Circuits.RELAY | ((1 | (3 << 2)) << 16))
+	w.set_block(1, y, 4, Circuits.LAMP)
+	_tick_circuits(c, 0.2)
+	w.set_block(-1, y, 4, Circuits.GLOW_BLOCK)
+	c.settle()
+	_tick_circuits(c, 0.15)
+	check(w.get_block(0, y, 4) == Circuits.RELAY, "the Relay is still counting its 0.4 s delay")
+	# A pressed Button too.
+	w.set_block(5, y - 1, 8, BlockRegistry.id_of("stone"))
+	w.set_raw(5, y, 8, Circuits.BUTTON | ((4 << 1 | 1) << 16))
+	c.settle()
+	var d := c.to_data()
+	var back = JSON.parse_string(JSON.stringify(d))
+	check(back is Dictionary and back.timers.size() == 1 and back.buttons.size() == 1, "the waiting switch and the pressed Button are saved (%s)" % JSON.stringify(d))
+	# Load into a fresh circuit runner, as after reopening the world.
+	c.from_data({})
+	c.from_data(back)
+	_tick_circuits(c, 0.4)
+	check(w.get_block(0, y, 4) == Circuits.RELAY_ON and w.get_block(1, y, 4) == Circuits.LAMP_ON, "after loading, the Relay switches on and lights the lamp")
+	_tick_circuits(c, 1.6)
+	check(((w.get_raw(5, y, 8) >> 16) & 1) == 0, "and the loaded Button pops back up")
+	_free_arena(a)
+
+
+func test_two_riders() -> void:
+	MobRegistry.init()
+	var a := _mob_arena(9231)
+	var w: VoxelWorld = a[0]
+	var p: Player = a[1]
+	var sp: MobSpawner = a[2]
+	var drops: Node3D = a[3]
+	var p2 := Player.new()
+	p2.setup(w, drops, "survival")
+	root.add_child(p2)
+	var sy := w.surface_y(8, 8)
+	# --- A boat: the first in rows, the second sits behind.
+	var b := Boat.new()
+	root.add_child(b)
+	b.setup(w, Vector3(8.5, sy + 1.0, 8.5), 0.0)
+	p.spawn_at(Vector3(8.5, sy + 1.01, 10.5))
+	p2.spawn_at(Vector3(9.5, sy + 1.01, 10.5))
+	p.mount(b)
+	p2.mount(b, 0 if b.rider == null else 1)
+	check(b.rider == p and b.passenger == p2 and p2.ride_seat == 1, "two people fit in a boat: one rows, one sits behind")
+	p2.simulate(0.05, {"move": Vector2.ZERO})
+	var gap := b.seat_position(0).distance_to(p2.body.position)
+	check(p2.body.position.distance_to(b.seat_position(1)) < 0.01 and gap > 0.4 and gap < 0.8, "the passenger sits just behind the rower (%.2f)" % gap)
+	var bp := b.body.position
+	p2.simulate(0.05, {"move": Vector2(0, 1)})
+	check(b.body.position == bp, "the passenger cannot steer")
+	p.yaw = 0.0
+	for i in 20:
+		p.simulate(0.05, {"move": Vector2(0, 1)})
+		p2.simulate(0.05, {"move": Vector2.ZERO})
+	check(b.body.position.distance_to(bp) > 0.3 and p2.body.position.distance_to(b.seat_position(1)) < 0.01, "the passenger moves with the boat (%.1f)" % b.body.position.distance_to(bp))
+	p2.simulate(0.05, {"move": Vector2.ZERO, "sneak": true})
+	check(p2.riding == null and b.passenger == null and p.riding == b, "Sneak gets the passenger out; the rower stays")
+	p2.mount(b, 1)
+	p.simulate(0.05, {"move": Vector2.ZERO, "sneak": true})
+	b._process(0.05)
+	check(p2.riding == null and b.passenger == null, "when the rower gets out, so does the passenger")
+	b.queue_free()
+	# --- A Galloper: its owner rides, anyone else may sit behind.
+	var g: Mob = sp.spawn("galloper", Vector3(8.5, sy + 1.01, 4.5))
+	g.try_tame(p, 0.0)
+	g.saddled = true
+	p.inventory.clear()
+	p2.inventory.clear()
+	p2.companion_use(g)
+	check(p2.riding == null, "nobody can sit behind an empty saddle")
+	p.companion_use(g)
+	check(p.riding == g and g.rider == p, "the owner rides")
+	p2.companion_use(g)
+	check(p2.riding == g and g.passenger == p2 and p2.ride_seat == 1, "a friend sits behind the owner")
+	var gs := g.body.position
+	p.yaw = 0.0
+	for i in 30:
+		p.simulate(0.05, {"move": Vector2(0, 1)})
+		p2.simulate(0.05, {"move": Vector2.ZERO})
+	check(g.body.position.distance_to(gs) > 3.0 and p2.body.position.distance_to(g.seat_position(1)) < 0.01, "both ride along")
+	g.hurt(1000, g.body.position)
+	g.update(0.05)
+	check(p.riding == null and p2.riding == null, "if the Galloper dies, both get off")
+	p2.get_parent().remove_child(p2)
+	p2.free()
+	_free_arena(a)
+
+
+func test_tide_blocks() -> void:
+	for k in ["tidestone", "tidestone_bricks", "tide_lantern"]:
+		check(BlockRegistry.id_of(k) > 0 and ItemRegistry.exists(k), "%s exists as a block and an item" % k)
+	check(BlockRegistry.get_by_key("tide_lantern").light == 15, "a Tide Lantern gives full light")
+	Recipes.init()
+	var outs := {}
+	for r in Recipes.recipes:
+		outs[r.output] = true
+	check(outs.has("tidestone_bricks") and outs.has("tide_lantern"), "Tidestone Bricks and Tide Lanterns can be made")
+
+
+func test_tide_temple() -> void:
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var list := g.temples_near(0, 0, 3000.0)
+	check(list.size() >= 2, "Tide Temples exist in the seas of seed 4242 (%d within 3000 blocks)" % list.size())
+	if list.is_empty():
+		return
+	var t: Vector3i = list[0]
+	var cx := t.x >> 4
+	var cz := t.z >> 4
+	check(g.is_temple_chunk(cx, cz) and not g.is_treasure_chunk(cx, cz), "its chunk is a temple chunk (%s)" % str(t))
+	check(t.y - 1 < OverworldGen.SEA - OverworldGen.TEMPLE_DEPTH, "it lies on a deep sea floor (floor %d)" % (t.y - 1))
+	var blocks: PackedInt32Array = g.generate_column(cx, cz)[0]
+	var at := func(x: int, y: int, z: int) -> int: return blocks[x | (z << 4) | (y << 8)]
+	var base := t.y
+	var chest: int = at.call(8, base + 1, 8)
+	check((chest & 0xFFFF) == BlockRegistry.id_of("chest") and OverworldGen.loot_kind(chest) == OverworldGen.LOOT_TREASURE, "a chest of riches waits in the vault (raw %d)" % chest)
+	check((at.call(8, base + 9, 8) & 0xFFFF) == BlockRegistry.id_of("tide_lantern") and base + 9 < OverworldGen.SEA, "a Tide Lantern crowns the roof, still under water")
+	var bricks := 0
+	for y in range(base, base + 10):
+		for z in 16:
+			for x in 16:
+				var id: int = at.call(x, y, z) & 0xFFFF
+				if id == BlockRegistry.id_of("tidestone_bricks") or id == BlockRegistry.id_of("tidestone"):
+					bricks += 1
+	check(bricks > 300, "it is built of Tidestone (%d blocks)" % bricks)
+	check((at.call(8, base + 1, 2) & 0xFFFF) == BlockRegistry.WATER and (at.call(8, base + 3, 2) & 0xFFFF) != BlockRegistry.WATER, "a door in the wall, flooded")
+	check((at.call(5, base + 2, 8) & 0xFFFF) == BlockRegistry.WATER, "the hall inside is full of water")
+	check((at.call(8, base + 1, 10) & 0xFFFF) == BlockRegistry.WATER and (at.call(7, base + 1, 10) & 0xFFFF) == BlockRegistry.id_of("tidestone_bricks"), "the vault has one way in")
+	var gs := GenSettings.new()
+	gs.structures = false
+	check(OverworldGen.new(4242, gs).temples_near(0, 0, 3000.0).is_empty(), "no temples when structures are off")
+
+
+func test_sunken_ruins() -> void:
+	var g := OverworldGen.new(4242, GenSettings.new())
+	var found := 0
+	var tried := 0
+	for cz in range(-30, 31):
+		for cx in range(-30, 31):
+			if found >= 3:
+				break
+			var wx := cx * 16 + 8
+			var wz := cz * 16 + 8
+			var b := BiomeRegistry.get_biome(g.biome_at(wx, wz))
+			if b == null or b.category != "water" or g.is_temple_chunk(cx, cz) or not g.village_for_chunk(cx, cz).is_empty():
+				continue
+			var rng := g._rng(cx, cz, 5)
+			if g.is_treasure_chunk(cx, cz):
+				continue
+			var h := g.surface_height(wx, wz)
+			var r1 := rng.randf()
+			if h < OverworldGen.SEA - 5 and r1 < OverworldGen.SHIPWRECK_CHANCE:
+				continue
+			if not (h < OverworldGen.SEA - 3 and rng.randf() < OverworldGen.SUNKEN_RUIN_CHANCE):
+				continue
+			tried += 1
+			var blocks: PackedInt32Array = g.generate_column(cx, cz)[0]
+			for v in blocks:
+				if (v & 0xFFFF) == BlockRegistry.id_of("tidestone_bricks"):
+					found += 1
+					break
+	check(tried >= 2 and found == tried, "sea chunks picked for sunken ruins have Tidestone walls (%d of %d)" % [found, tried])

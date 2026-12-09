@@ -1069,6 +1069,24 @@
    "second": "#c8b8f8",
    "var": 0.08,
    "density": 0.3
+  },
+  "tidestone": {
+   "pattern": "speckle",
+   "base": "#4f7f80",
+   "second": "#7fb8b0",
+   "var": 0.07,
+   "density": 0.14
+  },
+  "tidestone_bricks": {
+   "pattern": "stone_bricks",
+   "base": "#4a7a7c",
+   "second": "#2a4a4e"
+  },
+  "tide_lantern": {
+   "pattern": "spots",
+   "base": "#9ee8e0",
+   "second": "#f0fffc",
+   "var": 0.05
   }
  },
  "blocks": [
@@ -2920,6 +2938,27 @@
    "hardness": 1.5,
    "tool": "pickaxe",
    "sound": "stone"
+  },
+  {
+   "key": "tidestone",
+   "name": "Tidestone",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "tidestone_bricks",
+   "name": "Tidestone Bricks",
+   "hardness": 1.5,
+   "tool": "pickaxe",
+   "min_tier": 1
+  },
+  {
+   "key": "tide_lantern",
+   "name": "Tide Lantern",
+   "hardness": 0.3,
+   "light": 15,
+   "sound": "glass"
   }
  ]
 }

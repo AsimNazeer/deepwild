@@ -27,11 +27,16 @@ var profession := -1
 var _heart_t := 0.0
 ## The joiner riding it (Phase 19), if any.
 var rider: Node3D = null
+## The joiner sitting behind (Phase 23), if any.
+var passenger: Node3D = null
 
 
-## Where its rider sits.
-func seat_position() -> Vector3:
-	return position + Vector3(0, def.height * 0.82, 0)
+## Where its rider sits (seat 1: the passenger, behind).
+func seat_position(seat: int = 0) -> Vector3:
+	var p := position + Vector3(0, def.height * 0.82, 0)
+	if seat == 1:
+		p += Vector3(sin(rotation.y), 0, cos(rotation.y)) * (def.half_width * 0.9 + 0.1)
+	return p
 
 
 func setup(id: int, p_def: MobRegistry.MobDef, world) -> void:
