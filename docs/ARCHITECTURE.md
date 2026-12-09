@@ -129,14 +129,23 @@ Nothing in `world` knows about the UI or the player.
 user://worlds/<folder>/level.json        name, seed (string, 64-bit safe), mode,
                                          world type, time, player, block palette
 user://worlds/<folder>/level.json.bak    previous level.json, used if the main file is unreadable
-user://worlds/<folder>/chunks/X_Z.dwc    "DWC1" + sizes + zstd-compressed column
+user://worlds/<folder>/chunks/r_X_Z.dwr  region of 32x32 columns (Phase 24):
+                                         "DWR1", count, then per column its index
+                                         (u16), length (u32) and its record:
+                                         "DWC1" + sizes + zstd-compressed column
+user://worlds/<folder>/dim_<name>/chunks/  the same for Emberdeep, Skylands, Hollow Reach
+user://worlds/<folder>/players/<name>.json  players who joined over the network
 ```
 
 Only modified columns are written (unmodified ones regenerate from the seed).
-Writes go to `.tmp` and are renamed over the old file. Corrupt chunk files are
-detected (magic, sizes, decompressed length), renamed to `.corrupt` and
-regenerated. Autosave runs every 60 s, on pause-menu save, on quit, on window
-close, and when a modified column unloads.
+Region files are rewritten whole, to `.tmp` and then renamed over the old file.
+Columns saved while unloading are written on a worker every 2 s; a save,
+quit or window close writes the rest. A damaged region (bad magic or sizes)
+is renamed to `.corrupt` and its columns regenerate; a damaged column record
+inside a good region is dropped alone. Saves from before Phase 24 kept one
+file per column (`X_Z.dwc`); those are still read and move into their region
+at the next write. Autosave runs every 60 s, on pause-menu save, on quit and
+on window close.
 
 ## 8. Planned evolution (later phases)
 
@@ -148,4 +157,4 @@ close, and when a modified column unloads.
 * Phase 6: dedicated headless server build owning `VoxelWorld`; clients receive
   compressed columns and block deltas; `Player.simulate` reused for server-side
   movement validation.
-* Phase 7: region files for saves, rolling backups, touch UI, exports.
+* Phase 7: rolling backups, touch UI, exports (region files came in Phase 24).
