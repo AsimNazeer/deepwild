@@ -951,3 +951,24 @@ docs/screenshots/phase24_*. All 16 older play-throughs (Phases 4 to 23) pass.
 The two-copy network test passes.
 
 **Not done**: the .aab itself (see above).
+
+## Phase 25 report (final release pass) - 2026-12-09, version 2.0.0
+
+**Done**
+* README rewritten for the finished game: playing on Windows and Android,
+  what is in the game, every control, tests, builds and where saves go.
+* Store listing (docs/store/LISTING.md) brought up to date with everything
+  through Phase 24, English only; two new 1920x1080 screenshots (sea life,
+  a Tide Temple).
+* docs/RELEASE_CHECKLIST.md: the steps only the owner can take (the signing
+  key, a real phone and controller check, Google Play, a name search,
+  iPhone).
+* Final Windows exe and signed release APK, version 2.0.0 (code 22).
+
+**Checks**: the game code is the same as version 1.12.0, which passed every
+play-through (Phases 4 to 24) and the two-copy network test earlier today.
+On the 2.0.0 build all 1209 automated checks pass, and the ocean (Phase 20)
+and temple (Phase 23) play-throughs pass again at 1920x1080.
+
+**Not done (needs the owner)**: Google Play upload and the .aab, a real
+phone and controller check, hosting the privacy page publicly, iPhone.

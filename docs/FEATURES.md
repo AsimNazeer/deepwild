@@ -305,6 +305,16 @@ How to play together: one player opens a world and presses **Open to others** in
 | Privacy policy page | Done | docs/privacy.html, also published as a page that can be shared publicly for the Play listing |
 | Outdated notes | Done | Rows that still said "Not done" for things finished in later phases (snow cover, brewing while away, raids, melting) now point to those phases |
 
+## Phase 25: final release pass (done 2026-12-09, version 2.0.0)
+| Feature | Status | Notes |
+|---|---|---|
+| README | Done | Rewritten for the finished game: how to play on Windows and Android, what is in it, all controls, tests, builds, where saves go |
+| Store listing | Done | docs/store/LISTING.md describes everything up to Phase 24 (oceans, temples, treasure, companions, circuits, bows), English only; two new 1920x1080 screenshots (sea life, Tide Temple) |
+| Owner's release checklist | Done | docs/RELEASE_CHECKLIST.md: the signing key, a real phone and controller check, Google Play (bundle, listing, rating, privacy link, data safety), name search, iPhone |
+| Final builds | Done | Windows exe and signed release APK, version 2.0.0 (code 22) |
+| iPhone / iPad | Not done | Needs a Mac with Xcode and an Apple Developer account |
+| Google Play upload, real-device check | Needs Asim | See docs/RELEASE_CHECKLIST.md |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.
