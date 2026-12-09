@@ -250,7 +250,7 @@ How to play together: one player opens a world and presses **Open to others** in
 | Pets for joiners | Done | A joiner's right-click on a Duskpaw or Galloper goes to the host, which uses the same rules as single player: tame (bones / apples), heal, sit / follow, saddle. Someone else's pet says who it belongs to. A joiner's pet uses the same follow and defend code as the host's, but the network test checks taming and ownership only, not a pet following a joiner around |
 | Riding for joiners | Done | A joiner on a Galloper steers it; the host moves the creature, so everyone sees the joiner ride. Sneak gets off; if the joiner stops sending (lag, leaving) they are put down after 0.6 s |
 | Boats for joiners | Done | Joiners put boats down, sit in them, row, get out and break them (two hits, the boat item drops). Everyone sees every boat move |
-| Two riders on one Galloper or boat | Not done | One rider each |
+| Two riders on one Galloper or boat | Done (Phase 23) | See the Phase 23 table |
 
 ## Phase 20: oceans and underwater life (done 2026-12-09, version 1.8.0)
 | Feature | Status | Notes |
@@ -273,7 +273,7 @@ How to play together: one player opens a world and presses **Open to others** in
 | Power through blocks | Done | Solid full blocks (stone, planks, bricks...) carry power to the lamps, doors, Pushers and Relays touching them: a Lever, Button or Plate on the block, a Relay or Inverter pointing into it, a live trail lying on it, or a trail that ends against it. Blocks powered by a source or a Relay also power trails beside them at full strength. Glass, leaves and circuit parts do not carry power |
 | Clinging Pusher | Done | A Pusher and a Drift Gel (shapeless). Pushes like a Pusher and pulls the block in front back when the power goes (not chests, furnaces and other unmovable blocks) |
 | Multiplayer | Done | The host runs the new parts too; joiners see the results and can change a Relay's delay |
-| Saving | Partly | Parts keep their state in the world; a Relay or Inverter that was about to switch when you saved switches when something near it next changes |
+| Saving | Done (Phase 23) | Parts keep their state in the world, and Relays or Inverters waiting to switch carry on after loading |
 
 ## Phase 22: ruins and treasure hunts (done 2026-12-09, version 1.10.0)
 | Feature | Status | Notes |
@@ -284,6 +284,17 @@ How to play together: one player opens a world and presses **Open to others** in
 | Ruins | Done | The old mossy ruins now also appear in hot lands and are a little more common; 6 in 10 hide a chest of old gear (gold, lapis, Glowdust, a bow and arrows, a saddle, sometimes a Treasure Map or a diamond) |
 | Loot by place | Done | Each generated chest remembers what kind it is (dungeon, shipwreck, ruin, treasure) and fills from its own list the first time it is opened, the same for everyone |
 | Multiplayer | Done | Joiners can read Treasure Maps too (they know the world seed); chests are filled by the host |
+
+## Phase 23: sunken temples and riding together (done 2026-12-09, version 1.11.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Tide Temples | Done | At most one per 10x10-chunk area, only where the sea is at least 12 deep (37 within 1500 blocks of spawn on seed 4242). A stepped temple of Tidestone and Tidestone Bricks on the sea floor: a flooded hall with a doorway on each side, Tide Lanterns in the corners and on the roof, and a lit vault with one way in that holds a chest of riches (the buried-treasure list: always 6-12 emeralds) |
+| Temple guards | Done | The first time a player comes within 48 blocks of a temple, three Murkfangs appear in its hall (not in Peaceful) |
+| Sunken ruins | Done | About one in 25 sea chunks (floor at least 3 deep): broken Tidestone walls on the floor, half of them with a ruin chest, some with a Tide Lantern |
+| Tidestone blocks | Done | Tidestone and Tidestone Bricks (pickaxe; 4 Tidestone make 4 Bricks), Tide Lantern (full light, works under water; 4 Tidestone Bricks around a Glowpolyp) |
+| Two riders | Done | A boat or a saddled Galloper takes a second person behind the one in front. Right-click a boat or Galloper that someone is already steering to sit behind them (anyone may sit behind; only the owner rides a Galloper in front). The person behind cannot steer; Sneak gets them out, and they get out when the one in front does or the Galloper dies. Works for joiners and the host (tested with two game copies) |
+| Circuit timers saved | Done | A Relay or Inverter that is waiting to switch, and a pressed Button, are saved with the world and carry on after loading |
+| Android themed icon | Done | A monochrome launcher icon for Android 13+ themed icons |
 
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
