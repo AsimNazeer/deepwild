@@ -500,9 +500,9 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	await _read_note("p7_seated", 60.0)
 	var corr0 := net.moves_corrected
 	var b7s := b7.body.position
-	Input.action_press("forward")
+	Input.action_press("move_forward")
 	await _wait(2.5)
-	Input.action_release("forward")
+	Input.action_release("move_forward")
 	_check(b7.body.position.distance_to(b7s) > 0.8, "the host rows the boat (%.1f blocks)" % b7.body.position.distance_to(b7s))
 	_check(await _until(func(): return Vector3(net.peers[cid].pos).distance_to(b7.seat_position(1)) < 1.5, 10.0), "the joiner rides along in the seat behind")
 	_check(net.moves_corrected == corr0, "and is not pulled back for moving (%d corrections)" % (net.moves_corrected - corr0))
