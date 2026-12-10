@@ -315,6 +315,16 @@ How to play together: one player opens a world and presses **Open to others** in
 | iPhone / iPad | Not done | Needs a Mac with Xcode and an Apple Developer account |
 | Google Play upload, real-device check | Needs Asim | See docs/RELEASE_CHECKLIST.md |
 
+## Phase 26: player fights, internet play, bag close button, TV (done 2026-12-10, version 2.1.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Players hit each other | Done | In multiplayer, hitting another player with a hand, sword or axe hurts them (same damage, enchantments and strength as against creatures); arrows hit players too. The host checks every hit (reach, cooldown, damage cap). Death message "You were beaten by another player". Tested with two game copies |
+| Player fights switch | Done | Pause menu button "Players can hurt each other: On/Off" (host only) and the /pvp on|off command; saved with the world, on by default. When off, the attacker is told why |
+| Internet hosting | Done | Hosting asks the home router to open the game port (UPnP). If it works, the pause menu shows the address friends type to join over the internet (address:port). If the router refuses, or the internet provider shares one address between homes (CGNAT), the menu says so. docs/INTERNET_PLAY.md explains port forwarding and a free VPN (Tailscale) as other ways. Not tested on a real router: this build machine has none |
+| Join by internet address | Done | The Join box takes an internet address or a name, with an optional :port |
+| Bag close button | Done | An X button at the top right of the bag (and of chests, furnaces and other stations) closes it, for phones |
+| Android TV / Google TV (Sony Bravia) | Done | The same APK installs on a TV and appears on the TV home screen (TV launcher entry added to the APK). On a TV the touch buttons are hidden; play with a Bluetooth game controller. Not tried on a real TV |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

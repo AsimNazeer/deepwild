@@ -17,7 +17,9 @@ OUT=/tmp/deepwild-signer
 X="--add-exports java.base/sun.security.x509=ALL-UNNAMED --add-exports java.base/sun.security.pkcs=ALL-UNNAMED --add-exports java.base/sun.security.util=ALL-UNNAMED"
 mkdir -p "$OUT" "$ROOT/build"
 javac -d "$OUT" -cp "$APKSIG" "$HERE/Sign.java"
-godot --headless --path "$ROOT" --export-release "Android" "$ROOT/build/deepwild-release-unsigned.apk"
+godot --headless --path "$ROOT" --export-release "Android" "$ROOT/build/deepwild-export.apk"
+# Android TV / Google TV (e.g. Sony Bravia): add the TV launcher entry
+python3 "$HERE/tv_manifest.py" "$ROOT/build/deepwild-export.apk" "$ROOT/build/deepwild-release-unsigned.apk"
 java $X -cp "$APKSIG:$OUT" Sign "$KEYSTORE" "$KEY_ALIAS" "$KEY_PASS" \
   "$ROOT/build/deepwild-release-unsigned.apk" "$ROOT/build/Deepwild-$VERSION.apk"
 java $X -cp "$APKSIG:$OUT" Sign verify "$ROOT/build/Deepwild-$VERSION.apk"

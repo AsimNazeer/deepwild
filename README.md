@@ -14,6 +14,10 @@ how it was tested, `docs/ARCHITECTURE.md` explains how the code fits together.
   `Deepwild.exe`. Nothing to install.
 * **Android:** copy `Deepwild-<version>.apk` to the phone and open it (allow
   installs from this source when asked).
+* **Android TV / Google TV (for example a Sony Bravia):** install the same
+  APK on the TV (for example with a USB stick and a file manager app, or the
+  "Send files to TV" app). Deepwild then appears on the TV home screen. Pair
+  a Bluetooth game controller to play; the TV remote alone is not enough.
 * **From the source:** install Godot **4.7.x standard** (not .NET), choose
   Import, pick this folder's `project.godot`, press F5.
 
@@ -41,7 +45,10 @@ godot --headless --path . -- --dw-server=<world> --dw-port=24680   # dedicated s
   relays with delays, inverters, clinging pushers, power through blocks.
 * Maps, minimap, compass, waypoints.
 * Creative mode with a world editor and chat commands.
-* Multiplayer: host a world on your network or run a dedicated server.
+* Multiplayer: host a world on your network or over the internet (the game
+  asks your router to open the port; see docs/INTERNET_PLAY.md), or run a
+  dedicated server. Players can fight each other; the host can switch that
+  off in the pause menu or with `/pvp off`.
 * Touch controls, game controllers, graphics presets from Low to Ultra,
   accessibility options (text size, colour filters), rolling backups.
 * No ads, no purchases, no accounts, nothing collected.

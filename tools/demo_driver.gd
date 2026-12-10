@@ -86,6 +86,28 @@ func _run_touch() -> void:
 	_check(p.body.position.distance_to(start) > 0.2, "joystick walks the player (%.2f m)" % p.body.position.distance_to(start))
 	await _shot("touch_layout")
 	g.hud.touch._touch_up(0)
+	# Phase 26: open the bag with the Bag button, close it with its X button.
+	await _wait(0.3)
+	var bag_c: Vector2 = Rect2(g.hud.touch._buttons["inventory"]["rect"]).get_center()
+	g.hud.touch._touch_down(1, bag_c)
+	await _wait(0.15)
+	g.hud.touch._touch_up(1)
+	await _wait(0.6)
+	var scr = g.hud.inventory_screen
+	_check(scr.visible, "the Bag button opens the bag")
+	_check(scr.close_button != null and scr.close_button.is_visible_in_tree(), "the bag shows an X button")
+	await _shot("touch_bag_close")
+	if scr.close_button != null:
+		var xc: Vector2 = scr.close_button.get_global_rect().get_center()
+		for pressed in [true, false]:
+			var ev := InputEventScreenTouch.new()
+			ev.index = 2
+			ev.position = xc
+			ev.pressed = pressed
+			Input.parse_input_event(ev)
+			await _wait(0.1)
+	await _wait(0.5)
+	_check(not scr.visible, "tapping X closes the bag")
 	_log("RESULT: %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
 	get_tree().quit(0 if _fail == 0 else 1)
 

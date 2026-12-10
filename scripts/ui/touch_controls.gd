@@ -38,7 +38,9 @@ static func wanted() -> bool:
 	var gs: Node = tree.root.get_node_or_null("GameState") if tree != null else null
 	if gs != null and bool(gs.settings.get("force_touch_controls", false)):
 		return true
-	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	var on_phone := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	# A TV (Android TV / Google TV, like a Sony Bravia) has no touch screen: play with a controller.
+	return on_phone and DisplayServer.is_touchscreen_available()
 
 
 func setup(p_player: Player, p_hud: Node, slots: Array) -> void:
