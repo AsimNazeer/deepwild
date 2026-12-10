@@ -972,3 +972,38 @@ and temple (Phase 23) play-throughs pass again at 1920x1080.
 
 **Not done (needs the owner)**: Google Play upload and the .aab, a real
 phone and controller check, hosting the privacy page publicly, iPhone.
+
+## Phase 26 report (player fights, internet play, bag close button, TV) - 2026-12-10, version 2.1.0
+
+**Done and tested**
+* Players can hit each other in multiplayer, with hands, swords, axes and
+  arrows (same damage, enchantments and strength as against creatures).
+  The host checks every hit: reach, cooldown and a damage cap. A player
+  beaten by another sees "You were beaten by another player".
+* The host can switch player fights off: pause menu button "Players can
+  hurt each other: On/Off" or `/pvp on|off`. It is saved with the world and
+  on by default. When off, an attacker is told why their hit did nothing.
+* Internet play: hosting asks the home router to open the game port (UPnP).
+  When the router agrees, the pause menu shows the address friends type to
+  join over the internet. When it does not, or the internet provider shares
+  one address between many homes (CGNAT), the menu says so, and
+  docs/INTERNET_PLAY.md explains port forwarding and a free VPN (Tailscale).
+  The Join box accepts an internet address or name with an optional :port.
+* Phones: an X button at the top right of the bag (and of chests, furnaces
+  and other stations) closes it.
+* Android TV / Google TV (for example Sony Bravia): the same APK now has a
+  TV home screen entry and does not require a touch screen; on a TV the
+  touch buttons are hidden, and the game is played with a Bluetooth game
+  controller. The Windows zip is unchanged in how it works.
+
+**Checks**: all 1222 automated checks pass (new: the bag X button, player
+hits and the off switch). The two-copy network test passes (131 checks) with
+a new step: the joiner hits the host (20 to 18 health), the host switches
+fights off and the joiner's hit is refused with a message, then the host
+hits the joiner (15 to 13 health). The touch play-through now opens the bag
+with the Bag button and closes it with the X. Every older play-through
+passes again (all 18: touch and Phases 4 to 24). The APK's manifest was checked with aapt: it has
+the TV launcher entry and marks touch screen and TV as not required.
+Screenshots: docs/screenshots/phase26_*.
+
+**Not tested here**: a real router (this build machine has none), a real TV.
