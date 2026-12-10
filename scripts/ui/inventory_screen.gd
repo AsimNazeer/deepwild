@@ -40,6 +40,8 @@ var _search: LineEdit
 var _held_icon: TextureRect
 var _held_count: Label
 var _title: Label
+## Phase 26: closes the screen on touch screens (and with the mouse).
+var close_button: Button
 var _station_panel: PanelContainer
 var _craft_box: VBoxContainer
 var _grid_box: GridContainer
@@ -116,6 +118,15 @@ func setup(p: Player) -> void:
 		a.tooltip_text = ARMOR_NAMES[i]
 		_armor_slots.append(a)
 		top.add_child(a)
+	# Phase 26: a close button (phones have no E or Esc key).
+	close_button = Button.new()
+	close_button.text = "X"
+	close_button.tooltip_text = "Close"
+	close_button.custom_minimum_size = Vector2(52, 52)
+	UiStyle.button(close_button)
+	close_button.add_theme_font_size_override("font_size", 24)
+	close_button.pressed.connect(close)
+	top.add_child(close_button)
 	var g := GridContainer.new()
 	g.columns = 9
 	g.add_theme_constant_override("h_separation", 4)

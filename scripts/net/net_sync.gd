@@ -241,6 +241,85 @@ func c_hit(ep: int, id: int, amount: int) -> void:
 		return
 
 
+# ---- players hitting players (Phase 26)
+
+## Counts for tests.
+var pvp_hits := 0
+var pvp_refused := 0
+
+
+## A player hits another player's figure: on the host it is decided here,
+## a joiner asks the host. Returns true when the hit went out.
+func player_hits_player(victim_peer: int, dmg: int, from: Vector3) -> bool:
+	if not _game_ok() or not net.is_active():
+		return false
+	if net.is_host():
+		return _apply_pvp(1, victim_peer, dmg, from)
+	c_hit_player.rpc_id(1, epoch, victim_peer, dmg)
+	return true
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_hit_player(ep: int, victim_peer: int, dmg: int) -> void:
+	var info: Dictionary = net._sender_info()
+	if info.is_empty() or ep != epoch:
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(info.get("hit_t", 0)) < HIT_COOLDOWN_MS:
+		return
+	info.hit_t = now
+	var attacker := multiplayer.get_remote_sender_id()
+	if victim_peer == attacker:
+		return
+	var vpos := _peer_position(victim_peer)
+	if vpos == Vector3.INF or Vector3(info.pos).distance_to(vpos) > HIT_REACH + 1.0:
+		return
+	_apply_pvp(attacker, victim_peer, clampi(dmg, 1, MAX_HIT), Vector3(info.pos))
+
+
+## Host: where a player stands (1 = the host), or INF if unknown.
+func _peer_position(peer: int) -> Vector3:
+	if peer == 1:
+		if net.dedicated or net.game.player == null:
+			return Vector3.INF
+		return net.game.player.body.position
+	if not net.peers.has(peer):
+		return Vector3.INF
+	return Vector3(net.peers[peer].pos)
+
+
+func _player_node(peer: int) -> Node:
+	if peer == 1:
+		return null if net.dedicated else net.game.player
+	return net.remotes.get(peer)
+
+
+## Host: the hit lands if the world allows players to hurt each other.
+func _apply_pvp(attacker: int, victim: int, dmg: int, from: Vector3) -> bool:
+	var g = net.game
+	if not bool(g.pvp):
+		pvp_refused += 1
+		var msg := "Players can't hurt each other in this world (the host can switch it on in the pause menu)"
+		if attacker == 1:
+			g.hud.toast(msg)
+		elif net.peers.has(attacker):
+			net.s_chat.rpc_id(attacker, "", msg)
+		return false
+	var vnode := _player_node(victim)
+	if vnode == null:
+		return false
+	var hit := false
+	if victim == 1:
+		hit = g.player.vitals.damage(dmg, "player", from)
+	else:
+		hurt_peer(victim, dmg, "player", from)
+		hit = true
+	if hit:
+		pvp_hits += 1
+		Mob.note_attack(_player_node(attacker), vnode)
+	return hit
+
+
 ## Host: a creature or blast hurt a joiner's stand-in.
 func hurt_peer(peer: int, amount: int, cause: String, from: Vector3) -> void:
 	s_hurt.rpc_id(peer, amount, cause, from)

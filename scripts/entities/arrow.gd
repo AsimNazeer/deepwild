@@ -149,6 +149,8 @@ func step(dt: float) -> void:
 	for n in ([] if visual else get_tree().get_nodes_in_group("living")):
 		if n == shooter or n.vitals.dead:
 			continue
+		if not pvp_allows(shooter, n):
+			continue
 		var mn: Vector3 = n.body.aabb_min()
 		var mx: Vector3 = n.body.aabb_max()
 		if _segment_hits_box(from, to, mn - Vector3.ONE * 0.1, mx + Vector3.ONE * 0.1):
@@ -212,3 +214,12 @@ func _try_pickup() -> bool:
 	queue_free()
 	return true
 
+
+
+## Phase 26: a player's arrow passes through other players when the world
+## has PvP off.
+func pvp_allows(from: Node, n: Node) -> bool:
+	if from == null or not is_instance_valid(from) or not from.is_in_group("player") or not n.is_in_group("player"):
+		return true
+	var g := get_tree().current_scene
+	return g == null or not ("pvp" in g) or bool(g.pvp)

@@ -14,7 +14,7 @@ const HELP := [
 	"/gamemode survival|creative   /tp <x> <y> <z>   /tp <player>",
 	"/summon <creature>   /effect <name> [seconds]   /time ...   /weather ...",
 	"/pos1 /pos2 (or the Builder's Wand)   /fill <block>   /replace <old> <new>",
-	"/copy   /paste   /undo   /seed   /help",
+	"/copy   /paste   /undo   /seed   /pvp on|off   /help",
 	"/village (creative: go to the nearest village)   /waypoint add|remove|list [name]",
 ]
 const NEEDS_CREATIVE := ["give", "tp", "summon", "effect", "fill", "replace", "copy", "paste", "undo", "pos1", "pos2", "heal"]
@@ -36,6 +36,16 @@ static func run(game: Node, text: String, is_client: bool = false) -> Array:
 		return HELP
 	if cmd == "seed":
 		return ["Seed: %d" % game.world.world_seed]
+	if cmd == "pvp":
+		if is_client:
+			return ["Only the host can change this"]
+		if args.is_empty() or not args[0] in ["on", "off"]:
+			return ["Players can hurt each other: %s. Use /pvp on or /pvp off" % ("on" if bool(game.pvp) else "off")]
+		game.pvp = args[0] == "on"
+		var gs = game.get_tree().root.get_node_or_null("GameState")
+		if gs != null and gs.net != null and gs.net.is_host():
+			gs.net.broadcast_notice("Players can hurt each other: %s" % args[0])
+		return ["Players can hurt each other: %s" % args[0]]
 	if cmd == "gamemode":
 		if is_client:
 			return ["Only the host can change game modes"]

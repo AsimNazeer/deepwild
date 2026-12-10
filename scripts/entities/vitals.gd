@@ -321,5 +321,6 @@ static func death_message(cause: String) -> String:
 		"frost": return "You were frozen by a Frostling"
 		"shadow", "boss": return "You fell to the Hollow King"
 		"mob": return "You were slain"
+		"player": return "You were beaten by another player"
 		"starve": return "You starved to death"
 	return "You died"

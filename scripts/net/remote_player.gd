@@ -84,6 +84,19 @@ func make_proxy(p_net: Node, world, is_creative_mode: bool) -> void:
 	add_to_group("living")
 
 
+## Phase 26: the box a hit has to land in (where the figure is drawn).
+func hit_box_min() -> Vector3:
+	return global_position + Vector3(-0.35, 0.0, -0.35)
+
+
+func hit_box_max() -> Vector3:
+	return global_position + Vector3(0.35, 1.85, 0.35)
+
+
+func is_down() -> bool:
+	return (flags & FLAG_DEAD) != 0 or (proxy and vitals != null and vitals.dead)
+
+
 func is_creative() -> bool:
 	return creative
 
@@ -98,6 +111,7 @@ func on_item_picked(_key: String, _count: int) -> void:
 
 func setup(id: int, p_name: String) -> void:
 	peer_id = id
+	add_to_group("remote_players")
 	player_name = p_name
 	name = "Remote_%d" % id
 	var h := absi(hash(p_name))

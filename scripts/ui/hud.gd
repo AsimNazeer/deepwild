@@ -34,6 +34,7 @@ var _hurt_overlay: ColorRect
 var _death: Control
 var _death_msg: Label
 var _diff_button: Button
+var _pvp_button: Button
 var touch: TouchControls
 ## Multiplayer chat (Phase 6).
 var chat_log: Label
@@ -334,6 +335,11 @@ func _build_pause() -> void:
 	UiStyle.button(_host_button)
 	_host_button.pressed.connect(_on_host_pressed)
 	v.add_child(_host_button)
+	_pvp_button = Button.new()
+	UiStyle.button(_pvp_button)
+	_pvp_button.pressed.connect(_on_toggle_pvp)
+	v.add_child(_pvp_button)
+	_update_pvp_button()
 	_rd_label = UiStyle.label("", 16)
 	v.add_child(_rd_label)
 	var slider := HSlider.new()
@@ -415,6 +421,24 @@ func _on_toggle_difficulty() -> void:
 		game.mobs.peaceful = d == "peaceful"
 	player.vitals.hunger_paused = d == "peaceful"
 	_update_diff_button()
+
+
+## Phase 26: may players hurt each other? (The host's world setting.)
+func _update_pvp_button() -> void:
+	if _pvp_button == null:
+		return
+	_pvp_button.text = "Players can hurt each other: %s" % ("On" if bool(game.get("pvp")) else "Off")
+	_pvp_button.visible = not GameState.net.is_client()
+
+
+func _on_toggle_pvp() -> void:
+	if GameState.net.is_client():
+		toast("Only the host can change this")
+		return
+	game.pvp = not bool(game.pvp)
+	_update_pvp_button()
+	if GameState.net.is_host():
+		GameState.net.broadcast_notice("Players can hurt each other: %s" % ("on" if game.pvp else "off"))
 
 
 func _on_toggle_mode() -> void:
@@ -534,6 +558,7 @@ func _on_host_pressed() -> void:
 func _update_players() -> void:
 	if _players_label == null:
 		return
+	_update_pvp_button()
 	var net: NetSession = GameState.net
 	_host_button.visible = not net.is_active()
 	if not net.is_active():
@@ -541,7 +566,8 @@ func _update_players() -> void:
 		return
 	var who := ", ".join(net.names.values())
 	if net.is_host():
-		_players_label.text = "Hosting on port %d. Others join with: %s\nPlaying: %s" % [GameState.host_port, ", ".join(lan_addresses()), who]
+		var inet := "" if net.internet_status == "" else "\n" + net.internet_status
+		_players_label.text = "Hosting on port %d. On your network, others join with: %s%s\nPlaying: %s" % [GameState.host_port, ", ".join(lan_addresses()), inet, who]
 	else:
 		_players_label.text = "Playing: %s" % who
 

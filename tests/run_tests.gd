@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins", "test_region_files", "test_region_migration",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins", "test_region_files", "test_region_migration", "test_bag_close_button", "test_player_hits",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -5632,3 +5632,68 @@ func test_region_migration() -> void:
 	var st2 := WorldStorage.new(st.folder)
 	check(st2.load_column(Vector2i(5, -3)).is_empty() and FileAccess.file_exists(rp + ".corrupt"), "a damaged region file is set aside")
 	WorldStorage.delete_world("__test_migrate")
+
+
+# ================================================================== Phase 26
+
+func test_bag_close_button() -> void:
+	var a := _mob_arena(9260)
+	var p: Player = a[1]
+	var scr := InventoryScreen.new()
+	root.add_child(scr)
+	scr.setup(p)
+	p.inventory.clear()
+	p.inventory.add_item("oak_planks", 4)
+	scr.open(InventoryScreen.Station.CRAFT)
+	scr.grid[0] = ItemStack.new("oak_planks", 1)
+	p.inventory.remove_item("oak_planks", 1)
+	check(scr.visible and scr.close_button != null and scr.close_button.is_visible_in_tree(), "the bag has a close (X) button")
+	check(scr.close_button.custom_minimum_size.x >= 44, "big enough for a finger")
+	scr.close_button.pressed.emit()
+	check(not scr.visible, "pressing it closes the bag")
+	check(p.inventory.count_of("oak_planks") == 4, "items left on the crafting grid come back")
+	scr.queue_free()
+	_free_arena(a)
+
+
+func test_player_hits() -> void:
+	var a := _mob_arena(9261)
+	var p: Player = a[1]
+	var w: VoxelWorld = a[0]
+	var sy := w.surface_y(8, 8)
+	p.spawn_at(Vector3(8.5, sy + 1.01, 8.5))
+	p.yaw = 0.0  # looking north (-Z)
+	p.pitch = -0.1
+	for old in root.get_tree().get_nodes_in_group("remote_players"):
+		old.remove_from_group("remote_players")  # left by earlier network tests
+	var rp := RemotePlayer.new()
+	root.add_child(rp)
+	rp.setup(2, "Friend")
+	rp.global_position = Vector3(8.5, sy + 1.0, 6.5)
+	check(rp.is_in_group("remote_players"), "other players can be aimed at")
+	p.target = null
+	check(p.player_in_sight() == rp, "the player in front is in sight")
+	rp.flags = RemotePlayer.FLAG_DEAD
+	check(p.player_in_sight() == null, "not when they are down")
+	rp.flags = 0
+	rp.global_position = Vector3(8.5, sy + 1.0, 1.5)
+	check(p.player_in_sight() == null, "nor out of reach")
+	p.inventory.clear()
+	p.inventory.set_slot(0, ItemStack.new("diamond_sword", 1))
+	p.inventory.selected = 0
+	check(p.melee_damage() == ItemRegistry.get_item("diamond_sword").attack_damage, "a sword hits players as hard as creatures (%d)" % p.melee_damage())
+	check(Vitals.death_message("player") != Vitals.death_message(""), "a death by another player has its own message")
+	check(NetSession.is_private_address("192.168.1.4") and NetSession.is_private_address("100.72.3.1") and NetSession.is_private_address("10.0.0.2") and not NetSession.is_private_address("39.45.10.20"), "home and shared provider addresses are told apart from public ones")
+	# Arrows: players' arrows pass through players when PvP is off.
+	var arr := Arrow.new()
+	root.add_child(arr)
+	var fake := Node3D.new()
+	fake.add_to_group("player")
+	root.add_child(fake)
+	check(arr.pvp_allows(p, fake), "PvP on (no game scene): a player's arrow can hit a player")
+	check(arr.pvp_allows(null, fake) and arr.pvp_allows(p, rp), "creatures' arrows always can")
+	arr.queue_free()
+	root.remove_child(fake)
+	fake.free()
+	rp.queue_free()
+	_free_arena(a)

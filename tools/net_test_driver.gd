@@ -514,6 +514,38 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	b7.remove_from_group("boats")
 	b7.queue_free()
 	g.player.frozen = was_frozen
+	# 16. Phase 26: players hit each other (and not when PvP is off).
+	var cp8: Vector3 = net.peers[cid].pos
+	var hx := floori(cp8.x) + 2
+	var hz := floori(cp8.z)
+	g.player.spawn_at(Vector3(hx + 0.5, w3.surface_y(hx, hz) + 1.01, hz + 0.5))
+	g.player.vitals.invuln = 0.0
+	g.player.vitals.vulnerable = true
+	g.pvp = true
+	var hp0: int = g.player.vitals.health
+	_note("p8_ready", {})
+	_check(await _until(func(): return g.player.vitals.health < hp0, 20.0), "the joiner's hit hurts the host (%d -> %d health)" % [hp0, g.player.vitals.health])
+	_check(sync.pvp_hits >= 1, "the host counted a player hit")
+	g.pvp = false
+	var hp1: int = g.player.vitals.health
+	g.player.vitals.invuln = 0.0
+	_note("p8_off", {})
+	await _read_note("p8_tried", 60.0)
+	await _wait(1.0)
+	_check(sync.pvp_refused >= 1 and g.player.vitals.health == hp1, "with PvP off the joiner's hit is refused (%d refused)" % sync.pvp_refused)
+	g.pvp = true
+	var rj: Node3D = net.remotes.get(cid)
+	g.player.frozen = false
+	var to_j: Vector3 = (rj.global_position + Vector3(0, 1.0, 0)) - g.player.eye_position()
+	g.player.yaw = atan2(-to_j.x, -to_j.z)
+	g.player.pitch = atan2(to_j.y, Vector2(to_j.x, to_j.z).length())
+	await _wait(0.3)
+	var seen: Node3D = g.player.player_in_sight()
+	_check(seen == rj, "the host aims at the joiner")
+	_check(seen != null and g.player.attack_player(seen), "the host hits the joiner")
+	g.player.frozen = was_frozen
+	await _read_note("p8_done", 60.0)
+	g.player.vitals.health = 20
 
 
 func _client_part2(home: Vector3) -> void:
@@ -772,6 +804,33 @@ func _client_part2(home: Vector3) -> void:
 		_note("p7_seated", {})
 		_note("p7_rode", {})
 	_note("p7_off", {})
+	# 16. Hitting the host, then PvP off, then being hit.
+	await _read_note("p8_ready", 120.0)
+	var hostfig: Node3D = net.remotes.get(1)
+	_check(hostfig != null, "joiner sees the host's figure")
+	var jhp0: int = p.vitals.health
+	if hostfig != null:
+		await _wait(1.0)
+		var to_h: Vector3 = (hostfig.global_position + Vector3(0, 1.0, 0)) - p.eye_position()
+		p.yaw = atan2(-to_h.x, -to_h.z)
+		p.pitch = atan2(to_h.y, Vector2(to_h.x, to_h.z).length())
+		await _wait(0.3)
+		var aim: Node3D = p.player_in_sight()
+		_check(aim == hostfig, "joiner aims at the host")
+		if aim != null:
+			p.attack_player(aim)
+	await _read_note("p8_off", 60.0)
+	var msgs := []
+	net.chat.connect(func(_f, t): msgs.append(t))
+	if hostfig != null:
+		await _wait(0.6)
+		p._attack_cd = 0.0
+		p.attack_player(hostfig)
+	_check(await _until(func(): return msgs.any(func(t): return String(t).contains("can't hurt")), 10.0), "joiner is told players can't hurt each other")
+	_note("p8_tried", {})
+	_check(await _until(func(): return p.vitals.health < jhp0, 20.0), "the host's hit hurts the joiner (%d -> %d health)" % [jhp0, p.vitals.health])
+	p.vitals.health = 20
+	_note("p8_done", {})
 
 
 ## Open, level grass near `at` (x..x+3 same height, nothing above), so a

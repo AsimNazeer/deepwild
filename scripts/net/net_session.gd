@@ -17,7 +17,7 @@ signal disconnected(reason: String)
 signal chat(from: String, text: String)
 signal players_changed
 
-const PROTOCOL := 5
+const PROTOCOL := 6
 const DEFAULT_PORT := 24680
 const MAX_CLIENTS := 8
 const STATE_INTERVAL := 0.05
@@ -124,6 +124,10 @@ func host_game(g: Node, port: int = DEFAULT_PORT, p_dedicated: bool = false) -> 
 	bans = Array(g.level.get("bans", []))
 	on_world_changed()
 	_log("Hosting on port %d%s" % [port, " (dedicated)" if dedicated else ""])
+	var gs := get_node_or_null("/root/GameState")
+	var allow := gs == null or bool(gs.settings.get("internet_hosting", true))
+	if allow and not "--dw-no-upnp" in OS.get_cmdline_user_args() and not "--dw-nettest" in " ".join(OS.get_cmdline_user_args()):
+		open_internet(port)
 	players_changed.emit()
 	return OK
 
@@ -155,6 +159,7 @@ func attach_client_game(g: Node) -> void:
 
 
 func stop() -> void:
+	close_internet()
 	if multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = null
@@ -925,3 +930,95 @@ func _remove_remote(id: int) -> void:
 	remotes.erase(id)
 	if r != null and is_instance_valid(r):
 		r.queue_free()
+
+
+## Phase 26: a line from the game itself to everyone (and the host's chat).
+func broadcast_notice(text: String) -> void:
+	_broadcast_chat("", text)
+
+
+# ================================================================== internet (Phase 26)
+
+## Hosting over the internet: the host asks its router (UPnP) to pass the
+## game's UDP port through, and learns its public address. `internet_status`
+## is the line the pause menu shows; `internet_address` is "ip:port" when
+## the router agreed.
+var internet_status := ""
+var internet_address := ""
+var _upnp: UPNP
+var _upnp_port := 0
+var _upnp_thread: Thread
+
+
+func open_internet(port: int) -> void:
+	if _upnp_thread != null:
+		return
+	internet_status = "Opening the router for internet play..."
+	internet_address = ""
+	players_changed.emit()
+	_upnp_thread = Thread.new()
+	_upnp_thread.start(_upnp_work.bind(port))
+
+
+func _upnp_work(port: int) -> void:
+	var u := UPNP.new()
+	var err := u.discover(2000, 2)
+	var status := ""
+	var addr := ""
+	if err != UPNP.UPNP_RESULT_SUCCESS or u.get_gateway() == null or not u.get_gateway().is_valid_gateway():
+		status = "Your router did not answer, so internet play needs the port opened by hand or a VPN app (see the guide)."
+	else:
+		var r := u.add_port_mapping(port, port, "Deepwild", "UDP", 0)
+		var ext := u.query_external_address()
+		if r != UPNP.UPNP_RESULT_SUCCESS:
+			status = "Your router would not open port %d, so internet play needs the port opened by hand or a VPN app (see the guide)." % port
+		elif ext == "" or is_private_address(ext):
+			status = "The router opened port %d, but your internet provider shares one address between many homes, so friends can't reach it. Use a VPN app (see the guide)." % port
+			_keep_mapping.call_deferred(u, port)
+		else:
+			addr = "%s:%d" % [ext, port]
+			status = "Over the internet, friends join with: %s" % addr
+			_keep_mapping.call_deferred(u, port)
+	_upnp_done.call_deferred(status, addr)
+
+
+func _keep_mapping(u: UPNP, port: int) -> void:
+	_upnp = u
+	_upnp_port = port
+
+
+func _upnp_done(status: String, addr: String) -> void:
+	if _upnp_thread != null:
+		_upnp_thread.wait_to_finish()
+		_upnp_thread = null
+	if mode != Mode.HOST:
+		close_internet()
+		return
+	internet_status = status
+	internet_address = addr
+	_log(status)
+	players_changed.emit()
+
+
+func close_internet() -> void:
+	if _upnp_thread != null:
+		_upnp_thread.wait_to_finish()
+		_upnp_thread = null
+	if _upnp != null and _upnp_port > 0:
+		_upnp.delete_port_mapping(_upnp_port, "UDP")
+	_upnp = null
+	_upnp_port = 0
+	internet_status = ""
+	internet_address = ""
+
+
+## True for addresses that only work inside a home or a provider's network
+## (10.x, 172.16-31.x, 192.168.x, 100.64-127.x shared by providers, 127.x).
+static func is_private_address(a: String) -> bool:
+	var p := a.split(".")
+	if p.size() != 4:
+		return false
+	var b0 := p[0].to_int()
+	var b1 := p[1].to_int()
+	return b0 == 10 or b0 == 127 or (b0 == 172 and b1 >= 16 and b1 <= 31) or (b0 == 192 and b1 == 168) \
+			or (b0 == 100 and b1 >= 64 and b1 <= 127) or (b0 == 169 and b1 == 254)

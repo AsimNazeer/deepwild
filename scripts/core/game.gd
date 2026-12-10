@@ -26,6 +26,8 @@ var sun: DirectionalLight3D
 var sky_mat: ProceduralSkyMaterial
 var time_of_day := 0.3         # 0 = midnight, 0.25 sunrise, 0.5 noon
 var time_frozen := false
+## Phase 26: may players hurt each other (host's world setting)?
+var pvp := true
 var spawn_pending := false
 var _autosave_timer := 0.0
 ## Seconds spent standing in a rift; travel happens at Rifts.TRAVEL_TIME.
@@ -68,6 +70,7 @@ func _ready() -> void:
 		# Rolling backup of the world as it was when opened (in the background).
 		_backup_task = WorkerThreadPool.add_task(WorldStorage.make_backup.bind(folder), false, "world backup")
 	time_of_day = float(level.get("time_of_day", 0.3))
+	pvp = bool(level.get("pvp", true))
 	_setup_environment()
 
 	dimension = String(level.get("dimension", "overworld"))
@@ -734,6 +737,7 @@ func save_game() -> bool:
 		return true
 	level["player"] = player.to_data()
 	level["time_of_day"] = time_of_day
+	level["pvp"] = pvp
 	if weather != null:
 		level["weather"] = weather.to_data()
 	level["game_mode"] = player.game_mode

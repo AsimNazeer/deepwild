@@ -521,6 +521,13 @@ func _update_interaction(dt: float, inp: Dictionary) -> void:
 			return
 	if inp.get("attack_pressed", false) and _attack_cd <= 0.0:
 		var m := mob_in_sight()
+		# Phase 26: another player in front of the creature (or no creature).
+		var rp := player_in_sight()
+		if rp != null and (m == null or eye_position().distance_to(rp.global_position + Vector3(0, 0.9, 0)) < eye_position().distance_to(m.body.position + Vector3(0, 0.5, 0))):
+			attack_player(rp)
+			mine_progress = 0.0
+			_update_selection_box()
+			return
 		if m != null:
 			attack_mob(m)
 			mine_progress = 0.0
@@ -1185,6 +1192,53 @@ func mob_in_sight() -> Node3D:
 			best_t = t
 			best = m
 	return best
+
+
+## Phase 26: another player (a RemotePlayer figure) in reach and in sight.
+func player_in_sight() -> Node3D:
+	var o := eye_position()
+	var dir := look_direction()
+	var reach := MELEE_REACH if not is_creative() else 5.0
+	if target != null:
+		reach = minf(reach, target.distance + 0.05)
+	var best: Node3D = null
+	var best_t := reach
+	for n in get_tree().get_nodes_in_group("remote_players"):
+		if not (n is RemotePlayer) or n.is_down() or not n.visible:
+			continue
+		var t: float = _ray_box(o, dir, n.hit_box_min(), n.hit_box_max())
+		if t >= 0.0 and t < best_t:
+			best_t = t
+			best = n
+	return best
+
+
+## Phase 26: hit another player. The host decides (PvP may be off) and
+## passes the damage on; returns true when the hit was sent.
+func attack_player(rp: RemotePlayer) -> bool:
+	_attack_cd = ATTACK_COOLDOWN
+	var dmg := melee_damage()
+	vitals.add_exhaustion(0.08)
+	var sync := _net_sync()
+	if sync == null:
+		return false
+	var sent: bool = sync.player_hits_player(rp.peer_id, dmg, body.position)
+	var it := _selected_item_def()
+	if sent and it != null and it.is_tool():
+		use_selected_tool(1 if it.tool_type == "sword" else 2)
+	return sent
+
+
+## Damage of a melee hit with what is in hand (not creative's one-hit).
+func melee_damage() -> int:
+	var dmg := HAND_DAMAGE
+	var it := _selected_item_def()
+	if it != null and it.attack_damage > 0:
+		dmg = it.attack_damage
+	dmg += roundi(1.5 * Enchanting.level(inventory.get_selected(), "keen"))
+	if vitals.has_effect("strength"):
+		dmg += 3
+	return dmg
 
 
 func attack_mob(m) -> bool:
