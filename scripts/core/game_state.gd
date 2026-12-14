@@ -180,3 +180,26 @@ static func seed_from_text(text: String) -> int:
 	if text.is_valid_int():
 		return text.to_int()
 	return hash(text)
+
+
+## Android Back (phone back gesture, TV remote Back): in a world it opens or
+## closes the pause menu instead of closing the app; on the main menu it quits.
+## A controller's Circle/B can also arrive as Back on some TVs, so a Back right
+## after a controller button is ignored (the button already did its job).
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	var pad := get_node_or_null("Pad") as GamepadCursor
+	if pad != null and Time.get_ticks_msec() - pad.last_button_ms < 400:
+		return
+	var scene := get_tree().current_scene
+	if scene != null and "hud" in scene and scene.get("hud") != null:
+		var ev := InputEventAction.new()
+		ev.action = "pause"
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		var up := InputEventAction.new()
+		up.action = "pause"
+		Input.parse_input_event(up)
+	else:
+		get_tree().quit()

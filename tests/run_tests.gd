@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins", "test_region_files", "test_region_migration", "test_bag_close_button", "test_player_hits",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins", "test_region_files", "test_region_migration", "test_bag_close_button", "test_player_hits", "test_tv_controller",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -5697,3 +5697,47 @@ func test_player_hits() -> void:
 	fake.free()
 	rp.queue_free()
 	_free_arena(a)
+
+
+class FakeHud:
+	extends RefCounted
+	var open := false
+	func is_overlay_open() -> bool:
+		return open
+
+
+## Android TV: the remote can be controller 0, so a PlayStation/Xbox pad is
+## another device. Every binding must answer any device, and in a world the
+## on-screen pointer only takes the pad while a screen is open.
+func test_tv_controller() -> void:
+	InputSetup.ensure_actions()
+	var a := InputEventJoypadButton.new()
+	a.button_index = JOY_BUTTON_A
+	a.pressed = true
+	a.device = 3
+	check(a.is_action_pressed("jump"), "a second controller's A jumps")
+	var m := InputEventJoypadMotion.new()
+	m.axis = JOY_AXIS_LEFT_Y
+	m.axis_value = -1.0
+	m.device = 2
+	check(m.is_action("move_forward"), "a second controller's stick walks")
+	var t := InputEventJoypadMotion.new()
+	t.axis = JOY_AXIS_TRIGGER_RIGHT
+	t.axis_value = 1.0
+	t.device = 1
+	check(t.is_action("attack"), "a second controller's R2 attacks")
+	var k := InputEventKey.new()
+	k.physical_keycode = KEY_UP
+	k.pressed = true
+	k.device = 5
+	check(k.is_action_pressed("move_forward"), "a remote's arrow key from another device walks")
+	var gc := GamepadCursor.new()
+	root.add_child(gc)
+	var hud := FakeHud.new()
+	gc.test_hud = hud
+	gc._input(a)
+	check(gc.pad_device == 3, "the pointer follows the controller in use")
+	check(not gc.active(), "in play the pad is not a pointer, even if the mouse is not captured")
+	hud.open = true
+	check(gc.active(), "with the bag or pause menu open the pad moves the pointer")
+	gc.queue_free()

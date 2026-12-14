@@ -4,6 +4,9 @@ extends RefCounted
 ## bindings live in one place and can be remapped from settings later.
 ## Touch controls (Phase 7) feed the same actions through Input.action_press.
 
+## InputMap matches an event with device -1 to every device.
+const ALL_DEVICES := -1
+
 const KEYS := {
 	"move_forward": [KEY_W, KEY_UP],
 	"move_back": [KEY_S, KEY_DOWN],
@@ -74,21 +77,27 @@ static func ensure_actions() -> void:
 		for k in KEYS[action]:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = k
+			ev.device = ALL_DEVICES
 			InputMap.action_add_event(action, ev)
 	for action in MOUSE:
 		for b in MOUSE[action]:
 			var ev := InputEventMouseButton.new()
 			ev.button_index = b
+			ev.device = ALL_DEVICES
 			InputMap.action_add_event(action, ev)
 	for action in JOY_BUTTONS:
 		for b in JOY_BUTTONS[action]:
 			var ev := InputEventJoypadButton.new()
 			ev.button_index = b
+			# Any controller: on Android TV the remote often takes device 0
+			# and the game pad (e.g. a PlayStation controller) gets another id.
+			ev.device = ALL_DEVICES
 			InputMap.action_add_event(action, ev)
 	for action in JOY_AXES:
 		var ev := InputEventJoypadMotion.new()
 		ev.axis = JOY_AXES[action][0]
 		ev.axis_value = JOY_AXES[action][1]
+		ev.device = ALL_DEVICES
 		InputMap.action_add_event(action, ev)
 
 
@@ -120,9 +129,11 @@ static func event_for(code: int) -> InputEvent:
 	if code < 0:
 		var mb := InputEventMouseButton.new()
 		mb.button_index = -1 - code
+		mb.device = ALL_DEVICES
 		return mb
 	var ev := InputEventKey.new()
 	ev.physical_keycode = code
+	ev.device = ALL_DEVICES
 	return ev
 
 

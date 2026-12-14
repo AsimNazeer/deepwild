@@ -11,10 +11,16 @@ const DEADZONE := 0.22
 
 ## Tests set this to run without a real mouse mode.
 var force_active := false
+## Tests: stands in for the world's HUD.
+var test_hud: Object = null
 var pos := Vector2(640, 360)
 var _arrow: Control
 var _scroll_acc := 0.0
 var _seen_pad := false
+## The controller last used (not always device 0: on Android TV the remote
+## can take that id).
+var pad_device := 0
+var last_button_ms := -100000
 
 
 func _ready() -> void:
@@ -35,16 +41,32 @@ func _draw_arrow() -> void:
 
 
 func active() -> bool:
-	return force_active or (Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and _seen_pad)
+	if force_active:
+		return true
+	if not _seen_pad:
+		return false
+	# In a world the pointer is only for open screens (bag, pause, map...).
+	# Phones and TVs may not capture the mouse, so the mouse mode alone
+	# can't tell play from menus.
+	var hud = test_hud
+	if hud == null:
+		var scene := get_tree().current_scene if is_inside_tree() else null
+		hud = scene.get("hud") if scene != null and "hud" in scene else null
+	if hud != null and is_instance_valid(hud) and hud.has_method("is_overlay_open"):
+		return bool(hud.is_overlay_open())
+	return Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 
 
 func _process(dt: float) -> void:
-	if Input.get_connected_joypads().size() > 0 and not _seen_pad:
-		_seen_pad = absf(Input.get_joy_axis(0, JOY_AXIS_LEFT_X)) > DEADZONE or absf(Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)) > DEADZONE
+	if not _seen_pad:
+		for d in Input.get_connected_joypads():
+			if absf(Input.get_joy_axis(d, JOY_AXIS_LEFT_X)) > DEADZONE or absf(Input.get_joy_axis(d, JOY_AXIS_LEFT_Y)) > DEADZONE:
+				_seen_pad = true
+				pad_device = d
 	if not active():
 		_arrow.visible = false
 		return
-	var dev := 0
+	var dev := pad_device
 	var stick := Vector2(Input.get_joy_axis(dev, JOY_AXIS_LEFT_X), Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y))
 	if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT): stick.x = -0.6
 	if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT): stick.x = 0.6
@@ -79,9 +101,12 @@ func step(dt: float, stick: Vector2, scroll: float = 0.0) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadMotion and absf(event.axis_value) > DEADZONE:
 		_seen_pad = true
+		pad_device = event.device
 	if not event is InputEventJoypadButton:
 		return
 	_seen_pad = true
+	pad_device = event.device
+	last_button_ms = Time.get_ticks_msec()
 	if not active():
 		return
 	match event.button_index:
