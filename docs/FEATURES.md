@@ -325,6 +325,13 @@ How to play together: one player opens a world and presses **Open to others** in
 | Bag close button | Done | An X button at the top right of the bag (and of chests, furnaces and other stations) closes it, for phones |
 | Android TV / Google TV (Sony Bravia) | Done | The same APK installs on a TV and appears on the TV home screen (TV launcher entry added to the APK). On a TV the touch buttons are hidden; play with a Bluetooth game controller. Not tried on a real TV |
 
+## Phase 27: join codes through a relay server (version 2.2.0)
+| Feature | Status | Notes |
+|---|---|---|
+| Relay server | Done | relay/deepwild_relay.py: one Python file, no extra packages. Host and joiners both connect out to it, so home routers, CGNAT and mobile data don't block play. 16 players per room, rooms close 30 s after the host leaves, wrong-code guessing is limited. relay/install.sh installs it as an always-on service in one paste; relay/README.md explains hosting (free Oracle Cloud in Dubai or Mumbai) |
+| Join codes in the game | Done | "Open to others" also gets a 6-letter code ("Friends anywhere join with code: K7Q2MX"); the same world keeps its code. The title screen box takes a code or an address. Packets pass on their own thread every millisecond, so the relay adds no frame delay |
+| Multiplayer settings tab | Done | Join-code server address, "Get a join code" and "Ask the router to open a port (UPnP)" switches |
+
 ## Update 2026-12-06 (after Phase 3)
 - Springs: hillside water springs and cave water/lava springs in overworld gen; generated liquids with open space are woken on load (FluidSim.find_unsettled), so they pour into streams and waterfalls. Tested (284 checks; soak run showed ~16.8k liquid updates near spawn).
 - Water shader animates moving water: sides of falls scroll down with foam, flowing tops ripple faster; lava creeps. Visual only, checked by eye in-engine.

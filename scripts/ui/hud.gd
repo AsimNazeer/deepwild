@@ -567,6 +567,8 @@ func _update_players() -> void:
 	var who := ", ".join(net.names.values())
 	if net.is_host():
 		var inet := "" if net.internet_status == "" else "\n" + net.internet_status
+		if net.relay_status() != "":
+			inet = "\n" + net.relay_status() + inet
 		_players_label.text = "Hosting on port %d. On your network, others join with: %s%s\nPlaying: %s" % [GameState.host_port, ", ".join(lan_addresses()), inet, who]
 	else:
 		_players_label.text = "Playing: %s" % who

@@ -20,6 +20,11 @@ var settings := {
 	## Multiplayer name and the last address joined.
 	"player_name": "",
 	"join_address": "127.0.0.1",
+	## Join codes (Phase 27): the relay server ("" = the built-in one) and
+	## whether hosting asks it for a code; internet_hosting = try UPnP.
+	"relay_server": "",
+	"relay_hosting": true,
+	"internet_hosting": true,
 	## Sound (0..1).
 	"master_volume": 1.0,
 	"music_volume": 0.6,
