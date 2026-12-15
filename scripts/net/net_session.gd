@@ -144,7 +144,22 @@ func join(address: String, port: int, p_name: String) -> int:
 	multiplayer.multiplayer_peer = peer
 	mode = Mode.CLIENT
 	_connect_signals()
+	_join_address = address
+	_join_deadline = Time.get_ticks_msec() + JOIN_TIMEOUT_MS
 	return OK
+
+
+## A join that gets no answer gives up after this long, with advice.
+const JOIN_TIMEOUT_MS := 15000
+var _join_deadline := 0
+var _join_address := ""
+
+
+## The message for a join the host never answered.
+static func no_answer_message(address: String) -> String:
+	if is_private_address(address):
+		return "The host did not answer. Check that the host pressed \"Open to others\", that both are on the same Wi-Fi (not a guest network), and that Windows Firewall allows Deepwild."
+	return "The host did not answer over the internet. If you are in the same house as the host, use the LAN address instead. Otherwise the host's router may not have opened UDP port 24680, or their internet provider shares one address (CGNAT): see INTERNET_PLAY.md or use Tailscale."
 
 
 ## Client: the game scene is ready; hook the world up to the host.
@@ -220,6 +235,13 @@ func _log(t: String) -> void:
 # ================================================================== frame
 
 func _process(dt: float) -> void:
+	if mode == Mode.CLIENT and _join_deadline > 0 and welcome.is_empty() \
+			and Time.get_ticks_msec() > _join_deadline:
+		var r := no_answer_message(_join_address)
+		_join_deadline = 0
+		stop()
+		join_failed.emit(r)
+		return
 	if mode == Mode.HOST and game != null and is_instance_valid(game):
 		_host_frame(dt)
 	elif mode == Mode.CLIENT and game != null and is_instance_valid(game):
@@ -334,7 +356,8 @@ func _on_connected() -> void:
 
 
 func _on_connection_failed() -> void:
-	var r := "Could not reach the host"
+	_join_deadline = 0
+	var r := no_answer_message(_join_address)
 	stop()
 	join_failed.emit(r)
 
@@ -777,6 +800,7 @@ func _command(text: String) -> void:
 @rpc("authority", "call_remote", "reliable")
 func s_welcome(wl: Dictionary) -> void:
 	welcome = wl
+	_join_deadline = 0
 	sync.epoch = int(wl.get("epoch", 0))
 	my_id = int(wl.get("peer", multiplayer.get_unique_id()))
 	names = {}

@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins", "test_region_files", "test_region_migration", "test_bag_close_button", "test_player_hits", "test_tv_controller",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins", "test_region_files", "test_region_migration", "test_bag_close_button", "test_player_hits", "test_tv_controller", "test_join_timeout",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -5741,3 +5741,19 @@ func test_tv_controller() -> void:
 	hud.open = true
 	check(gc.active(), "with the bag or pause menu open the pad moves the pointer")
 	gc.queue_free()
+
+
+## A join nobody answers gives up with advice instead of waiting forever.
+func test_join_timeout() -> void:
+	check(NetSession.no_answer_message("192.168.1.5").contains("Firewall"), "LAN join advice mentions the firewall")
+	check(NetSession.no_answer_message("39.45.1.2").contains("CGNAT"), "internet join advice mentions CGNAT and port 24680")
+	var net: NetSession = root.get_node("GameState").net
+	var got := []
+	var cb := func(r: String): got.append(r)
+	net.join_failed.connect(cb)
+	check(net.join("127.0.0.1", 24799, "Tester") == OK, "join starts")
+	net._join_deadline = Time.get_ticks_msec() - 1
+	net._process(0.016)
+	check(got.size() == 1 and net.mode == NetSession.Mode.OFF, "join gives up after the timeout (%s)" % [got])
+	net.join_failed.disconnect(cb)
+	net.stop()
