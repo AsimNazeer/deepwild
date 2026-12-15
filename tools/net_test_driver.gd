@@ -536,10 +536,19 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	b7.queue_free()
 	g.player.frozen = was_frozen
 	# 16. Phase 26: players hit each other (and not when PvP is off).
+	# Stand two blocks from the joiner at its own height (it may have just
+	# left the boat on water): a stone floor, air above and in between.
+	await _wait(1.0)
 	var cp8: Vector3 = net.peers[cid].pos
 	var hx := floori(cp8.x) + 2
 	var hz := floori(cp8.z)
-	g.player.spawn_at(Vector3(hx + 0.5, w3.surface_y(hx, hz) + 1.01, hz + 0.5))
+	var hy := floori(cp8.y + 0.05)
+	var stone8 := BlockRegistry.id_of("stone")
+	for dx in range(-1, 2):
+		w3.set_block(hx + dx, hy - 1, hz, stone8)
+		for dy in 3:
+			w3.set_block(hx + dx, hy + dy, hz, 0)
+	g.player.spawn_at(Vector3(hx + 0.5, hy + 0.01, hz + 0.5))
 	g.player.vitals.invuln = 0.0
 	g.player.vitals.vulnerable = true
 	g.pvp = true
@@ -557,11 +566,15 @@ func _host_part2(g: Node, net: NetSession, cid: int) -> void:
 	g.pvp = true
 	var rj: Node3D = net.remotes.get(cid)
 	g.player.frozen = false
-	var to_j: Vector3 = (rj.global_position + Vector3(0, 1.0, 0)) - g.player.eye_position()
-	g.player.yaw = atan2(-to_j.x, -to_j.z)
-	g.player.pitch = atan2(to_j.y, Vector2(to_j.x, to_j.z).length())
-	await _wait(0.3)
-	var seen: Node3D = g.player.player_in_sight()
+	var seen: Node3D = null
+	for _try in 10:
+		var to_j: Vector3 = (rj.global_position + Vector3(0, 1.0, 0)) - g.player.eye_position()
+		g.player.yaw = atan2(-to_j.x, -to_j.z)
+		g.player.pitch = atan2(to_j.y, Vector2(to_j.x, to_j.z).length())
+		await _wait(0.3)
+		seen = g.player.player_in_sight()
+		if seen == rj:
+			break
 	_check(seen == rj, "the host aims at the joiner")
 	_check(seen != null and g.player.attack_player(seen), "the host hits the joiner")
 	g.player.frozen = was_frozen
@@ -832,11 +845,15 @@ func _client_part2(home: Vector3) -> void:
 	var jhp0: int = p.vitals.health
 	if hostfig != null:
 		await _wait(1.0)
-		var to_h: Vector3 = (hostfig.global_position + Vector3(0, 1.0, 0)) - p.eye_position()
-		p.yaw = atan2(-to_h.x, -to_h.z)
-		p.pitch = atan2(to_h.y, Vector2(to_h.x, to_h.z).length())
-		await _wait(0.3)
-		var aim: Node3D = p.player_in_sight()
+		var aim: Node3D = null
+		for _try in 15:
+			var to_h: Vector3 = (hostfig.global_position + Vector3(0, 1.0, 0)) - p.eye_position()
+			p.yaw = atan2(-to_h.x, -to_h.z)
+			p.pitch = atan2(to_h.y, Vector2(to_h.x, to_h.z).length())
+			await _wait(0.3)
+			aim = p.player_in_sight()
+			if aim == hostfig:
+				break
 		_check(aim == hostfig, "joiner aims at the host")
 		if aim != null:
 			p.attack_player(aim)
