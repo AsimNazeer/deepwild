@@ -128,6 +128,8 @@ func host_game(g: Node, port: int = DEFAULT_PORT, p_dedicated: bool = false) -> 
 	var allow := gs == null or bool(gs.settings.get("internet_hosting", true))
 	if allow and not "--dw-no-upnp" in OS.get_cmdline_user_args() and not "--dw-nettest" in " ".join(OS.get_cmdline_user_args()):
 		open_internet(port)
+	if gs == null or bool(gs.settings.get("relay_hosting", true)):
+		open_relay(port)
 	players_changed.emit()
 	return OK
 
@@ -149,6 +151,44 @@ func join(address: String, port: int, p_name: String) -> int:
 	return OK
 
 
+## Client: joins with a join code through the relay server (Phase 27).
+func join_code(p_code: String, p_name: String, server: String = "") -> int:
+	stop()
+	player_name = clean_name(p_name)
+	if server.strip_edges() == "":
+		server = relay_server()
+	if server == "":
+		last_error = "Joining with a code needs the join-code server: set it in Settings, Multiplayer"
+		return ERR_UNCONFIGURED
+	relay = RelayLink.new()
+	relay.name = "Relay"
+	add_child(relay)
+	relay.failed.connect(_on_relay_join_failed)
+	var lp := relay.start_join(server, p_code)
+	if lp == 0:
+		last_error = "Could not open a network socket"
+		close_relay()
+		return ERR_CANT_CREATE
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client("127.0.0.1", lp)
+	if err != OK:
+		last_error = "Could not start connection (%s)" % error_string(err)
+		close_relay()
+		return err
+	multiplayer.multiplayer_peer = peer
+	mode = Mode.CLIENT
+	_connect_signals()
+	_log("Joining game %s through %s" % [relay.code, server])
+	_join_address = "code:" + relay.code
+	_join_deadline = Time.get_ticks_msec() + JOIN_TIMEOUT_MS
+	return OK
+
+
+func _on_relay_join_failed(reason: String) -> void:
+	last_error = reason
+	if mode == Mode.CLIENT and welcome.is_empty():
+		stop()
+		join_failed.emit(reason)
 ## A join that gets no answer gives up after this long, with advice.
 const JOIN_TIMEOUT_MS := 15000
 var _join_deadline := 0
@@ -157,6 +197,8 @@ var _join_address := ""
 
 ## The message for a join the host never answered.
 static func no_answer_message(address: String) -> String:
+	if address.begins_with("code:"):
+		return "The game %s did not answer. The relay found it, but the host's game may be busy or closing; ask the host to check the pause menu still shows that code." % address.substr(5)
 	if is_private_address(address):
 		return "The host did not answer. Check that the host pressed \"Open to others\", that both are on the same Wi-Fi (not a guest network), and that Windows Firewall allows Deepwild."
 	return "The host did not answer over the internet. If you are in the same house as the host, use the LAN address instead. Otherwise the host's router may not have opened UDP port 24680, or their internet provider shares one address (CGNAT): see INTERNET_PLAY.md or use Tailscale."
@@ -175,6 +217,7 @@ func attach_client_game(g: Node) -> void:
 
 func stop() -> void:
 	close_internet()
+	close_relay()
 	if multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = null
@@ -1046,3 +1089,53 @@ static func is_private_address(a: String) -> bool:
 	var b1 := p[1].to_int()
 	return b0 == 10 or b0 == 127 or (b0 == 172 and b1 >= 16 and b1 <= 31) or (b0 == 192 and b1 == 168) \
 			or (b0 == 100 and b1 >= 64 and b1 <= 127) or (b0 == 169 and b1 == 254)
+
+
+# ================================================================== join codes (Phase 27)
+## The relay server (see relay/README.md) passes game traffic between the
+## host and joiners, so neither needs an open router port.
+var relay: RelayLink
+
+
+## The join-code server from the settings, or the built-in one.
+func relay_server() -> String:
+	var gs := get_node_or_null("/root/GameState")
+	var s := "" if gs == null else String(gs.settings.get("relay_server", "")).strip_edges()
+	return s if s != "" else RelayLink.DEFAULT_SERVER
+
+
+func open_relay(port: int) -> void:
+	close_relay()
+	var server := relay_server()
+	if server == "" or "--dw-no-relay" in OS.get_cmdline_user_args():
+		return
+	relay = RelayLink.new()
+	relay.name = "Relay"
+	add_child(relay)
+	relay.code_ready.connect(_on_relay_code)
+	relay.failed.connect(func(reason: String):
+		_log("Join codes: " + reason)
+		players_changed.emit())
+	var wanted := ""
+	if game != null and is_instance_valid(game) and game.get("level") is Dictionary:
+		wanted = String(game.level.get("relay_code", ""))
+	relay.start_host(server, port, wanted)
+
+
+func _on_relay_code(c: String) -> void:
+	_log("Join code: %s" % c)
+	if game != null and is_instance_valid(game) and game.get("level") is Dictionary:
+		game.level["relay_code"] = c
+	players_changed.emit()
+
+
+func close_relay() -> void:
+	if relay != null:
+		relay.stop()
+		relay.queue_free()
+		relay = null
+
+
+## The pause-menu line for join codes ("" when not in use).
+func relay_status() -> String:
+	return "" if relay == null else relay.status

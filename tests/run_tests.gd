@@ -45,7 +45,7 @@ func _run_all() -> void:
 		"test_weather", "test_farming", "test_animals", "test_fishing", "test_beds",
 		"test_shapes", "test_abyssite", "test_anvil", "test_enchanting", "test_brewing_and_effects",
 		"test_station_screens", "test_new_monsters", "test_villages", "test_trading", "test_boss",
-		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins", "test_region_files", "test_region_migration", "test_bag_close_button", "test_player_hits", "test_tv_controller", "test_join_timeout",
+		"test_commands", "test_world_editor", "test_gamepad", "test_language", "test_performance_bits", "test_phone_settings", "test_snowfall", "test_dungeons", "test_brewing_away", "test_villager_families", "test_raids", "test_translations", "test_accessibility", "test_exploration_items", "test_map_render", "test_waypoints_compass", "test_boats", "test_melting", "test_find_villages", "test_bow_items", "test_bow_shooting", "test_companion_taming", "test_pet_follow_fight", "test_galloper_riding", "test_circuit_items", "test_circuit_power", "test_circuit_outputs", "test_pusher", "test_plates_buttons", "test_circuit_placing", "test_companions_shared", "test_sea_items", "test_sea_plants", "test_sea_gen", "test_sea_creatures", "test_sea_spawning", "test_sea_gear", "test_relay_parts", "test_relay", "test_inverter", "test_power_through_blocks", "test_clinging_pusher", "test_treasure_items", "test_shipwreck_build", "test_shipwrecks_in_world", "test_buried_treasure", "test_treasure_map_use", "test_ruin_chests", "test_circuit_save", "test_two_riders", "test_tide_blocks", "test_tide_temple", "test_sunken_ruins", "test_region_files", "test_region_migration", "test_bag_close_button", "test_player_hits", "test_tv_controller", "test_relay_codes", "test_join_timeout",
 	]
 	var only := OS.get_environment("DW_ONLY")
 	if only != "":
@@ -5743,6 +5743,16 @@ func test_tv_controller() -> void:
 	gc.queue_free()
 
 
+# ================================================================== Phase 27: join codes
+
+func test_relay_codes() -> void:
+	check(RelayLink.looks_like_code("k7q2mx") and RelayLink.looks_like_code(" K7Q-2MX "), "join codes are read in any case, with a dash or spaces")
+	check(not RelayLink.looks_like_code("192.168.1.20") and not RelayLink.looks_like_code("localhost") and not RelayLink.looks_like_code("K7Q2M0"), "addresses and codes with 0/O look-alikes are not codes")
+	check(RelayLink.clean_code("k7q-2mx") == "K7Q2MX", "codes are cleaned up")
+	check(RelayLink.split_server("1.2.3.4") == ["1.2.3.4", 24680] and RelayLink.split_server("relay.example.com:3000") == ["relay.example.com", 3000], "relay server address with or without a port")
+	var gs := root.get_node_or_null("GameState")
+	if gs != null:
+		check(gs.settings.has("relay_server") and gs.settings.has("relay_hosting"), "join-code settings exist")
 ## A join nobody answers gives up with advice instead of waiting forever.
 func test_join_timeout() -> void:
 	check(NetSession.no_answer_message("192.168.1.5").contains("Firewall"), "LAN join advice mentions the firewall")

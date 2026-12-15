@@ -55,6 +55,7 @@ func _ready() -> void:
 	if Lang.CHOICE_ENABLED:
 		_build_language(_page("Language"))
 	_build_access(_page("Accessibility"))
+	_build_multiplayer(_page("Multiplayer"))
 	var back := Button.new()
 	back.text = "Done"
 	UiStyle.button(back)
@@ -364,3 +365,27 @@ func _reset_keys() -> void:
 	InputSetup.ensure_actions()
 	_changed()
 	_refresh_bindings()
+
+
+# ------------------------------------------------------------------ multiplayer (Phase 27)
+
+func _build_multiplayer(box: VBoxContainer) -> void:
+	var h := _row(box, "Join-code server")
+	var e := LineEdit.new()
+	e.text = String(_s().get("relay_server", ""))
+	e.placeholder_text = RelayLink.DEFAULT_SERVER if RelayLink.DEFAULT_SERVER != "" else "server address, e.g. 203.0.113.7"
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	e.custom_minimum_size = Vector2(260, 0)
+	e.text_changed.connect(func(t: String):
+		_s()["relay_server"] = t.strip_edges()
+		_changed())
+	h.add_child(e)
+	var note := UiStyle.label("Friends anywhere can join your world with a short code. The server passes the game along, so no router settings are needed. Leave empty to use the built-in server.", 14, UiStyle.TEXT_DIM)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(note)
+	_check(box, "Get a join code when opening a world to others", bool(_s().get("relay_hosting", true)), func(on: bool):
+		_s()["relay_hosting"] = on
+		_changed())
+	_check(box, "Ask the home router to open a port (UPnP)", bool(_s().get("internet_hosting", true)), func(on: bool):
+		_s()["internet_hosting"] = on
+		_changed())

@@ -3,7 +3,22 @@
 The host is the player whose world everyone joins. Friends join with the
 host's address in the main menu ("Host address" box, then Join).
 
-## 1. The easy way: let the game open the router
+## 0. The easiest way: join codes (version 2.2 and later)
+
+With a Deepwild relay server running (see `relay/README.md`; free on Oracle
+Cloud), nothing needs to change on any router or phone:
+
+1. Everyone puts the relay server's address in **Settings > Multiplayer >
+   Join-code server** (once).
+2. The host opens their world, presses Esc and chooses **Open to others**.
+   The pause menu shows **"Friends anywhere join with code: K7Q2MX"**.
+3. Friends type the code in the title screen's **Join code or address** box
+   and press Join.
+
+This works through home routers and through mobile networks that share one
+address, because both games connect out to the relay.
+
+## 1. Without a relay: let the game open the router
 
 1. The host opens their world, presses Esc and chooses **Open to others**.
 2. The game asks the home router to let game traffic in (UDP port 24680).

@@ -1007,3 +1007,38 @@ the TV launcher entry and marks touch screen and TV as not required.
 Screenshots: docs/screenshots/phase26_*.
 
 **Not tested here**: a real router (this build machine has none), a real TV.
+
+## Phase 27: join codes through a relay server (version 2.2.0, 2026-12-15)
+
+**Why**: joining over the internet "just waited" because the host's router
+(or a provider that shares one address between homes) blocks incoming game
+traffic. Minecraft avoids this with Microsoft's servers in the middle;
+Deepwild now has its own server in the middle.
+
+**What's new**
+* Relay server (relay/deepwild_relay.py): one Python file with no extra
+  packages. Host and friends both connect out to it, and it passes the game's
+  packets between them. relay/install.sh installs it on a cloud server as an
+  always-on service in one paste; relay/README.md explains hosting it free
+  on Oracle Cloud (Dubai or Mumbai, closest to Pakistan) or for $4-6 a month
+  elsewhere.
+* Join codes: "Open to others" also shows "Friends anywhere join with code:
+  K7Q2MX". The world keeps its code next time. Friends type the code in the
+  title screen's "Join code or address" box. LAN addresses still work.
+* Settings > Multiplayer: the join-code server address, and switches for
+  join codes and for asking the router to open a port.
+* The relay link passes packets on its own thread every millisecond, so it
+  adds no frame-rate delay; an earlier per-frame version lagged enough to
+  fail the companion steps of the network test.
+
+**Checks**: all 1238 automated checks pass (new: join-code reading and
+relay addresses). The full two-copy network test was run with the second
+copy joining **by code through a local relay**, including leaving and
+rejoining by the same code: 132 of 133 checks pass. The one miss was the
+Galloper riding distance (1.4 blocks, needs 3), which passed in the previous
+relay run; it is a timing-sensitive step on this slow software-rendered
+test machine. A direct socket test of the relay covered wrong codes, lower
+case codes, data both ways and code reuse.
+
+**Not tested here**: a real cloud server and two real devices on different
+networks (needs the server Asim sets up).

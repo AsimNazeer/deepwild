@@ -163,10 +163,10 @@ func _ready() -> void:
 	_pname.custom_minimum_size = Vector2(170, 0)
 	_pname.text_changed.connect(_on_name_changed)
 	mrow.add_child(_pname)
-	mrow.add_child(UiStyle.label("Host address", 16, UiStyle.TEXT_DIM))
+	mrow.add_child(UiStyle.label("Join code or address", 16, UiStyle.TEXT_DIM))
 	_addr = LineEdit.new()
 	_addr.text = String(GameState.settings.get("join_address", "127.0.0.1"))
-	_addr.placeholder_text = "192.168.1.20 or 192.168.1.20:24680"
+	_addr.placeholder_text = "K7Q2MX or 192.168.1.20"
 	_addr.custom_minimum_size = Vector2(240, 0)
 	_addr.text_submitted.connect(func(_t): _join())
 	mrow.add_child(_addr)
@@ -247,6 +247,14 @@ func _join() -> void:
 	var text := _addr.text.strip_edges()
 	if text == "":
 		text = "127.0.0.1"
+	if RelayLink.looks_like_code(text):
+		GameState.settings["join_address"] = RelayLink.clean_code(text)
+		GameState.save_settings()
+		_net_status.text = "Joining game %s..." % RelayLink.clean_code(text)
+		_join_btn.disabled = true
+		if GameState.net.join_code(text, _pname.text) != OK:
+			_on_join_failed(GameState.net.last_error)
+		return
 	var host := text
 	var port := NetSession.DEFAULT_PORT
 	if text.count(":") == 1:

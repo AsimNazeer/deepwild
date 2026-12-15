@@ -12,6 +12,9 @@ var port := 24690
 var log_lines: PackedStringArray = []
 var _fail := 0
 var chats: Array = []
+## --dw-relay=ADDR: go through a relay server with a join code (Phase 27).
+var relay := ""
+var relay_code := ""
 
 
 func _ready() -> void:
@@ -22,6 +25,10 @@ func _ready() -> void:
 			out_dir = a.substr(9)
 		elif a.begins_with("--dw-port="):
 			port = a.substr(10).to_int()
+		elif a.begins_with("--dw-relay="):
+			relay = a.substr(11)
+	if relay != "":
+		GameState.settings["relay_server"] = relay
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	GameState.settings["render_distance"] = 4
@@ -136,7 +143,12 @@ func _host() -> void:
 	var heights := []
 	for i in 8:
 		heights.append([floori(sp.x) + i - 4, floori(sp.z) + 3 - i, w.surface_y(floori(sp.x) + i - 4, floori(sp.z) + 3 - i)])
-	_note("host_ready", {"spawn": [sp.x, sp.y, sp.z], "heights": heights})
+	var code := ""
+	if relay != "":
+		_check(await _until(func(): return net.relay != null and net.relay.is_ready, 20.0), "got a join code from the relay")
+		code = net.relay.code if net.relay != null else ""
+		_check(RelayLink.looks_like_code(code), "join code looks right (%s)" % code)
+	_note("host_ready", {"spawn": [sp.x, sp.y, sp.z], "heights": heights, "code": code})
 	# Wait for the client to join.
 	_check(await _until(func(): return net._welcomed().size() == 1, 180.0), "client joined")
 	var cid: int = net._welcomed()[0] if net._welcomed().size() > 0 else -1
@@ -201,7 +213,8 @@ func _client() -> void:
 	var hr := await _read_note("host_ready", 400.0)
 	_check(not hr.is_empty(), "host is ready")
 	var net: NetSession = GameState.net
-	_check(net.join("127.0.0.1", port, "Tester2") == OK, "connecting")
+	relay_code = String(hr.get("code", ""))
+	_check(_connect() == OK, "connecting")
 	_check(await _until(func(): return not net.welcome.is_empty(), 30.0), "welcomed by host")
 	await _wait(0.5)
 	_check(await _wait_ready(300.0), "client world ready")
@@ -275,7 +288,7 @@ func _client() -> void:
 	await _wait(1.0)
 	_check(not net.is_active(), "left the game")
 	await _read_note("host_ready2", 60.0)
-	_check(net.join("127.0.0.1", port, "Tester2") == OK, "connecting again")
+	_check(_connect() == OK, "connecting again")
 	_check(await _until(func(): return not net.welcome.is_empty(), 30.0), "welcomed again")
 	await _wait(0.5)
 	_check(await _wait_ready(300.0), "client world ready again")
@@ -285,6 +298,14 @@ func _client() -> void:
 	_note("client_done", {})
 	await _wait(0.5)
 	_finish()
+
+
+## Joins by address, or by join code through the relay with --dw-relay.
+func _connect() -> int:
+	if relay != "":
+		_log("joining with code %s through %s" % [relay_code, relay])
+		return GameState.net.join_code(relay_code, "Tester2")
+	return GameState.net.join("127.0.0.1", port, "Tester2")
 
 
 # ================================================================== dedicated server check
